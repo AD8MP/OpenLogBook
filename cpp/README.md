@@ -1,0 +1,65 @@
+# OpenLogBook — native Windows (C++ / Win32) build
+
+This is a C++ port of the Python/Tkinter HamLog. It has the same features and uses the same data files, so either version can open the same log.
+
+## Running
+
+`openlogbook.exe` needs only `libsqlite3-0.dll` in the same folder. The icon, world map and map images are built into the exe.
+
+Data lives in `data\` next to the exe: `log.db`, `config.db` and `callbook.db`, with `downloads\` beside them. Set the environment variable `HAMLOG_DATA` to use a different folder, for example a test copy.
+
+## Building
+
+You need MinGW-w64 g++. The build was made with WinLibs UCRT g++ 16.2: `winget install BrechtSanders.WinLibs.POSIX.UCRT`.
+
+```
+cpp\build.bat
+```
+
+The script:
+
+- Compiles everything in `src\`.
+- Embeds `res\openlogbook.rc`: icon, comctl32 v6 / DPI-aware / UTF-8 manifest, version info, and the map data from `assets\`.
+- Links a static exe and writes `..\openlogbook.exe`, plus `..\libsqlite3-0.dll`.
+
+To get one exe with no DLL, put the SQLite amalgamation (`sqlite3.c` and `sqlite3.h` from sqlite.org) in `third_party\`. The script then compiles SQLite into the exe instead.
+
+## Source layout
+
+| File | Contents |
+|---|---|
+| util, sqlite, database, fields_gen | strings/paths/JSON, SQLite wrapper, log + settings DB, QSO field table |
+| bands, adif | bands/modes/grids/great-circle maths, ADIF read/write/import/field mapping, POTA/SOTA export |
+| net, qrz, datasources, backup | WinHTTP (no gzip on file downloads: data.fcc.gov refuses it), QRZ XML lookup + Logbook API, CTY/FCC/ISED offline data with download addresses changeable in Settings > Downloads, backups |
+| cat, radios_gen | rig control: Icom CI-V, Kenwood, Yaesu (new + 5-byte), flrig, rigctld; radio table |
+| ui | small Win32 toolkit: grid layout, themes, owner-drawn buttons, virtual ListView, background tasks |
+| app | main window: entry form, lookup, info panel, log list, menus, rig polling |
+| dialogs | QSO editor, Settings (including tab order and carry forward), calculator, ADIF field map, POTA/SOTA export, statistics |
+| qsl | QSL card window: highlighted contacts, one card per station (5 contacts a card), name/address from QRZ, picture background, save as PNG/JPEG, print at 5.5 x 3.5 in |
+| spots | DX spotter, in its own window or in the right half of the New contact block (Tools > DX spots): POTA, SOTA, Tiles on the Air and DX cluster spots from the open Spothole API (spothole.app), new spots once a minute while open; a click fills New contact and tunes the rig (FT8/FT4 to the usual dial frequency). A Map button opens the DX spot map (a MapWindow in spot mode): the list's stations coloured by type, placed by spot grid, then log grid, then callbook state, then country (hollow), clicking one does the same as clicking it in the list. OpenLogBook does not contact the SOTA API itself: its terms require approval first |
+| clusters | DX cluster list (setting `dx_clusters`, JSON in config.db), a telnet thread per cluster turned on while a spot list is shown, parsing of `DX de` and `sh/dx` lines, and posting a spot (over the open connection if there is one) |
+| spotpost | Right-click a contact > Spot this station: posts to POTA (the request pota.app's own site makes) and/or a DX cluster from the list in Settings > Spotting. No direct SOTA or WWFF posting. `HAMLOG_POTA_SPOT_URL` points POTA spots at a test server |
+| lan, lan_ui | Network menu: Off / Server / Client. Clients send each SQL statement to the server (TCP port 52740, one JSON line each way; the server gives each client connection its own SQLite connection), get "changed" events, find servers by UDP broadcast on 52741, and keep contacts logged while the server is away in pending.db. Four-digit code, 5 wrong tries = 10 min lockout, private addresses only. `HAMLOG_NET_BIND` limits the server to one address for testing |
+| wfd | Contest > Winter Field Day and Contest > ARRL Field Day (one window class, a `Kind` picks the rules: classes H/I/O/M or A-F, MX or not, WSJT modes refused or Digital, objectives or power multiplier + bonus points, `wfd_` / `fd_` settings, WFD-<year>.db / FD-<year>.db). Winter Field Day: log per year in data\contests\WFD-<year>.db (shared by the Network server), exchange-only entry box, dupe refusal per band and mode group, practice outside the event period, score with objectives, Cabrillo/ADIF export, copy to the main log, editing, callsign lookup filled from the callbook/QRZ and main log (never class/section), maps (all, highlighted, by operator initials; section centres when no grid). `HAMLOG_WFD_TEST` pretends the event is on now |
+| sectmap | ARRL/RAC section map (state/province outlines, split states cut along approximate lines, AK/HI/PR insets) and the red/green section checklist for the WFD window |
+| grids | Tools > Update grids from POTA parks: lists the grids that differ from the (first) park in each contact, and after review and a backup updates them and the distances |
+| guide | Help > User guide (F1): shows `res\guide.txt`, which is built into the exe. Edit that file when a feature changes. `= Group` lines group the `# topic`s in the topic list |
+| mapview | offline map (GDI+): 10 styles, flat (wraps around: one world copy per 360° in view) or azimuthal, gray line, paths, zoom/pan, PNG export; also the live DX spot map |
+| qrz (lookups) | QRZ XML and HamQTH XML lookups; `Lookup` runs the ordered, switchable methods in setting `lookup_methods` ("qrz=1,hamqth=0,callbook=1,log=1,cty=1"), each filling only empty fields |
+| undo | Edit > Undo: before a delete or change the old rows are kept as JSON in config.db table `undo` (per computer, scope "log" or a contest log name, 50 steps, 200k rows) and put back with their ids |
+| logtools | Settings > Lookup methods (on/off and order), View > Log columns (which columns and their order), and Edit > Bulk update of contacts (highlighted / shown / all, one field, replace, append or find and replace, preview, one undo step) |
+| wsjtx | WSJT-X / JTDX UDP listener (QDataStream messages: Status fills the Callsign box, QSO Logged / Logged ADIF are looked up and logged once); unicast or multicast |
+| propwin | View > Solar flux & band conditions (hamqsl.com solar XML, `HAMLOG_SOLAR_URL` for tests) and View > Band plan (US privileges by class and mode, radio marker, click to tune, spots) |
+| timestats | View > Contacts by time of day: hour by band / month / weekday grid and table, filters (also home / portable), change between two periods, click to list, CSV / PNG / print (`HAMLOG_PRINT_PDF` for tests). `paintbox.h` is the painted child window it shares with propwin |
+| hears | View > Who hears me: PSKReporter reception reports (one query per 5 min, `HAMLOG_PSK_URL`) and RBN telnet feeds on ports 7000/7001 logged in with the station call while open (`HAMLOG_RBN_HOST`, `HAMLOG_RBN_PORTS`), on a MapWindow in spot mode coloured by band |
+| dialogs (awards) | Statistics & awards: DXCC, DXCC band/mode, WAS, WAZ, WPX, VUCC, IOTA, US counties, POTA parks, grids, all from one pass over the log |
+
+## Differences from the Python version
+
+- One native exe with no Python runtime.
+- Statistics count continents without regard to case. Imported logs sometimes contain "Eu" as well as "EU".
+- The weather line under the clocks comes from Open-Meteo every 15 minutes. It needs your grid square and sends only the position rounded to 0.1 degree.
+- QSL cards, the fitted log columns, and the tab order / carry forward pages in Settings are new here.
+- A POTA park number sets grid squares (first park if several): Their POTA sets the contact's Grid, My POTA sets MY_GRIDSQUARE and the distance for that contact only. Park locations come from api.pota.app, or from POTA's full list once the grid update has fetched it, and are kept in callbook.db.
+- The names of their POTA parks, SOTA summits and WWFF areas are added to Comment ("POTA: Acadia National Park"). SOTA and WWFF names come from Spothole's reference lookup.
+- Everything else, including settings keys, the database schema, the backup format and ADIF output, matches the Python version.

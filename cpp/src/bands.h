@@ -1,0 +1,34 @@
+// Band plan, modes, signal reports; Maidenhead grid, distance and bearing.
+#pragma once
+#include "util.h"
+
+struct BandDef { const char* name; double lo, hi; };
+extern const std::vector<BandDef> BANDS;
+const StrVec& BAND_NAMES();
+std::optional<double> band_default_freq(const Str& band);
+struct ModePair { Str mode, submode; };
+const std::vector<std::pair<Str, ModePair>>& MODE_MAP();
+const StrVec& MODES();
+Str freq_to_band(const Str& freq_mhz);
+Str freq_to_band(double f);
+ModePair mode_to_adif(const Str& display_mode);
+Str adif_to_display_mode(const Str& mode, const Str& submode);
+Str default_rst(const Str& display_mode);
+Str rig_mode_to_display(const Str& rig_mode);
+
+// ---------- geo ----------
+struct LatLon { double lat = 0, lon = 0; };
+std::optional<LatLon> grid_to_latlon(const Str& grid);
+Str latlon_to_grid(double lat, double lon, int precision = 6);
+void distance_bearing(double lat1, double lon1, double lat2, double lon2, double& dist_km, double& brg);
+constexpr double EARTH_RADIUS_KM = 6371.0;
+constexpr double EARTH_CIRCUMFERENCE_KM = 2 * 3.14159265358979323846 * 6371.0;
+constexpr double KM_PER_MI = 1.609344;
+LatLon destination_point(double lat, double lon, double bearing, double dist_km);
+std::vector<LatLon> path_points(double lat, double lon, double bearing, double dist_km, int steps = 128);
+struct PathInfo { double dist_km, sp_bearing, lp_bearing, lp_km; };
+PathInfo path_info(double my_lat, double my_lon, double lat, double lon);
+Str compass(double bearing);
+Str fmt_dist(double km, const Str& units = "mi");
+Str adif_latlon(const Str& value, bool is_lat);
+Str parse_adif_latlon(const Str& text);    // "" if not parseable, else decimal text

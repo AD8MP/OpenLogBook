@@ -1,0 +1,187 @@
+// Help > User guide. The text is res\guide.txt, built into the exe:
+//   = group of topics     # topic     ## heading     - bullet     1. step     @term | explanation     **bold**
+#include "app.h"
+#include "mapview.h"   // load_resource
+using namespace ui;
+
+namespace {
+struct Topic { Str title; StrVec lines; Str plain; bool group = false; };
+
+std::vector<Topic> load_topics() {
+    std::vector<Topic> v;
+    for (auto& l : u::split(u::replace_all(load_resource(L"GUIDE"), "\r", ""), '\n')) {
+        if (u::starts(l, "= ")) { v.push_back({l.substr(2), {}, "", true}); continue; }
+        if (u::starts(l, "# ")) { v.push_back({l.substr(2), {}, l.substr(2) + "\n"}); continue; }
+        if (v.empty()) continue;
+        v.back().lines.push_back(l);
+        v.back().plain += u::replace_all(l, "**", "") + "\n";
+    }
+    return v;
+}
+
+Str rtf_text(const Str& s) {   // escapes, and **bold**
+    Str o;
+    bool bold = false;
+    std::wstring w = u::W(s);
+    for (size_t i = 0; i < w.size(); i++) {
+        wchar_t c = w[i];
+        if (c == L'*' && i + 1 < w.size() && w[i + 1] == L'*') { bold = !bold; o += bold ? "\\b " : "\\b0 "; i++; }
+        else if (c == L'\\' || c == L'{' || c == L'}') { o += '\\'; o += (char)c; }
+        else if (c < 128) o += (char)c;
+        else o += "\\u" + std::to_string((int)(short)c) + "?";
+    }
+    return o + (bold ? "\\b0 " : "");
+}
+Str topic_rtf(const Topic& t) {
+    auto col = [](COLORREF c) {
+        return "\\red" + std::to_string(GetRValue(c)) + "\\green" + std::to_string(GetGValue(c)) + "\\blue" + std::to_string(GetBValue(c)) + ";";
+    };
+    Str o = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Segoe UI;}}{\\colortbl;" + col(RGB(0x20, 0x20, 0x20)) + col(mix(theme.acc, RGB(0, 0, 0), 0.25)) +
+            "}\\uc1\\f0\\cf1\n";
+    o += "\\pard\\sa120\\b\\fs34\\cf2 " + rtf_text(t.title) + "\\b0\\cf1\\par\n";
+    for (auto& l : t.lines) {
+        if (l.empty()) continue;
+        size_t dot = l.find(". "), bar = l.find(" | ");
+        if (u::starts(l, "## ")) o += "\\pard\\keepn\\sb200\\sa80\\b\\fs25\\cf2 " + rtf_text(l.substr(3)) + "\\b0\\cf1";
+        else if (u::starts(l, "- ")) o += "\\pard\\li360\\fi-220\\tx360\\sa70\\fs21 \\u8226?\\tab " + rtf_text(l.substr(2));
+        else if (dot != Str::npos && dot < 3 && u::is_digits(l.substr(0, dot)))
+            o += "\\pard\\li400\\fi-320\\tx400\\sa70\\fs21 " + l.substr(0, dot + 1) + "\\tab " + rtf_text(l.substr(dot + 2));
+        else if (l[0] == '@' && bar != Str::npos)   // the term on its own line, so any length fits
+            o += "\\pard\\li80\\sb70\\fs21\\b " + rtf_text(l.substr(1, bar - 1)) + "\\b0\\par\n\\pard\\li400\\sa70\\fs21 " + rtf_text(l.substr(bar + 3));
+        else o += "\\pard\\sa120\\fs21 " + rtf_text(l);
+        o += "\\par\n";
+    }
+    return o + "}";
+}
+
+class GuideWindow;
+GuideWindow* g_guide = nullptr;
+
+class GuideWindow : public Window {
+public:
+    GuideWindow() : topics_(load_topics()) {
+        create("OpenLogBook - User guide", 980, 720, nullptr, true, false, 640, 400);
+        root.margin = S(10);
+        root.hgap = S(10);
+        root.col_weight(1, 1);
+        root.row_weight(0, 1);
+        Grid* left = root.add_grid(0, 0, NS);
+        left->row_weight(2, 1);
+        left->add(label("Find"), 0, 0, S(265), line_h(), EW);
+        find_ = edit();
+        left->add(find_, 1, 0, S(265), edit_h(), EW, 1, 1, {0, S(2), 0, S(8)});
+        list_ = listbox(f_normal);
+        SendMessageW(list_, LB_SETITEMHEIGHT, 0, line_h() + S(4));
+        left->add(list_, 2, 0, S(265), S(300), NSEW);
+        text_ = rich();
+        SendMessageW(text_, EM_SETBKGNDCOLOR, 0, RGB(255, 255, 255));
+        SendMessageW(text_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(16), S(16)));
+        root.add(text_, 0, 1, S(560), S(400), NSEW);
+        on_command(find_, [this](int code) { if (code == EN_CHANGE) fill(); });
+        on_command(list_, [this](int code) { if (code == LBN_SELCHANGE) show_topic(); });
+        on_destroy = []() { g_guide = nullptr; };
+        fill();
+        destroy_later();
+        show();
+        SendMessageW(list_, LB_SETTOPINDEX, 0, 0);   // start at the top, group heading included
+        SetFocus(list_);
+    }
+    bool pre_translate(MSG& m) override {
+        if (m.message != WM_KEYDOWN) return false;
+        if (m.wParam == VK_ESCAPE) { close(); return true; }
+        if (m.hwnd == find_ && m.wParam == VK_DOWN) { SetFocus(list_); return true; }
+        return false;
+    }
+
+private:
+    std::vector<Topic> topics_;
+    std::vector<size_t> shown_;
+    HWND find_, list_, text_;
+    int cur_ = -1, sel_ = -1;   // the topic shown; its row in the list
+
+    Str wanted() { return u::trim(text(find_)); }
+    void fill() {   // only the topics containing the word; stay on the open one if it is among them
+        Str f = wanted();
+        shown_.clear();
+        SendMessageW(list_, WM_SETREDRAW, FALSE, 0);
+        SendMessageW(list_, LB_RESETCONTENT, 0, 0);
+        int pick = -1, named = -1, first = -1;   // a topic called that comes first
+        int group = -1;                           // its heading is shown above the first topic found in it
+        for (size_t i = 0; i < topics_.size(); i++) {
+            if (topics_[i].group) { group = (int)i; continue; }
+            if (!f.empty() && !u::icontains(topics_[i].plain, f)) continue;
+            if (group >= 0) {
+                shown_.push_back(group);
+                SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W(u::upper(topics_[group].title)).c_str());
+                group = -1;
+            }
+            if (first < 0) first = (int)shown_.size();
+            if (named < 0 && !f.empty() && u::icontains(topics_[i].title, f)) named = (int)shown_.size();
+            if ((int)i == cur_) pick = (int)shown_.size();
+            shown_.push_back(i);
+            SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W("     " + topics_[i].title).c_str());
+        }
+        SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(list_, nullptr, TRUE);
+        if (shown_.empty()) {
+            set_rtf(topic_rtf({"Nothing found", {"No topic contains \"" + f + "\". Try a shorter word."}, ""}));
+            return;
+        }
+        SendMessageW(list_, LB_SETCURSEL, named >= 0 ? named : pick >= 0 ? pick : first, 0);
+        sel_ = -1;
+        show_topic();
+    }
+    void set_rtf(const Str& r) {
+        SETTEXTEX st{ST_DEFAULT, CP_ACP};
+        SendMessageW(text_, EM_SETTEXTEX, (WPARAM)&st, (LPARAM)r.c_str());
+    }
+    void show_topic() {
+        int i = (int)SendMessageW(list_, LB_GETCURSEL, 0, 0);
+        if (i < 0 || i >= (int)shown_.size()) return;
+        if (topics_[shown_[i]].group) {   // a group heading: on to its first topic, or back past it going up
+            int n = (int)shown_.size();
+            i = (sel_ > i && i > 0) || i + 1 >= n ? i - 1 : i + 1;
+            if (i < 0 || topics_[shown_[i]].group) return;
+            SendMessageW(list_, LB_SETCURSEL, i, 0);
+        }
+        sel_ = i;
+        cur_ = (int)shown_[i];
+        SendMessageW(text_, WM_SETREDRAW, FALSE, 0);
+        set_rtf(topic_rtf(topics_[cur_]));
+        long first = 0;
+        std::wstring f = u::W(wanted());
+        if (!f.empty()) {   // mark every match
+            FINDTEXTEXW ft{};
+            ft.chrg = {0, -1};
+            ft.lpstrText = f.c_str();
+            bool any = false;
+            while (SendMessageW(text_, EM_FINDTEXTEXW, FR_DOWN, (LPARAM)&ft) >= 0) {
+                SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&ft.chrgText);
+                CHARFORMAT2W cf{};
+                cf.cbSize = sizeof cf;
+                cf.dwMask = CFM_BACKCOLOR;
+                cf.crBackColor = RGB(0xff, 0xe6, 0x80);
+                SendMessageW(text_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+                if (!any) { first = ft.chrgText.cpMin; any = true; }
+                ft.chrg.cpMin = ft.chrgText.cpMax;
+            }
+        }
+        CHARRANGE at{first, first};
+        SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&at);
+        SendMessageW(text_, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(text_, nullptr, TRUE);
+        SendMessageW(text_, WM_VSCROLL, SB_TOP, 0);
+        if (first) {   // bring the first match into view, a few lines from the top
+            int line = (int)SendMessageW(text_, EM_EXLINEFROMCHAR, 0, first);
+            int top = (int)SendMessageW(text_, EM_GETFIRSTVISIBLELINE, 0, 0);
+            if (line > 12) SendMessageW(text_, EM_LINESCROLL, 0, line - 4 - top);
+        }
+    }
+};
+}  // namespace
+
+void open_guide() {
+    if (!g_guide) { g_guide = new GuideWindow(); return; }
+    if (IsIconic(g_guide->hwnd)) ShowWindow(g_guide->hwnd, SW_RESTORE);
+    SetForegroundWindow(g_guide->hwnd);
+}

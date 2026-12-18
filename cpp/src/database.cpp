@@ -1,0 +1,200 @@
+#include "database.h"
+
+const StrVec& QSO_COLUMNS() {
+    static StrVec v = [] { StrVec r; for (auto& f : QSO_FIELDS) r.push_back(f.col); return r; }();
+    return v;
+}
+const std::set<Str>& NONSTANDARD_COLUMNS() {
+    static std::set<Str> s = [] { std::set<Str> r; for (auto& f : QSO_FIELDS) if (f.group == "AC Log (N3FJP)") r.insert(f.col); return r; }();
+    return s;
+}
+bool is_qso_column(const Str& col) {
+    static std::set<Str> s(QSO_COLUMNS().begin(), QSO_COLUMNS().end());
+    return s.count(col) > 0;
+}
+
+// ---------- ConfigDB ----------
+ConfigDB::ConfigDB(const Str& p) : path(p) {
+    db_.open(p);
+    db_.exec("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)");
+}
+bool ConfigDB::is_empty() { return db_.scalar("SELECT COUNT(*) FROM settings") == "0"; }
+Settings ConfigDB::all() {
+    Settings s;
+    for (auto& r : db_.query("SELECT key, value FROM settings")) s[r["key"]] = r["value"];
+    return s;
+}
+void ConfigDB::set(const Settings& values) {
+    Tx tx(db_);
+    Stmt st(db_, "INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)");
+    for (auto& kv : values) { st.bind({kv.first, kv.second}); st.step(); st.reset(); }
+    tx.commit();
+}
+
+// ---------- LogDB ----------
+LogDB::LogDB(const Str& p, const Str& config_path) {
+    path = p.empty() ? u::path_join(u::data_dir(), "log.db") : p;
+    conn.open(path);
+    conn.exec("PRAGMA journal_mode=WAL");
+    init();
+    cfg = std::make_unique<ConfigDB>(config_path.empty() ? u::path_join(u::dirname(path), "config.db") : config_path);
+    migrate_settings();
+}
+LogDB::LogDB(std::function<std::shared_ptr<DbRemote>()> make_link, const Str& config_path) : make_link_(std::move(make_link)) {
+    path = "";
+    conn.set_remote(make_link_());
+    cfg = std::make_unique<ConfigDB>(config_path);
+}
+std::unique_ptr<Db> LogDB::new_connection() {
+    if (make_link_) {
+        auto d = std::make_unique<Db>();
+        d->set_remote(make_link_());
+        return d;
+    }
+    auto d = std::make_unique<Db>(path);
+    d->exec("PRAGMA journal_mode=WAL");
+    return d;
+}
+void LogDB::migrate_settings() {
+    // Older versions kept settings inside log.db: move them to config.db once.
+    if (!conn.one("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'")) return;
+    auto rows = conn.query("SELECT key, value FROM settings");
+    if (!rows.empty() && cfg->is_empty()) {
+        Settings s;
+        for (auto& r : rows) s[r["key"]] = r["value"];
+        cfg->set(s);
+    }
+    conn.exec("DROP TABLE IF EXISTS settings_moved_to_config_db");
+    conn.exec("ALTER TABLE settings RENAME TO settings_moved_to_config_db");
+}
+void LogDB::init() {
+    StrVec cols;
+    for (auto& c : QSO_COLUMNS()) cols.push_back(sql_quote_ident(c) + " TEXT DEFAULT ''");
+    conn.exec("CREATE TABLE IF NOT EXISTS qso (\n id INTEGER PRIMARY KEY AUTOINCREMENT,\n " + u::join(cols, ",\n ") +
+              ",\n created TEXT DEFAULT '',\n updated TEXT DEFAULT ''\n);\n"
+              "CREATE INDEX IF NOT EXISTS idx_qso_call ON qso(call);\n"
+              "CREATE INDEX IF NOT EXISTS idx_qso_date ON qso(qso_date, time_on);");
+    std::set<Str> existing;
+    for (auto& r : conn.query("PRAGMA table_info(qso)")) existing.insert(r["name"]);
+    for (auto& c : QSO_COLUMNS())
+        if (!existing.count(c)) conn.exec("ALTER TABLE qso ADD COLUMN " + sql_quote_ident(c) + " TEXT DEFAULT ''");
+}
+Settings LogDB::get_settings() {
+    Settings s;
+    for (auto& kv : DEFAULT_SETTINGS) s[kv.first] = kv.second;
+    for (auto& kv : cfg->all()) s[kv.first] = kv.second;
+    return s;
+}
+void LogDB::set_settings(const Settings& values) { cfg->set(values); }
+
+Row LogDB::clean(const Row& qso) {
+    Row out;
+    for (auto& c : QSO_COLUMNS()) {
+        auto it = qso.find(c);
+        if (it != qso.end()) out[c] = u::trim(it->second);
+    }
+    if (out.count("call")) out["call"] = u::upper(out["call"]);
+    return out;
+}
+long long LogDB::add_qso(const Row& qso, Db* c) {
+    Db& d = c ? *c : conn;
+    Row q = clean(qso);
+    Str now = u::utc_str("%Y-%m-%d %H:%M:%S");
+    q["created"] = q["updated"] = now;
+    StrVec keys, marks; Params p;
+    for (auto& kv : q) { keys.push_back(sql_quote_ident(kv.first)); marks.push_back("?"); p.push_back(kv.second); }
+    std::lock_guard<std::recursive_mutex> g(d.mtx());
+    try {
+        d.run("INSERT INTO qso (" + u::join(keys, ",") + ") VALUES (" + u::join(marks, ",") + ")", p);
+    } catch (DbOffline&) {
+        if (!keep_offline) throw;
+        keep_offline(q);
+        return 0;
+    }
+    return d.last_id();
+}
+void LogDB::update_qso(long long id, const Row& qso, Db* c) {
+    Db& d = c ? *c : conn;
+    Row q = clean(qso);
+    q["updated"] = u::utc_str("%Y-%m-%d %H:%M:%S");
+    StrVec sets; Params p;
+    for (auto& kv : q) { sets.push_back(sql_quote_ident(kv.first) + "=?"); p.push_back(kv.second); }
+    p.push_back(id);
+    d.run("UPDATE qso SET " + u::join(sets, ",") + " WHERE id=?", p);
+}
+void LogDB::delete_qsos(const std::vector<long long>& ids) {
+    Tx tx(conn);
+    Stmt st(conn, "DELETE FROM qso WHERE id=?");
+    for (auto id : ids) { st.bind({id}); st.step(); st.reset(); }
+    tx.commit();
+}
+std::optional<Row> LogDB::get_qso(long long id) { return conn.one("SELECT * FROM qso WHERE id=?", {id}); }
+std::vector<Row> LogDB::search(const Str& text, int limit, const Str& where_extra, const Params& extra, const Str& columns) {
+    Str sql = "SELECT " + columns + " FROM qso";
+    Params p;
+    StrVec clauses;
+    Str t = u::trim(text);
+    if (!t.empty()) {
+        Str like = "%" + t + "%";
+        clauses.push_back("(call LIKE ? OR name LIKE ? OR qth LIKE ? OR state LIKE ? OR country LIKE ? "
+                          "OR gridsquare LIKE ? OR comment LIKE ? OR notes LIKE ? OR band LIKE ? "
+                          "OR mode LIKE ? OR submode LIKE ? OR pota_ref LIKE ? OR sota_ref LIKE ? OR qso_date LIKE ? "
+                          "OR my_pota_ref LIKE ? OR my_sota_ref LIKE ?)");
+        for (int i = 0; i < 16; i++) p.push_back(like);
+    }
+    if (!where_extra.empty()) {
+        clauses.push_back(where_extra);
+        p.insert(p.end(), extra.begin(), extra.end());
+    }
+    if (!clauses.empty()) sql += " WHERE " + u::join(clauses, " AND ");
+    sql += " ORDER BY qso_date DESC, time_on DESC, id DESC";
+    if (limit > 0) sql += " LIMIT " + std::to_string(limit);
+    return conn.query(sql, p);
+}
+std::vector<Row> LogDB::previous_qsos(const Str& call) {
+    return conn.query("SELECT * FROM qso WHERE call=? ORDER BY qso_date DESC, time_on DESC", {u::upper(call)});
+}
+long long LogDB::count() { return std::stoll(conn.scalar("SELECT COUNT(*) FROM qso", {}, "0")); }
+WorkedStatus LogDB::worked_status(const Str& dxcc, const Str& band, const Str& mode) {
+    WorkedStatus r;
+    if (dxcc.empty()) return r;
+    auto rows = conn.query("SELECT band, mode, submode FROM qso WHERE dxcc=?", {dxcc});
+    if (rows.empty()) { r.new_dxcc = true; return r; }
+    if (!band.empty()) { r.new_band = true; for (auto& x : rows) if (x["band"] == band) { r.new_band = false; break; } }
+    if (!mode.empty()) { r.new_mode = true; for (auto& x : rows) if (x["mode"] == mode || x["submode"] == mode) { r.new_mode = false; break; } }
+    return r;
+}
+
+// ---------- CallbookDB ----------
+CallbookDB::CallbookDB(const Str& p) {
+    path = p.empty() ? u::path_join(u::data_dir(), "callbook.db") : p;
+    auto c = connect();
+    c->exec(R"(
+        CREATE TABLE IF NOT EXISTS callbook (
+            call TEXT PRIMARY KEY, name TEXT, first TEXT, last TEXT, addr1 TEXT,
+            city TEXT, state TEXT, zip TEXT, country TEXT, license_class TEXT,
+            grant_date TEXT, expires TEXT, frn TEXT, source TEXT
+        );
+        CREATE TABLE IF NOT EXISTS cty_entity (
+            prefix TEXT PRIMARY KEY, name TEXT, dxcc TEXT, cont TEXT, cqz TEXT,
+            ituz TEXT, lat REAL, lon REAL, gmt REAL
+        );
+        CREATE TABLE IF NOT EXISTS cty_prefix (
+            prefix TEXT, exact INTEGER, entity TEXT, cqz TEXT, ituz TEXT, cont TEXT,
+            PRIMARY KEY (prefix, exact)
+        );
+        CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+    )");
+}
+std::unique_ptr<Db> CallbookDB::connect() {
+    auto d = std::make_unique<Db>(path, 60000);
+    d->exec("PRAGMA journal_mode=WAL");
+    return d;
+}
+Settings CallbookDB::get_meta(Db* c) {
+    std::unique_ptr<Db> own;
+    if (!c) { own = connect(); c = own.get(); }
+    Settings m;
+    for (auto& r : c->query("SELECT key, value FROM meta")) m[r["key"]] = r["value"];
+    return m;
+}

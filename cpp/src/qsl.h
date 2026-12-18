@@ -1,0 +1,34 @@
+// QSL card drawing and printing (used by the QSL card window).
+#pragma once
+#include "ui.h"
+#include "qrz.h"
+#include <memory>
+
+class App;
+
+struct QslCard {
+    Str my_call, my_lines;        // header: callsign; name, street, city / state / ZIP ("\n" separated)
+    Str my_equip;                 // rig and antenna lines, below the address
+    Str my_info;                  // grid, county, state
+    Str to_call, to_lines;        // station worked: callsign; name and address lines
+    std::vector<StrVec> rows;     // Date, UTC, MHz, Band, Mode, RST sent, RST received (at most 5)
+    Str station;                  // power / park line
+    Str message, signature;
+    int show = 20;                // how much of the picture shows through the panels, 0-100 %
+    int request = 0;              // 0 = none, 1 = PSE QSL, 2 = TNX QSL
+};
+constexpr int QSL_W = 1650, QSL_H = 1050;       // 5.5 x 3.5 inches in 300ths
+constexpr size_t QSL_ROWS = 5;                  // contacts on one card
+const StrVec& qsl_styles();
+// Name and address: {name, street, city, state, zip, country} and an error text. QRZ.com first when use_qrz, then the
+// offline callbook. Call from a worker thread.
+std::pair<Row, Str> qsl_address_lookup(App* app, const Str& call, std::shared_ptr<QRZLookup> qrz, bool use_qrz);
+// picture: Gdiplus::Bitmap* or nullptr
+void* qsl_load_picture(const Str& path, int max_w = 3300, int max_h = 2100);   // nullptr if it cannot be read
+void qsl_free_picture(void* picture);
+bool qsl_save(const QslCard& c, const Str& style, void* picture, const Str& path);   // .png / .jpg, 600 dpi
+void qsl_paint(HDC dc, RECT area, const QslCard& c, const Str& style, void* picture);
+// Prints the cards at true size, as many as fit on a page. out_file is for "print to file" drivers.
+// step(n) is called before card n; return false to cancel.
+bool qsl_print(HDC printer, const std::vector<QslCard>& cards, const Str& style, void* picture, const Str& out_file = "",
+               std::function<bool(size_t)> step = nullptr);

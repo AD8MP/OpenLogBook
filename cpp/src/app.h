@@ -1,0 +1,283 @@
+// OpenLogBook main window.
+#pragma once
+#include "ui.h"
+#include "database.h"
+#include "datasources.h"
+#include "qrz.h"
+#include "cat.h"
+#include "bands.h"
+#include <condition_variable>
+
+class MapWindow;
+struct Spot;
+struct SpotView;
+
+Str fmt_date(const Str& d);
+Str fmt_time(const Str& t);
+Str parse_date(const Str& s);     // "" if invalid
+Str parse_time(const Str& s);
+Str fmt_freq(const Str& f);
+bool is_confirmed(const Row& q);
+bool call_valid(const Str& call);
+extern const StrVec US_STATES;
+
+class App : public ui::Window {
+public:
+    App();
+    ~App();
+    void start();
+
+    // shared state
+    std::unique_ptr<LogDB> log;
+    std::unique_ptr<CallbookDB> cb;
+    std::unique_ptr<CountryResolver> resolver;
+    Settings settings;
+    std::shared_ptr<QRZLookup> qrz;
+    std::shared_ptr<HamQTHLookup> hamqth;
+    std::shared_ptr<Lookup> lookup;
+    std::vector<long long> shown_ids;
+    MapWindow* map_win = nullptr;
+    MapWindow* spot_map = nullptr;        // the DX spot map, while open
+    SpotView* spot_win = nullptr;         // DX spotter in its own window, while open
+    SpotView* spot_dock = nullptr;        // ... or in the right half of the New contact block
+    void set_spot_view(const Str& view);  // "off", "dock" or "window"; remembered
+    void spot_view_changed(const Str& view);
+    Str my_grid();                        // grid for this contact: my POTA park's if one is entered, else Settings
+
+    // actions used by dialogs
+    void status(const Str& s);
+    void stamp_time_on();
+    void use_spot(const Spot& s);         // put a spotted station in New contact and tune the rig
+    void tune_to(double mhz, const Str& mode = "");   // band plan click: the form's Freq / Band (and Mode), and the rig
+    void fit_prev_columns();
+    void fit_log_columns(bool measure);
+    void apply_settings(const Settings& s);
+    void apply_theme(const Str& name);
+    bool auto_backup(const Str& reason, bool notify = false);
+    void restore_backup();
+    void refresh_log();
+    void list_contacts(const std::vector<long long>& ids, const Str& what);   // show just these in the log list
+    void upload_qrz(const Str& which, bool replace = false, std::vector<long long> ids = {});
+    void open_settings(int tab = 0);
+    void stop_rig();
+    bool rig_left_alone() { return u::get(settings, "wsjtx_enabled") == "1"; }   // WSJT-X / JTDX has the radio
+    void clear_meters();
+    void start_rig();
+    MapWindow* get_map();
+    void show_contact_map(Row info, bool approx);
+    void set_selection(long long id);
+    std::pair<StrVec, std::set<Str>> tab_order();
+    void apply_tab_order();
+    std::set<Str> carry_fields();
+    StrVec default_tab_order;
+    static const std::map<Str, Str>& FIELD_TITLES();
+    static const StrVec DEFAULT_CARRY;
+    Row lookup_now(const Str& call, StrVec& errors);   // synchronous (call from worker threads)
+
+    // Network menu (lan_ui.cpp)
+    Str net_mode();                       // "off", "server" or "client"
+    void set_net_mode(const Str& want);
+    void open_network_window();
+    void update_net_ui();
+    void restart_app();
+    // Edit > Undo (undo.cpp keeps the steps), Tools > Lookup methods (logtools.cpp)
+    void undo();
+    void undo_changed();                  // a step was added or undone: the menu says what Undo would undo
+    void set_lookup_methods(const Str& v);
+    void set_log_columns(const Str& v);   // View > Log columns: chosen keys, comma separated, in order
+    StrVec log_columns();                 // the keys shown in the log list, in order
+    std::vector<long long> selected_ids();   // highlighted in the log list
+    // Contest > Winter Field Day (wfd.cpp)
+    void open_wfd(bool arrl_fd = false);   // Winter Field Day, or ARRL Field Day
+    void wfd_closed(void* w);
+    void contest_changed(const Str& db);
+    void initials_changed();              // Operator initials setting changed: refill the Op boxes  // a contest log changed on another computer
+    Str form_value(const Str& k) { return get(k); }
+
+    bool pre_translate(MSG& m) override;
+    LRESULT handle(UINT msg, WPARAM wp, LPARAM lp) override;
+private:
+    // form
+    std::map<Str, HWND> fld;              // FORM_FIELDS + "notes"
+    HWND realtime_, dupe_, clock_utc_, clock_loc_, weather_, act_lbl_, qrz_live_, info_, count_lbl_;
+    HWND search_, filter_, status_, rig_lbl_, utc_lbl_, net_lbl_ = nullptr;
+    int net_timer_ = 0;
+    bool restart_ = false;
+    void start_server(bool quiet);
+    void want_off();
+    void log_changed_elsewhere();
+    void net_state(bool online);
+    void spawn_again();
+    void check_net_menu(const Str& mode);
+    HWND lamp_, rp_set_, po_bar_, rp_po_, rp_swr_, s_bar_, rp_s_, rp_peak_;
+    ui::ListView prev_, logv_;
+    std::vector<int> log_w_, log_set_;   // log column widths: wanted / last applied
+    std::vector<bool> log_user_;         // dragged by the user
+    Str only_ids_, only_name_;           // list_contacts: the ids as JSON, and its line in the filter box
+    StrVec log_keys_;                    // the columns now in the log list
+    struct PrevQso { long long t; Str band, mode; };   // Previous QSOs rows: UTC seconds, band, display mode
+    std::vector<PrevQso> prev_info_;
+    COLORREF prev_row_bg(int row);       // red for a recent dup (Settings > Station > Dups)
+    void build_log_columns();
+    void view_menu_checks();
+    Str get(const Str& k);
+    void set(const Str& k, const Str& v);
+    Str key_of(HWND h);                  // form key for a control (or its combo parent)
+    void build_menu();
+    void build_ui();
+    void build_radio_panel(ui::Grid* g);
+    void layout_form(bool docked);       // arrange the form over the whole block, or its left half
+    ui::Grid *block_ = nullptr, *form_ = nullptr, *dock_ = nullptr;
+    std::map<Str, HWND> lbl_;            // label of each form box
+    HWND park_box_ = nullptr;
+    bool docked_ = false;
+    bool small_ = false;                 // View > Small screen: a compact layout that fits a 1366 x 768 screen
+    ui::Grid* info_grid_ = nullptr;
+    void set_small(bool on);             // switch the layout (saved as main_small)
+
+    // POTA parks -> grid squares
+    Str first_park(const Str& key);      // "" unless a complete park number is entered
+    const ParkInfo* park_known(const Str& ref);
+    void with_park(const Str& ref, std::function<void(const ParkInfo&)> fn);
+    void parks_changed();
+    std::map<Str, std::pair<ParkInfo, double>> parks_;   // answers so far, and when
+    std::map<Str, std::vector<std::function<void(const ParkInfo&)>>> park_wait_;
+    Str their_park_, my_park_, park_grid_, save_wait_;
+    std::vector<std::pair<Str, Str>> place_keys();   // program and lookup key of each of their parks / summits
+    void update_place_note();                        // their names, in Comment
+    void strip_place_note();
+    Str place_note_;                                 // the text put there, e.g. "POTA: Acadia National Park"
+    int park_timer_ = 0;
+    bool suppress_ = false;
+
+    // behaviour
+    void tick();
+    void call_changed();
+    void freq_changed();
+    void band_selected();
+    void mode_changed();
+    void grid_changed();
+    void ref_upper(const Str& k);
+    void update_activation();
+    void clear_form();
+    void update_weather();               // every 15 minutes, for the station grid square
+    double wx_next_ = 0, wx_time_ = 0;   // monotonic seconds: next request / last good answer
+    Str wx_key_;                         // grid and units the line was made for
+    bool wx_busy_ = false;
+    void carry_from_log();
+    void call_enter();
+    void finish_pending_save(const Str& call);
+    void do_lookup(bool force = false);
+    void apply_lookup(const Row& res);
+    void clear_info();
+    void show_quick(const Str& call, const std::optional<CountryHit>& ent);
+    bool current_location(double& lat, double& lon, Str& quality);
+    void render_info();
+    void update_dupe();
+    std::optional<Row> form_qso(Str& err, const Str& one = "");   // one: this callsign, not the Callsign box
+    // "W1AW,K8ABC" in the Callsign box: each is looked up and logged as its own contact
+    bool several_calls();
+    void show_calls();
+    void save_several();
+    void log_several(long long token, const Row& res);
+    long long add_contact(Row& q, bool warn = true);             // into the log, with the LAN and QRZ upload; 0 = kept for the server
+    void fill_from_lookup(Row& q, const Row& res);
+    struct Waiting { long long token; Row q; };
+    std::vector<Waiting> waiting_;                                // being looked up, not in the log yet
+    long long next_token_ = 1;
+    void save_qso();
+    void tab_move(const Str& key, int step);
+    void focus_field(const Str& key);
+    void time_click(const Str& key);
+    void first_run_checks();
+    void live_upload_changed();
+    void show_shortcuts();
+
+    // log list
+    std::pair<Str, Params> filter_clause();
+    void log_menu(int x, int y);
+    void mark(const Str& field, const Str& date_field);
+    void delete_selected();
+    void edit_selected();
+    std::vector<Row> qsos_for(const Str& which);
+
+    // QRZ / import / export
+    void configure_qrz();
+    void open_qrz_page();
+    void test_qrz();
+    void upload_one(long long id);
+    void import_qrz_logbook();
+    void fill_country(std::vector<Row>& qsos);
+    void import_adif();
+    void export_adif(const Str& which);
+    void export_csv();
+    void backup_db();
+    void update_data(StrVec which, const Str& fcc_zip = "");
+    void import_fcc_file();
+    void fcc_weekly_check();
+    // WSJT-X / JTDX link (wsjtx.cpp listens): contacts they log are logged here too
+    void wsjtx_apply();                  // start or stop listening, from the settings
+    void wsjtx_logged(Row q, const Str& app);
+    Str wsjtx_call_;                     // the station last picked in WSJT-X
+    std::map<Str, double> wsjtx_seen_;   // contacts already taken (WSJT-X sends each one twice)             // Monday's update of the FCC list, in the background (also when missed)
+    bool fcc_weekly_busy_ = false;
+    double fcc_retry_at_ = 0;
+    void show_data_status();
+    void map_current();
+    void map_log(const Str& which, bool paths = false);
+    void on_exit();
+
+    // rig
+    void rig_update(double mhz, const Str& mode);
+    void rig_meters(const Meters* m, std::optional<int> power);
+    void rig_state(const Str& state, int n, const Str& msg);
+    void reconnect_rig();
+    void tune_rig(bool set_mode = true);
+    void color_rig_label(COLORREF bg, COLORREF fg);
+    std::shared_ptr<Rig> rig_;
+    std::mutex rig_mx_;
+    std::shared_ptr<std::atomic<bool>> rig_done_;
+    std::shared_ptr<std::atomic<bool>> rig_stop_;
+    std::shared_ptr<std::condition_variable> rig_cv_;
+    int rig_gen_ = 0;
+    Str rig_state_ = "ok";
+    std::optional<std::pair<double, Str>> rig_last_;
+    double rig_hold_ = 0;                // until then the form keeps its frequency while the rig changes over
+    double peak_po_ = 0;
+    Str last_pw_set_;
+    int max_power_ = 100;
+
+    // lookup state
+    std::optional<Row> lookup_result_;
+    std::map<Str, Str> autofill_;
+    int lookup_timer_ = 0, lookup_seq_ = 0, refresh_timer_ = 0;
+    Str pending_save_;
+    bool busy_ = false;
+    StrVec tab_seq_;
+    HMENU menu_ = nullptr;
+};
+
+// dialogs (dialogs.cpp)
+void open_qso_editor(App* app, long long id);
+void open_settings_dialog(App* app, int tab);
+void open_calculator(App* app);
+void open_pota_export(App* app);
+void open_sota_export(App* app);
+void open_stats(App* app);
+void open_qsl_card(App* app, std::vector<long long> ids);   // qsl.cpp
+void open_spot_dialog(App* app, const std::vector<long long>& ids);   // spotpost.cpp
+void open_guide();                                          // guide.cpp
+void open_grid_update(App* app);                            // grids.cpp
+void open_lookup_methods(App* app, ui::Window* owner);      // logtools.cpp
+void open_bulk_update(App* app);
+void open_log_columns(App* app);                            // logtools.cpp: View > Log columns
+struct LogColumn { Str key, head, title; int cap, least; };   // cap / least widths in 96-dpi px (0 = none)
+const std::vector<LogColumn>& log_column_catalog();         // every column the log list can show
+extern const char* DEFAULT_LOG_COLUMNS;
+void open_solar(App* app);                                  // propwin.cpp: solar flux and band conditions
+void open_time_stats(App* app);                             // timestats.cpp: contacts by time of day
+void open_bandplan(App* app);                               // propwin.cpp: graphical band plan
+void open_hears(App* app);                                  // hears.cpp: who hears me map (PSKReporter, RBN)
+struct FieldMapResult { std::map<Str, Str> mapping; bool skip = true, fill = true; };
+std::optional<FieldMapResult> run_field_map(App* app, const Str& fname, int nrec, const std::vector<UnknownField>& unknown,
+                                            const std::map<Str, Str>& saved);

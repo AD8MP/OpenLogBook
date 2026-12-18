@@ -1,0 +1,3250 @@
+#include "app.h"
+#include "undo.h"
+#include "wsjtx.h"
+#include <unordered_map>
+#include "clusters.h"
+#include "lan.h"
+#include "spots.h"
+#include "net.h"
+#include "adif.h"
+#include "backup.h"
+#include "mapview.h"
+#include <regex>
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <filesystem>
+
+// ---------------------------------------------------------------- small helpers
+const StrVec US_STATES = u::split_ws(
+    "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ "
+    "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY");
+
+Str fmt_date(const Str& d) { return d.size() == 8 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) : d; }
+Str fmt_time(const Str& t) { return t.size() >= 4 ? t.substr(0, 2) + ":" + t.substr(2, 2) : t; }
+static Str digits_only(const Str& s) {
+    Str o;
+    for (char c : s) if (c >= '0' && c <= '9') o += c;
+    return o;
+}
+Str parse_date(const Str& s) {
+    Str d = digits_only(s);
+    if (d.size() != 8) return "";
+    int y = std::stoi(d.substr(0, 4)), m = std::stoi(d.substr(4, 2)), dd = std::stoi(d.substr(6, 2));
+    static const int ml[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (y < 1 || m < 1 || m > 12 || dd < 1) return "";
+    int lim = ml[m - 1] + (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 1 : 0);
+    if (dd > lim) return "";
+    return d;
+}
+Str parse_time(const Str& s) {
+    Str d = digits_only(s);
+    if (d.size() == 4) d += "00";
+    if (d.size() != 6) return "";
+    if (std::stoi(d.substr(0, 2)) > 23 || std::stoi(d.substr(2, 2)) > 59 || std::stoi(d.substr(4, 2)) > 59) return "";
+    return d;
+}
+Str fmt_freq(const Str& f) {
+    if (u::trim(f).empty()) return "";
+    auto v = u::to_double(u::trim(f));
+    return v ? u::fmt("%.3f", *v) : f;
+}
+bool is_confirmed(const Row& q) {
+    return u::get(q, "qsl_rcvd") == "Y" || u::get(q, "lotw_qsl_rcvd") == "Y" || u::get(q, "eqsl_qsl_rcvd") == "Y";
+}
+bool call_valid(const Str& call) {
+    static const std::regex re(R"(^[A-Z0-9]{1,4}/?[A-Z0-9]*\d[A-Z0-9]*[A-Z](/[A-Z0-9]+)*$|^[A-Z0-9]+(/[A-Z0-9]+)+$)");
+    return std::regex_match(call, re);
+}
+static StrVec split_calls(const Str& v) {   // "W1AW, K8ABC" -> each callsign once
+    StrVec o;
+    for (auto& p : u::split(u::replace_all(u::upper(v), ";", ","), ',', true)) {
+        Str c = u::trim(p);
+        if (!c.empty() && std::find(o.begin(), o.end(), c) == o.end()) o.push_back(c);
+    }
+    return o;
+}
+static Str refs_norm(const Str& v) {
+    static const std::regex re(R"(\s*,\s*)");
+    return std::regex_replace(u::upper(u::trim(v)), re, ",");
+}
+static Str fmt_w(double w) {
+    if (w >= 10) return u::fmt("%.0f", w);
+    Str s = u::fmt("%.1f", w);
+    while (!s.empty() && s.back() == '0') s.pop_back();
+    if (!s.empty() && s.back() == '.') s.pop_back();
+    return s;
+}
+static Str fmt_g(double v) {   // Python {:+g}
+    Str s = u::fmt("%+g", v);
+    return s;
+}
+
+static const StrVec FORM_FIELDS = {"call", "date", "time_on", "time_off", "freq", "band", "mode", "rst_sent", "rst_rcvd",
+                                   "tx_pwr", "name", "qth", "state", "cnty", "country", "gridsquare", "dxcc", "cqz", "ituz",
+                                   "cont", "pota_ref", "sota_ref", "iota", "qsl_via", "contest_id", "stx_string",
+                                   "srx_string", "comment", "wwff_ref", "my_pota_ref", "my_sota_ref", "my_wwff_ref",
+                                   "prop_mode", "sat_name", "n3fjp_initials"};
+static const StrVec LOG_FILTERS = {"All QSOs", "Not uploaded to QRZ", "Uploaded to QRZ", "QSL confirmed", "Not confirmed",
+                                   "Today (UTC)", "Today (local time)", "Has notes"};
+static const StrVec LOOKUP_FILL = {"name", "qth", "state", "cnty", "country", "gridsquare", "dxcc", "cqz", "ituz", "cont",
+                                   "iota", "qsl_via"};
+static bool in(const StrVec& v, const Str& k) { return std::find(v.begin(), v.end(), k) != v.end(); }
+
+const StrVec App::DEFAULT_CARRY = {"date", "time_on", "freq", "band", "mode", "tx_pwr", "contest_id", "prop_mode",
+                                   "sat_name", "my_pota_ref", "my_sota_ref", "my_wwff_ref", "n3fjp_initials"};
+const std::map<Str, Str>& App::FIELD_TITLES() {
+    static const std::map<Str, Str> m = {
+        {"call", "Callsign"}, {"date", "Date (UTC)"}, {"time_on", "Time On"}, {"time_off", "Time Off"},
+        {"freq", "Freq (MHz)"}, {"band", "Band"}, {"mode", "Mode"}, {"rst_sent", "RST Sent"}, {"rst_rcvd", "RST Rcvd"},
+        {"tx_pwr", "Power (W)"}, {"contest_id", "Contest"}, {"stx_string", "Exch Sent"}, {"srx_string", "Exch Rcvd"},
+        {"name", "Name"}, {"qth", "QTH / City"}, {"state", "State/Prov"}, {"cnty", "County"}, {"gridsquare", "Grid"},
+        {"qsl_via", "QSL Via"}, {"country", "Country"}, {"dxcc", "DXCC #"}, {"cqz", "CQ zone"}, {"ituz", "ITU zone"},
+        {"prop_mode", "Propagation"}, {"sat_name", "Satellite"}, {"iota", "IOTA"}, {"cont", "Continent"},
+        {"comment", "Comment"}, {"pota_ref", "Their POTA park(s)"}, {"my_pota_ref", "My POTA park(s)"},
+        {"sota_ref", "Their SOTA summit"}, {"my_sota_ref", "My SOTA summit"}, {"wwff_ref", "Their WWFF"},
+        {"my_wwff_ref", "My WWFF"}, {"notes", "Notes (private)"}, {"n3fjp_initials", "Op (operator initials)"}};
+    return m;
+}
+
+// ---------------------------------------------------------------- log list columns (View > Log columns)
+const char* DEFAULT_LOG_COLUMNS =
+    "date,time_on,call,band,freq,mode,rst_sent,rst_rcvd,name,state,country,gridsquare,distance,n3fjp_initials,my_pota_ref,pota_ref,comment_notes";
+const std::vector<LogColumn>& log_column_catalog() {
+    static const std::vector<LogColumn> v = {
+        {"date", "Date", "Date (UTC)", 0, 0}, {"time_on", "UTC", "Time on (UTC)", 0, 0}, {"time_off", "Off", "Time off (UTC)", 0, 0},
+        {"call", "Call", "Callsign", 0, 0}, {"band", "Band", "Band", 0, 0}, {"freq", "Freq", "Frequency (MHz)", 0, 0},
+        {"mode", "Mode", "Mode", 0, 0}, {"rst_sent", "Sent", "RST sent", 0, 0}, {"rst_rcvd", "Rcvd", "RST received", 0, 0},
+        {"tx_pwr", "Pwr", "Power (W)", 0, 0}, {"name", "Name", "Name", 190, 80}, {"qth", "QTH", "QTH / city", 170, 80},
+        {"state", "St", "State / province", 0, 0}, {"cnty", "County", "County", 150, 80}, {"country", "Country", "Country", 170, 80},
+        {"dxcc", "DXCC", "DXCC number", 0, 0}, {"cqz", "CQ", "CQ zone", 0, 0}, {"ituz", "ITU", "ITU zone", 0, 0},
+        {"cont", "Cont", "Continent", 0, 0}, {"gridsquare", "Grid", "Grid square", 0, 0}, {"distance", "Dist", "Distance", 0, 0},
+        {"n3fjp_initials", "Op", "Op (operator initials)", 0, 0}, {"my_pota_ref", "My POTA", "My POTA park(s)", 130, 74},
+        {"pota_ref", "Their POTA", "Their POTA park(s)", 130, 78}, {"my_sota_ref", "My SOTA", "My SOTA summit", 120, 70},
+        {"sota_ref", "SOTA", "Their SOTA summit", 120, 70}, {"wwff_ref", "WWFF", "Their WWFF", 120, 70},
+        {"iota", "IOTA", "IOTA", 0, 0}, {"contest_id", "Contest", "Contest", 130, 70}, {"stx_string", "Exch sent", "Exchange sent", 120, 70},
+        {"srx_string", "Exch rcvd", "Exchange received", 120, 70}, {"qsl_via", "QSL via", "QSL via", 120, 70},
+        {"qsl_sent", "QSL S", "QSL card sent", 0, 0}, {"qsl_rcvd", "QSL R", "QSL card received", 0, 0},
+        {"lotw_qsl_rcvd", "LoTW", "LoTW confirmed", 0, 0}, {"eqsl_qsl_rcvd", "eQSL", "eQSL confirmed", 0, 0},
+        {"qrzcom_qso_upload_status", "QRZ", "Uploaded to QRZ", 0, 0}, {"prop_mode", "Prop", "Propagation mode", 0, 0},
+        {"sat_name", "Satellite", "Satellite", 0, 0}, {"my_gridsquare", "My grid", "My grid square", 0, 0},
+        {"my_rig", "My rig", "My rig", 150, 80}, {"my_antenna", "My antenna", "My antenna", 150, 80},
+        {"comment", "Comment", "Comment", 400, 100}, {"notes", "Notes", "Notes (private)", 400, 100},
+        {"comment_notes", "Comment / Notes", "Comment and notes together", 400, 100}};
+    return v;
+}
+static const LogColumn* log_col(const Str& key) {
+    for (auto& c : log_column_catalog()) if (c.key == key) return &c;
+    return nullptr;
+}
+
+enum MenuId {
+    M_IMPORT_ADIF = 100, M_IMPORT_QRZ, M_EXP_ALL, M_EXP_SHOWN, M_EXP_SEL, M_EXP_CSV, M_EXP_POTA, M_EXP_SOTA, M_BACKUP_NOW,
+    M_BACKUP_AS, M_RESTORE, M_BACKUP_SET, M_DATA_FOLDER, M_EXIT,
+    M_QRZ_UP_SEL, M_QRZ_UP_PENDING, M_QRZ_REUP, M_QRZ_IMPORT, M_QRZ_TEST, M_QRZ_SET,
+    M_DATA_ALL, M_DATA_CTY, M_DATA_FCC, M_DATA_ISED, M_DATA_FCCZIP, M_DATA_STATUS,
+    M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
+    M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
+    M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
+    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS,
+    M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
+    M_SCHEME = 220,      // View > Color scheme (220 + n)
+    M_LIMIT = 240,       // View > Contacts in log list (240 + n)
+    P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_REUP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
+};
+
+// ---------------------------------------------------------------- construction
+App::App() {
+    // Network > Client: the log is on another computer (this computer's own log.db is left alone)
+    Str cfg_path = u::path_join(u::data_dir(), "config.db");
+    Settings local;
+    { ConfigDB c(cfg_path); local = c.all(); }
+    if (u::get(local, "net_mode") == "client" && !u::get(local, "net_host").empty()) {
+        lan::ClientHooks h;
+        h.changed = [this](const Str& db) { if (db.empty()) log_changed_elsewhere(); else contest_changed(db); };
+        h.state = [this](bool on) { if (hwnd) net_state(on); };
+        lan::client_start(u::get(local, "net_host"), (int)u::to_int(u::get(local, "net_port")).value_or(lan::PORT),
+                          u::get(local, "net_client_code"), u::upper(u::get(local, "op_initials")), h);
+        log = std::make_unique<LogDB>([]() { return lan::client_link(); }, cfg_path);
+        log->keep_offline = [](const Row& q) { lan::pending_add(q); };
+    } else
+        log = std::make_unique<LogDB>();
+    cb = std::make_unique<CallbookDB>();
+    resolver = std::make_unique<CountryResolver>(*cb);
+    settings = log->get_settings();
+    set_download_urls(settings);
+    configure_qrz();
+}
+App::~App() {
+    delete spot_dock;
+    if (rig_stop_) { rig_stop_->store(true); if (rig_cv_) rig_cv_->notify_all(); }
+}
+
+void App::start() {
+    ui::set_theme(u::get(settings, "color_scheme", "Standard"));
+    bool small = u::get(settings, "main_small") == "1";
+    create(Str(APP_NAME) + " " + APP_VERSION + " - Amateur Radio Logbook", small ? 1350 : 1360, small ? 670 : 920, nullptr, true, false,
+           1200, small ? 560 : 700);
+    build_menu();
+    if (small) CheckMenuItem(menu_, M_SMALL, MF_BYCOMMAND | MF_CHECKED);
+    build_ui();
+    carry_from_log();
+    apply_tab_order();
+    clear_form();
+    refresh_log();
+    on_close = [this]() { on_exit(); return false; };
+    show(SW_SHOW);
+    set_timer(1000, [this]() { tick(); });
+    tick();
+    start_rig();
+    Str spots = u::get(settings, "spot_view", "off");
+    if (spots == "dock" || spots == "window") after(300, [this, spots]() { set_spot_view(spots); });
+    after(800, [this]() { first_run_checks(); });
+    if (u::get(settings, "backup_startup") == "1" && !log->remote()) after(1500, [this]() { auto_backup("startup"); });
+    wsjtx_apply();
+    // Data > Update USA callsigns every Monday: checked a minute after start, then every hour
+    int first = (int)u::to_int(u::env("HAMLOG_FCC_CHECK_MS")).value_or(60000);
+    after(first, [this]() { fcc_weekly_check(); set_timer(3600 * 1000, [this]() { fcc_weekly_check(); }); });
+    if (log->remote()) {
+        set_title(Str(APP_NAME) + " " + APP_VERSION + " - using the log on " + u::get(settings, "net_server_name", "the server"));
+        ui::set_check(qrz_live_, false);
+        ui::enable(qrz_live_, false);   // the server uploads
+        if (!lan::client_online()) after(500, [this]() { net_state(false); });
+        else if (lan::pending_count()) after(500, [this]() { net_state(true); });
+    } else if (u::get(settings, "net_mode") == "server") start_server(true);
+    update_net_ui();
+}
+
+void App::build_menu() {
+    HMENU m = CreateMenu();
+    auto add = [](HMENU h, int id, const Str& text) { AppendMenuW(h, MF_STRING, id, u::W(text).c_str()); };
+    auto sep = [](HMENU h) { AppendMenuW(h, MF_SEPARATOR, 0, nullptr); };
+    HMENU f = CreatePopupMenu();
+    add(f, M_IMPORT_ADIF, "Import ADIF file...");
+    add(f, M_IMPORT_QRZ, "Import QRZ Logbook (download)...");
+    sep(f);
+    add(f, M_EXP_ALL, "Export ADIF - entire log...");
+    add(f, M_EXP_SHOWN, "Export ADIF - shown (filtered) QSOs...");
+    add(f, M_EXP_SEL, "Export ADIF - selected QSOs...");
+    add(f, M_EXP_CSV, "Export CSV - entire log...");
+    sep(f);
+    add(f, M_EXP_POTA, "Export POTA activation logs (pota.app upload)...");
+    add(f, M_EXP_SOTA, "Export SOTA log (ADIF / CSV V2)...");
+    sep(f);
+    add(f, M_BACKUP_NOW, "Back up now (to backup folder)");
+    add(f, M_BACKUP_AS, "Save a backup copy as...");
+    add(f, M_RESTORE, "Restore log from backup...");
+    add(f, M_BACKUP_SET, "Backup settings...");
+    add(f, M_DATA_FOLDER, "Open data folder");
+    sep(f);
+    add(f, M_EXIT, "Exit");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)f, L"File");
+    HMENU ed = CreatePopupMenu();
+    add(ed, M_UNDO, "Undo\tCtrl+Z");
+    sep(ed);
+    add(ed, M_EDIT_SEL, "Edit highlighted contact...");
+    add(ed, M_BULK, "Bulk update of contacts...");
+    add(ed, M_DEL_SEL, "Delete highlighted contacts...");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)ed, L"Edit");
+    HMENU vw = CreatePopupMenu();
+    add(vw, M_LOG_COLS, "Log columns...");
+    HMENU lim = CreatePopupMenu();
+    {
+        const char* lims[] = {"All", "1000", "5000", "10000"};
+        for (int i = 0; i < 4; i++) add(lim, M_LIMIT + i, i ? Str("Newest ") + u::commas(std::stoll(lims[i])) : Str("All"));
+    }
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)lim, L"Contacts in log list");
+    HMENU sch = CreatePopupMenu();
+    {
+        int i = 0;
+        for (auto& c : ui::color_schemes()) add(sch, M_SCHEME + i++, c.first);
+    }
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)sch, L"Color scheme");
+    sep(vw);
+    add(vw, M_TIME_STATS, "Contacts by time of day...");
+    sep(vw);
+    add(vw, M_SOLAR, "Solar flux && band conditions...");
+    add(vw, M_BANDPLAN, "Band plan...");
+    add(vw, M_HEARS, "Who hears me (PSKReporter / RBN map)...");
+    sep(vw);
+    add(vw, M_SMALL, "Small screen (1366 x 768)");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)vw, L"View");
+    HMENU t = CreatePopupMenu();
+    add(t, M_MAP_CUR, "Map current contact\tF6");
+    add(t, M_MAP_SEL, "Map selected QSOs");
+    add(t, M_MAP_ALL, "Map entire log");
+    add(t, M_MAP_ALLP, "Map entire log with paths");
+    add(t, M_MAP_SHOWN, "Map log's current search/filter");
+    add(t, M_MAP_PLOT, "Plot contacts on map (filters && styles)...");
+    sep(t);
+    add(t, M_CALC, "Distance / bearing calculator...");
+    add(t, M_STATS, "Statistics && awards...");
+    add(t, M_QSL, "QSL card from selected contacts...");
+    HMENU sp = CreatePopupMenu();
+    add(sp, M_SPOTS_OFF, "Off");
+    add(sp, M_SPOTS_DOCK, "In the New Contact block");
+    add(sp, M_SPOTS_WIN, "In its own window");
+    AppendMenuW(sp, MF_SEPARATOR, 0, nullptr);
+    add(sp, M_SPOT_MAP, "Map of spots...");
+    AppendMenuW(t, MF_POPUP, (UINT_PTR)sp, L"DX spots");
+    sep(t);
+    add(t, M_GRIDS, "Update grids from POTA parks...");
+    add(t, M_WSJTX, "WSJT-X / JTDX link (log their contacts)");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)t, L"Tools");
+    HMENU q = CreatePopupMenu();
+    add(q, M_QRZ_UP_SEL, "Upload selected QSOs to QRZ Logbook");
+    add(q, M_QRZ_UP_PENDING, "Upload all not-yet-uploaded QSOs to QRZ Logbook");
+    add(q, M_QRZ_REUP, "Re-upload selected (replace on QRZ)");
+    sep(q);
+    add(q, M_QRZ_IMPORT, "Import / sync from QRZ Logbook...");
+    add(q, M_QRZ_TEST, "Test QRZ connections");
+    sep(q);
+    add(q, M_QRZ_SET, "QRZ settings...");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)q, L"QRZ");
+    HMENU d = CreatePopupMenu();
+    add(d, M_DATA_ALL, "Update ALL offline data");
+    sep(d);
+    add(d, M_DATA_CTY, "Update country / DXCC prefixes (cty.csv)");
+    add(d, M_DATA_FCC, "Update USA callsigns (FCC ULS, ~190 MB)");
+    add(d, M_DATA_ISED, "Update Canada callsigns (ISED)");
+    add(d, M_DATA_FCCZIP, "Import FCC l_amat.zip from disk...");
+    add(d, M_FCC_WEEKLY, "Update USA callsigns every Monday");
+    sep(d);
+    add(d, M_DATA_STATUS, "Offline database status");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)d, L"Data");
+    HMENU ct = CreatePopupMenu();
+    add(ct, M_WFD, "Winter Field Day...");
+    add(ct, M_FD, "ARRL Field Day...");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)ct, L"Contest");
+    HMENU nw = CreatePopupMenu();
+    add(nw, M_NET_OFF, "Off - this computer only");
+    add(nw, M_NET_SERVER, "Server - share this log with other computers");
+    add(nw, M_NET_CLIENT, "Client - use the log on another computer...");
+    sep(nw);
+    add(nw, M_NET_STATUS, "Status, code and computers...");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)nw, L"Network");
+    HMENU se = CreatePopupMenu();
+    add(se, M_SETTINGS, "All settings...");
+    sep(se);
+    {
+        const char* tabs[] = {"Station", "QRZ / HamQTH", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "WSJT-X",
+                              "Download addresses", "Dups"};
+        for (int i = 0; i < 10; i++) add(se, M_SET_TAB + i, Str(tabs[i]) + "...");
+    }
+    sep(se);
+    add(se, M_LOOKUPS, "Lookup methods...");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)se, L"Settings");
+    HMENU h = CreatePopupMenu();
+    add(h, M_GUIDE, "User guide\tF1");
+    add(h, M_KEYS, "Keyboard shortcuts");
+    sep(h);
+    add(h, M_ABOUT, "About");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)h, L"Help");
+    SetMenu(hwnd, m);
+    menu_ = m;
+    undo_changed();
+    view_menu_checks();
+    CheckMenuItem(m, M_FCC_WEEKLY, MF_BYCOMMAND | (u::get(settings, "fcc_weekly", "1") == "1" ? MF_CHECKED : MF_UNCHECKED));
+
+    on_menu(M_IMPORT_ADIF, [this]() { import_adif(); });
+    on_menu(M_IMPORT_QRZ, [this]() { import_qrz_logbook(); });
+    on_menu(M_EXP_ALL, [this]() { export_adif("all"); });
+    on_menu(M_EXP_SHOWN, [this]() { export_adif("shown"); });
+    on_menu(M_EXP_SEL, [this]() { export_adif("selected"); });
+    on_menu(M_EXP_CSV, [this]() { export_csv(); });
+    on_menu(M_EXP_POTA, [this]() { open_pota_export(this); });
+    on_menu(M_EXP_SOTA, [this]() { open_sota_export(this); });
+    on_menu(M_BACKUP_NOW, [this]() { auto_backup("manual", true); });
+    on_menu(M_BACKUP_AS, [this]() { backup_db(); });
+    on_menu(M_RESTORE, [this]() {
+        if (log->remote()) { ui::info(this, "Restore a backup on the server computer: the log is kept there."); return; }
+        restore_backup();
+    });
+    on_menu(M_BACKUP_SET, [this]() { open_settings(3); });
+    on_menu(M_DATA_FOLDER, []() { u::open_shell(u::data_dir()); });
+    on_menu(M_EXIT, [this]() { on_exit(); });
+    on_menu(M_QRZ_UP_SEL, [this]() { upload_qrz("selected"); });
+    on_menu(M_QRZ_UP_PENDING, [this]() { upload_qrz("pending"); });
+    on_menu(M_QRZ_REUP, [this]() { upload_qrz("selected", true); });
+    on_menu(M_QRZ_IMPORT, [this]() { import_qrz_logbook(); });
+    on_menu(M_QRZ_TEST, [this]() { test_qrz(); });
+    on_menu(M_QRZ_SET, [this]() { open_settings(1); });
+    on_menu(M_DATA_ALL, [this]() { update_data({"cty", "ised", "fcc"}); });
+    on_menu(M_DATA_CTY, [this]() { update_data({"cty"}); });
+    on_menu(M_DATA_FCC, [this]() { update_data({"fcc"}); });
+    on_menu(M_DATA_ISED, [this]() { update_data({"ised"}); });
+    on_menu(M_DATA_FCCZIP, [this]() { import_fcc_file(); });
+    on_menu(M_DATA_STATUS, [this]() { show_data_status(); });
+    on_menu(M_FCC_WEEKLY, [this]() {
+        bool on = u::get(settings, "fcc_weekly", "1") != "1";
+        settings["fcc_weekly"] = on ? "1" : "0";
+        log->set_settings({{"fcc_weekly", settings["fcc_weekly"]}});
+        CheckMenuItem(menu_, M_FCC_WEEKLY, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
+        if (on) fcc_weekly_check();
+    });
+    on_menu(M_MAP_CUR, [this]() { map_current(); });
+    on_menu(M_MAP_SEL, [this]() { map_log("selected"); });
+    on_menu(M_MAP_ALL, [this]() { map_log("all"); });
+    on_menu(M_MAP_ALLP, [this]() { map_log("all", true); });
+    on_menu(M_MAP_SHOWN, [this]() { map_log("shown"); });
+    on_menu(M_MAP_PLOT, [this]() { get_map()->raise(); });
+    on_menu(M_CALC, [this]() { open_calculator(this); });
+    on_menu(M_STATS, [this]() { open_stats(this); });
+    on_menu(M_SETTINGS, [this]() { open_settings(0); });
+    for (int i = 0; i < 10; i++) on_menu(M_SET_TAB + i, [this, i]() { open_settings(i); });
+    on_menu(M_LOG_COLS, [this]() { open_log_columns(this); });
+    for (int i = 0; i < 4; i++)
+        on_menu(M_LIMIT + i, [this, i]() {
+            static const char* lims[] = {"All", "1000", "5000", "10000"};
+            settings["log_limit"] = lims[i];
+            log->set_settings({{"log_limit", lims[i]}});
+            view_menu_checks();
+            refresh_log();
+        });
+    {
+        int i = 0;
+        for (auto& c : ui::color_schemes()) {
+            Str name = c.first;
+            on_menu(M_SCHEME + i++, [this, name]() {
+                settings["color_scheme"] = name;
+                log->set_settings({{"color_scheme", name}});
+                ui::set_theme(name);
+                view_menu_checks();
+            });
+        }
+    }
+    on_menu(M_QSL, [this]() { open_qsl_card(this, selected_ids()); });
+    on_menu(M_SPOTS_OFF, [this]() { set_spot_view("off"); });
+    on_menu(M_SPOTS_DOCK, [this]() { set_spot_view("dock"); });
+    on_menu(M_SPOTS_WIN, [this]() { set_spot_view("window"); });
+    on_menu(M_SPOT_MAP, [this]() {
+        if (!spot_win && !spot_dock) set_spot_view("window");   // the map shows the spotter's list
+        open_spot_map(this);
+    });
+    on_menu(M_GRIDS, [this]() { open_grid_update(this); });
+    on_menu(M_LOOKUPS, [this]() { open_lookup_methods(this, this); });
+    on_menu(M_WSJTX, [this]() {
+        settings["wsjtx_enabled"] = u::get(settings, "wsjtx_enabled") == "1" ? "0" : "1";
+        log->set_settings({{"wsjtx_enabled", settings["wsjtx_enabled"]}});
+        start_rig();   // left to WSJT-X, or connected again
+        wsjtx_apply();
+    });
+    on_menu(M_UNDO, [this]() { undo(); });
+    on_menu(M_BULK, [this]() { open_bulk_update(this); });
+    on_menu(M_DEL_SEL, [this]() { delete_selected(); });
+    on_menu(M_EDIT_SEL, [this]() { edit_selected(); });
+    spot_view_changed(u::get(settings, "spot_view", "off"));
+    on_menu(M_KEYS, [this]() { show_shortcuts(); });
+    on_menu(M_GUIDE, []() { open_guide(); });
+    on_menu(M_NET_OFF, [this]() { set_net_mode("off"); });
+    on_menu(M_NET_SERVER, [this]() { set_net_mode("server"); });
+    on_menu(M_NET_CLIENT, [this]() { set_net_mode("client"); });
+    on_menu(M_NET_STATUS, [this]() { open_network_window(); });
+    on_menu(M_WFD, [this]() { open_wfd(false); });
+    on_menu(M_FD, [this]() { open_wfd(true); });
+    on_menu(M_SOLAR, [this]() { open_solar(this); });
+    on_menu(M_BANDPLAN, [this]() { open_bandplan(this); });
+    on_menu(M_TIME_STATS, [this]() { open_time_stats(this); });
+    on_menu(M_HEARS, [this]() { open_hears(this); });
+    on_menu(M_SMALL, [this]() { set_small(!small_); });
+    on_menu(M_ABOUT, [this]() {
+        ui::info(this, Str(APP_NAME) + " " + APP_VERSION + "\nAmateur radio logbook for Windows, by AD8MP\n\n"
+                       "OpenLogBook keeps a record of your radio contacts on your own computer. Type a callsign and it finds the name, "
+                       "location, distance and beam heading, reads frequency and mode from your radio, and saves the contact.\n\n"
+                       "It also handles POTA, SOTA and WWFF activity, live DX spots, maps, QSL cards, award totals, backups and the "
+                       "QRZ Logbook. Logging and lookups work without the internet once the offline data is downloaded.\n\n"
+                       "To learn how to use it, choose Help > User guide (F1).\n\n"
+                       "Data sources\n"
+                       "Callsigns: FCC, ISED, country-files.com, QRZ.com, HamQTH.com\n"
+                       "Parks: pota.app\nSpots: spothole.app\nWeather: Open-Meteo\nSolar data: N0NBH, hamqsl.com\n"
+                       "Who hears me: PSKReporter, Reverse Beacon Network\n"
+                       "Maps: Natural Earth, NASA, OpenStreetMap / Leaflet",
+                 "About OpenLogBook");
+    });
+}
+
+// ---------------------------------------------------------------- layout
+void App::build_ui() {
+    using namespace ui;
+    small_ = u::get(settings, "main_small") == "1";
+    root.margin = S(8);
+    root.vgap = S(4);
+    root.col_weight(0, 1);
+    root.row_weight(2, 1);
+    Grid* top = root.add_grid(0, 0, NSEW);
+    top->col_weight(0, 2);   // extra width: 2/3 to the form, 1/3 to Station Information / Previous QSOs
+    top->col_weight(1, 1);
+    top->hgap = S(8);
+    HWND formbox = group(" New Contact ");
+    HWND infobox = group(" Station Information ");
+    // the block: form boxes (and beside them the DX spotter, if wanted), radio meters, buttons
+    Grid* g = block_ = top->add_group(formbox, 0, 0, NSEW);
+    g->col_weight(0, 1);
+    form_ = g->add_grid(0, 0, NSEW);
+    dock_ = g->add_grid(0, 1, NSEW);
+    int lh = line_h(f_small), eh = edit_h();
+    auto lab = [&](const Str& key, const Str& t) { lbl_[key] = label(t, f_small, SS_ENDELLIPSIS); };
+    auto ent = [&](const Str& key, const Str& t) { lab(key, t); fld[key] = edit(); };
+    auto cmb = [&](const Str& key, const Str& t, const StrVec& vals) { lab(key, t); fld[key] = combo(vals, true); };
+    lab("call", "Callsign");
+    fld["call"] = edit("", ES_UPPERCASE, f_call);
+    dupe_ = label("", f_small_bold);
+    color(dupe_, RGB(0xb0, 0, 0));
+    ent("time_on", "Time On");
+    ent("date", "Date (UTC)");
+    ent("time_off", "Time Off");
+    realtime_ = check("Real-time", u::get(settings, "realtime", "1") == "1", [this]() {
+        settings["realtime"] = ui::checked(realtime_) ? "1" : "0";
+        log->set_settings({{"realtime", settings["realtime"]}});
+    });
+    clock_utc_ = label("", f_mono_big);
+    clock_loc_ = label("", f_mono_big);
+    weather_ = label("", f_mono_bold, SS_ENDELLIPSIS | SS_NOPREFIX);
+    ent("freq", "Freq (MHz)");
+    cmb("band", "Band", BAND_NAMES());
+    cmb("mode", "Mode", MODES());
+    ent("rst_sent", "RST Sent");
+    ent("rst_rcvd", "RST Rcvd");
+    ent("tx_pwr", "Power (W)");
+    ent("contest_id", "Contest");
+    ent("stx_string", "Exch Sent");
+    ent("srx_string", "Exch Rcvd");
+    ent("name", "Name");
+    ent("qth", "QTH / City");
+    ent("state", "State/Prov");
+    ent("cnty", "County");
+    ent("gridsquare", "Grid");
+    ent("qsl_via", "QSL Via");
+    ent("country", "Country");
+    ent("dxcc", "DXCC #");
+    ent("cqz", "CQ");
+    ent("ituz", "ITU");
+    cmb("prop_mode", "Propagation", {"", "SAT", "EME", "ES", "F2", "TEP", "TR", "MS", "AUR", "AS", "BS", "FAI", "ION", "LOS",
+                                     "RPT", "INTERNET", "GWAVE"});
+    ent("sat_name", "Satellite");
+    ent("iota", "IOTA");
+    ent("cont", "Cont.");
+    ent("comment", "Comment (exported/uploaded)");
+    lab("n3fjp_initials", "Op");   // who is logging: filled from Settings > Station > Operator initials
+    fld["n3fjp_initials"] = edit(u::upper(u::get(settings, "op_initials")), ES_UPPERCASE);
+    SendMessageW(fld["n3fjp_initials"], EM_LIMITTEXT, 6, 0);
+    park_box_ = group(" Parks / Summits (POTA \xC2\xB7 SOTA \xC2\xB7 WWFF) ");
+    for (auto k : {"pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref", "wwff_ref", "my_wwff_ref"}) ent(k, "");
+    act_lbl_ = label("", f_small, SS_ENDELLIPSIS);
+    lab("notes", "Notes (private)");
+    fld["notes"] = memo("", false, f_normal);
+    layout_form(false);
+    build_radio_panel(g);
+    // buttons
+    Grid* bt = g->add_grid(14, 0, EW, 2, 1, {0, S(4), 0, 0});
+    bt->hgap = S(6);
+    int bh = button_h();
+    int col = 0;
+    auto btn = [&](const Str& t, std::function<void()> fn, bool big = false) {
+        HWND b = button(t, fn, big);
+        bt->add(b, 0, col++, button_w(t) + (big ? S(16) : 0), bh + (big ? S(4) : 0), W_);
+    };
+    {   // same colour as the other buttons; bold text marks it as the main action
+        HWND lb = button("Log QSO  (Enter)", [this]() { save_qso(); });
+        SendMessageW(lb, WM_SETFONT, (WPARAM)ui::f_bold, TRUE);
+        bt->add(lb, 0, col++, ui::text_w("Log QSO  (Enter)", ui::f_bold) + S(24), bh, W_);
+    }
+    btn("Clear (Esc)", [this]() { clear_form(); });
+    btn("Lookup (F5)", [this]() { do_lookup(true); });
+    btn("Map (F6)", [this]() { map_current(); });
+    btn("QRZ.com page", [this]() { open_qrz_page(); });
+    btn("Tune rig", [this]() { tune_rig(true); });
+    bt->col_weight(col, 1);
+    qrz_live_ = check("Upload to QRZ Logbook on save", u::get(settings, "qrz_upload_live") == "1",
+                      [this]() { live_upload_changed(); });
+    bt->add(qrz_live_, 0, col, text_w("Upload to QRZ Logbook on save") + S(26), bh, E_);
+
+    // info panel
+    Grid* ig = top->add_group(infobox, 0, 1, NSEW);
+    ig->margin = S(6);
+    ig->col_weight(0, 1);
+    ig->row_weight(0, 3);
+    ig->row_weight(2, 2);
+    info_ = rich();
+    info_grid_ = ig;
+    ig->add(info_, 0, 0, char_w(f_mono) * 46 + S(16), line_h(f_mono) * (small_ ? 6 : 13), NSEW);
+    HWND pl = label("Previous QSOs with this station", f_small);
+    ig->add(pl, 1, 0, text_w("Previous QSOs with this station", f_small), lh, W_, 1, 1, {0, S(6), 0, 0});
+    prev_.attach(this, listview(LVS_NOSORTHEADER));
+    prev_.columns({"Date", "UTC", "Band", "Mode", "Rcvd"}, {82, 48, 50, 60, 45});
+    prev_.sortable = false;
+    prev_.row_bg = [this](int r) { return prev_row_bg(r); };
+    prev_.row_color = [this](int r) { return prev_row_bg(r) == CLR_DEFAULT ? CLR_DEFAULT : RGB(255, 255, 255); };
+    ig->add(prev_.hwnd, 2, 0, S(300), small_ ? S(60) : S(110), NSEW);
+
+    // log bar
+    Grid* bar = root.add_grid(1, 0, EW, 1, 1, {0, S(4), 0, 0});
+    bar->hgap = S(4);
+    HWND sl = label("Search log:");
+    bar->add(sl, 0, 0, text_w("Search log:") + S(4), eh, W_);
+    search_ = edit();
+    bar->add(search_, 0, 1, edit_w(28), eh, W_);
+    filter_ = combo(LOG_FILTERS, false, "All QSOs", [this]() { refresh_log(); });
+    bar->add(filter_, 0, 2, edit_w(24), eh, W_);
+    int c = 3;
+    for (auto& [t, fn] : std::vector<std::pair<Str, std::function<void()>>>{
+             {"Edit", [this]() { edit_selected(); }},
+             {"Delete", [this]() { delete_selected(); }},
+             {"Upload to QRZ", [this]() { upload_qrz("selected"); }},
+             {"Map selected", [this]() { map_log("selected"); }},
+             {"Map all", [this]() { map_log("all"); }},
+             {"QSL card", [this]() { open_qsl_card(this, selected_ids()); }}}) {
+        HWND b = button(t, fn);
+        bar->add(b, 0, c++, button_w(t), bh, W_);
+    }
+    bar->col_weight(c, 1);
+    count_lbl_ = label("");
+    bar->add(count_lbl_, 0, c, S(320), line_h(), E_);
+    SendMessageW(count_lbl_, WM_SETFONT, (WPARAM)f_normal, 0);
+    SetWindowLongW(count_lbl_, GWL_STYLE, GetWindowLongW(count_lbl_, GWL_STYLE) | SS_RIGHT);
+
+    // log list
+    logv_.attach(this, listview());
+    build_log_columns();
+    logv_.on_dblclick = [this]() { edit_selected(); };
+    logv_.on_rclick = [this](int x, int y) { log_menu(x, y); };
+    logv_.on_key = [this](int vk) { if (vk == VK_DELETE) delete_selected(); };
+    root.add(logv_.hwnd, 2, 0, S(800), small_ ? S(100) : S(200), NSEW);
+
+    // status bar
+    Grid* sb = root.add_grid(3, 0, EW);
+    sb->col_weight(0, 1);
+    sb->hgap = S(10);
+    status_ = label("Ready", nullptr, SS_ENDELLIPSIS);
+    sb->add(status_, 0, 0, S(300), line_h() + S(4), EW);
+    net_lbl_ = label("", nullptr, SS_NOTIFY | SS_CENTER | SS_ENDELLIPSIS | SS_NOPREFIX);
+    sb->add(net_lbl_, 0, 1, text_w("Server not reachable - 999 waiting") + S(12), line_h() + S(4), E_);
+    on_command(net_lbl_, [this](int code) { if (code == STN_CLICKED) open_network_window(); });
+    rig_lbl_ = label("Rig: off", nullptr, SS_NOTIFY | SS_CENTER | SS_ENDELLIPSIS);
+    sb->add(rig_lbl_, 0, 2, S(560), line_h() + S(4), E_);
+    on_command(rig_lbl_, [this](int code) { if (code == STN_CLICKED && rig_state_ == "lost") reconnect_rig(); });
+    utc_lbl_ = label("", f_mono_bold);
+    sb->add(utc_lbl_, 0, 3, text_w("UTC 2026-12-11  23:59:59", f_mono_bold) + S(8), line_h() + S(4), E_);
+
+    // default tab order = creation order of the form boxes
+    default_tab_order = {"call", "time_on", "date", "time_off", "freq", "band", "mode", "rst_sent", "rst_rcvd", "tx_pwr",
+                         "contest_id", "stx_string", "srx_string", "name", "qth", "state", "cnty", "gridsquare",
+                         "qsl_via", "country", "dxcc", "cqz", "ituz", "prop_mode", "sat_name", "iota", "cont", "comment", "n3fjp_initials",
+                         "pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref", "wwff_ref", "my_wwff_ref", "notes"};
+
+    // change / focus notifications
+    for (auto& [k, h] : fld) {
+        Str key = k;
+        bool is_cb = key == "band" || key == "mode" || key == "prop_mode";
+        if (is_cb) {
+            HWND cbh = h;
+            on_command(h, [this, key, cbh](int code) {
+                if (code == CBN_SELCHANGE) {
+                    int i = (int)SendMessageW(cbh, CB_GETCURSEL, 0, 0);
+                    if (i >= 0) {
+                        int n = (int)SendMessageW(cbh, CB_GETLBTEXTLEN, i, 0);
+                        std::wstring w(n + 1, 0);
+                        SendMessageW(cbh, CB_GETLBTEXT, i, (LPARAM)&w[0]);
+                        w.resize(n);
+                        ui::set_text(cbh, u::N(w));
+                    }
+                    if (key == "band") band_selected();
+                    if (key == "mode") mode_changed();
+                } else if (code == CBN_KILLFOCUS && key == "mode") {
+                    mode_changed();
+                }
+            });
+            continue;
+        }
+        on_command(h, [this, key](int code) {
+            if (code == EN_CHANGE) {
+                if (key == "call") call_changed();
+                else if (key == "freq") freq_changed();
+                else if (key == "gridsquare") grid_changed();
+                else if (key == "my_pota_ref" || key == "my_sota_ref") update_activation();
+                if (key == "pota_ref" || key == "my_pota_ref" || key == "sota_ref" || key == "wwff_ref") {   // once typing pauses
+                    if (park_timer_) kill_timer(park_timer_);
+                    park_timer_ = after(700, [this]() { park_timer_ = 0; parks_changed(); });
+                }
+            } else if (code == EN_KILLFOCUS) {
+                if (key == "call") {
+                    ui::post([this]() { stamp_time_on(); });   // after the focus change completes
+                    do_lookup();
+                }
+                else if (key == "freq") set("freq", fmt_freq(get("freq")));
+                else if (u::ends(key, "_ref")) {
+                    ref_upper(key);
+                    parks_changed();
+                }
+            }
+        });
+    }
+    on_command(search_, [this](int code) {
+        if (code != EN_CHANGE) return;
+        if (refresh_timer_) kill_timer(refresh_timer_);
+        refresh_timer_ = after(250, [this]() { refresh_timer_ = 0; refresh_log(); });
+    });
+    clear_info();
+}
+
+// Arrange the form boxes over the whole New contact block, or (DX spots beside them) over its left half.
+// Both follow the tab order from left to right.
+void App::layout_form(bool docked) {
+    using namespace ui;
+    docked_ = docked;
+    Grid* g = form_;
+    g->clear();
+    dock_->clear();
+    block_->halves = docked;
+    const int lh = line_h(f_small), eh = edit_h(), ncol = docked ? 6 : 9;
+    for (int c = 0; c < ncol; c++) g->col_weight(c, 1);
+    // box `key` at column c of line `line`, `chars` wide, over `span` columns; its label is above it
+    auto put = [&](int line, int c, const Str& key, int chars, int span = 1) {
+        HWND l = lbl_[key], e = fld[key];
+        bool cb = key == "band" || key == "mode" || key == "prop_mode", call = key == "call", notes = key == "notes";
+        g->add(l, line * 2, c, text_w(ui::text(l), f_small) + S(4), lh, W_, call ? 1 : span, 1, {S(3), 0, S(3), 0});
+        int w = call ? edit_w(14, f_call) / 2 : edit_w(chars) + (cb ? S(18) : 0);
+        int h = call ? (small_ ? eh : edit_h(f_call)) : notes && !docked && !small_ ? line_h() * 2 + S(8) : eh;
+        g->add(e, line * 2 + 1, c, w, h, EW, span, 1, {S(3), 0, S(3), small_ ? S(1) : S(6)});
+    };
+    put(0, 0, "call", 14, 2);
+    g->add(dupe_, 0, 1, S(docked ? 80 : 200), lh, W_, 1);
+    put(0, 2, "time_on", 8);
+    put(0, 3, "date", 11);
+    put(0, 4, "time_off", 8);
+    g->add(realtime_, 1, 5, text_w("Real-time") + S(26), eh, W_, 1, 1, {S(3), 0, 0, S(6)});
+    Grid* clk = docked ? dock_->add_grid(0, 0, EW, 1, 1, {S(10), 0, 0, S(4)}) : g->add_grid(0, 6, NSEW, 3, 2, {S(10), 0, 0, S(6)});
+    clk->add(clock_utc_, 0, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
+    clk->add(clock_loc_, 1, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
+    clk->add(weather_, 2, 0, text_w("-14xF / -26xC  Wind WNW 25 mph  Clouds 100%", f_mono_bold), line_h(f_mono_bold) + S(2), EW);
+    put(1, 0, "freq", 10);
+    put(1, 1, "band", 7);
+    put(1, 2, "mode", 9);
+    put(1, 3, "rst_sent", 6);
+    put(1, 4, "rst_rcvd", 6);
+    put(1, 5, "tx_pwr", 6);
+    int parks_row;
+    if (docked) {
+        put(2, 0, "contest_id", 10, 2);
+        put(2, 2, "stx_string", 8, 2);
+        put(2, 4, "srx_string", 8, 2);
+        put(3, 0, "name", 16, 2);
+        put(3, 2, "qth", 16, 2);
+        put(3, 4, "state", 6);
+        put(3, 5, "cnty", 8);
+        put(4, 0, "gridsquare", 8);
+        put(4, 1, "qsl_via", 8);
+        put(4, 2, "country", 16, 2);
+        put(4, 4, "dxcc", 6);
+        put(4, 5, "cqz", 4);
+        put(5, 0, "ituz", 4);
+        put(5, 1, "prop_mode", 8);
+        put(5, 2, "sat_name", 10, 2);
+        put(5, 4, "iota", 8);
+        put(5, 5, "cont", 4);
+        put(6, 0, "comment", 20, 3);
+        put(6, 3, "notes", 14, 2);
+        put(6, 5, "n3fjp_initials", 5);
+        parks_row = 14;
+    } else {
+        put(1, 6, "contest_id", 10);
+        put(1, 7, "stx_string", 8);
+        put(1, 8, "srx_string", 8);
+        put(2, 0, "name", 16, 2);
+        put(2, 2, "qth", 16, 2);
+        put(2, 4, "state", 6);
+        put(2, 5, "cnty", 12, 2);
+        put(2, 7, "gridsquare", 8);
+        put(2, 8, "qsl_via", 8);
+        put(3, 0, "country", 16, 2);
+        put(3, 2, "dxcc", 6);
+        put(3, 3, "cqz", 4);
+        put(3, 4, "ituz", 4);
+        put(3, 5, "prop_mode", 8);
+        put(3, 6, "sat_name", 10);
+        put(3, 7, "iota", 8);
+        put(3, 8, "cont", 4);
+        put(4, 0, "comment", 40, 8);
+        put(4, 8, "n3fjp_initials", 5);
+        parks_row = 10;
+        put(6, 0, "notes", 40, 9);
+    }
+    Grid* pf = g->add_group(park_box_, parks_row, 0, EW, ncol, 1, {S(3), 0, S(3), small_ ? S(2) : S(6)});
+    pf->margin = small_ ? S(3) : S(6);
+    struct P { const char* key; const char* text; const char* brief; int w; };
+    const P parks[] = {{"pota_ref", "Their POTA park(s)", "Their POTA", 14}, {"my_pota_ref", "My POTA park(s)", "My POTA", 14},
+                       {"sota_ref", "Their SOTA summit", "Their SOTA", 13}, {"my_sota_ref", "My SOTA summit", "My SOTA", 13},
+                       {"wwff_ref", "Their WWFF", "Their WWFF", 10}, {"my_wwff_ref", "My WWFF", "My WWFF", 10}};
+    for (int i = 0; i < 6; i++) {
+        int gap = !docked && (i == 2 || i == 4) ? S(16) : S(3);
+        Str t = docked ? parks[i].brief : parks[i].text;
+        set_text(lbl_[parks[i].key], t);
+        pf->add(lbl_[parks[i].key], 0, i, text_w(t, f_small) + S(2), lh, W_, 1, 1, {gap, 0, S(3), 0});
+        pf->add(fld[parks[i].key], 1, i, edit_w(docked ? 10 : parks[i].w), eh, EW, 1, 1, {gap, 0, S(3), 0});
+        pf->col_weight(i, 1);
+    }
+    if (small_) ShowWindow(act_lbl_, SW_HIDE);   // the parks hint line is left out on a small screen
+    else {
+        pf->add(act_lbl_, 2, 0, S(docked ? 300 : 600), lh, EW, 6, 1, {S(3), S(2), S(3), 0});
+        ShowWindow(act_lbl_, SW_SHOW);
+    }
+}
+
+// View > Small screen: tighter form, shorter boxes, so the whole window fits a 1366 x 768 screen with its taskbar
+void App::set_small(bool on) {
+    using namespace ui;
+    small_ = on;
+    settings["main_small"] = on ? "1" : "0";
+    log->set_settings({{"main_small", settings["main_small"]}});
+    CheckMenuItem(menu_, M_SMALL, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
+    for (auto& it : root.items)
+        if (it.hwnd == logv_.hwnd) it.ph = on ? S(100) : S(200);
+    for (auto& it : info_grid_->items) {
+        if (it.hwnd == info_) it.ph = line_h(f_mono) * (on ? 6 : 13);
+        if (it.hwnd == prev_.hwnd) it.ph = on ? S(60) : S(110);
+    }
+    minh_ = on ? 560 : docked_ ? 720 : 700;
+    if (spot_dock) {   // the spot list sits in the form's grid: build it again around the new form
+        delete spot_dock;
+        spot_dock = nullptr;
+        layout_form(true);
+        spot_dock = new_spot_dock(this, dock_);
+    } else layout_form(docked_);
+    if (on && !IsZoomed(hwnd) && !IsIconic(hwnd)) {   // show the small size now, even on a big screen
+        RECT r;
+        GetWindowRect(hwnd, &r);
+        SetWindowPos(hwnd, nullptr, 0, 0, std::min<int>(r.right - r.left, S(1366)), std::min<int>(r.bottom - r.top, S(720)),
+                     SWP_NOMOVE | SWP_NOZORDER);
+        fit_on_screen();
+    } else if (!on && !IsZoomed(hwnd) && !IsIconic(hwnd)) {   // back to the full layout: grow to the size it needs
+        SIZE need = root.measure();
+        RECT fr{0, 0, need.cx, need.cy}, r;
+        AdjustWindowRectEx(&fr, GetWindowLongW(hwnd, GWL_STYLE), TRUE, GetWindowLongW(hwnd, GWL_EXSTYLE));
+        GetWindowRect(hwnd, &r);
+        SetWindowPos(hwnd, nullptr, 0, 0, std::max<int>(r.right - r.left, fr.right - fr.left),
+                     std::max<int>(r.bottom - r.top, fr.bottom - fr.top), SWP_NOMOVE | SWP_NOZORDER);
+        fit_on_screen();
+    }
+    relayout();
+    InvalidateRect(hwnd, nullptr, TRUE);
+}
+// Where the DX spotter shows: "off", "dock" (right half of the New contact block) or "window".
+void App::set_spot_view(const Str& view) {
+    if (view != "window" && spot_win) { spot_win->close_view(); spot_win = nullptr; }
+    if (view != "dock" && spot_dock) {
+        delete spot_dock;
+        spot_dock = nullptr;
+        layout_form(false);
+        minw_ = 1200; minh_ = small_ ? 560 : 700;
+        relayout();
+    }
+    spot_view_changed(view);
+    if (view == "dock" && !spot_dock) {
+        layout_form(true);
+        spot_dock = new_spot_dock(this, dock_);
+        minw_ = 1340; minh_ = small_ ? 560 : 720;
+        RECT r;
+        GetWindowRect(hwnd, &r);
+        int w = std::max<int>(r.right - r.left, ui::S(minw_)), h = std::max<int>(r.bottom - r.top, ui::S(minh_));
+        if ((w > r.right - r.left || h > r.bottom - r.top) && !IsIconic(hwnd))
+            SetWindowPos(hwnd, nullptr, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER);
+        relayout();
+    } else if (view == "window") {
+        if (spot_win) spot_win->front();
+        else spot_win = new_spot_window(this);
+    }
+    fit_prev_columns();
+    fit_log_columns(false);
+    update_dupe();
+    update_activation();
+}
+void App::spot_view_changed(const Str& view) {
+    Settings v = {{"spot_view", view}};
+    for (auto& [k, x] : v) settings[k] = x;
+    log->set_settings(v);
+    CheckMenuRadioItem(menu_, M_SPOTS_OFF, M_SPOTS_WIN, view == "dock" ? M_SPOTS_DOCK : view == "window" ? M_SPOTS_WIN : M_SPOTS_OFF, MF_BYCOMMAND);
+}
+
+void App::build_radio_panel(ui::Grid* g) {
+    using namespace ui;
+    Grid* rp = g->add_grid(13, 0, EW, 2, 1, {S(3), 0, S(3), S(4)});
+    rp->hgap = S(6);
+    int h = line_h() + S(6);
+    lamp_ = label(" RIG OFF ", f_small_bold, SS_CENTER | SS_CENTERIMAGE | SS_NOTIFY);
+    color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e));
+    rp->add(lamp_, 0, 0, S(86), h, W_);
+    on_command(lamp_, [this](int code) { if (code == STN_CLICKED) reconnect_rig(); });
+    rp_set_ = label("Set: --", nullptr, SS_CENTERIMAGE);
+    rp->add(rp_set_, 0, 1, text_w("Set: 1500 W") + S(10), h, W_, 1, 1, {S(6), 0, 0, 0});
+    HWND ol = label("Output:", nullptr, SS_CENTERIMAGE);
+    rp->add(ol, 0, 2, text_w("Output:"), h, W_);
+    po_bar_ = progress();
+    SendMessageW(po_bar_, PBM_SETRANGE32, 0, 100);
+    rp->add(po_bar_, 0, 3, S(130), S(16), W_);
+    rp_po_ = label("-- W", f_mono_bold, SS_CENTERIMAGE);
+    rp->add(rp_po_, 0, 4, text_w("1500 W", f_mono_bold) + S(8), h, W_);
+    rp_swr_ = label("SWR --", f_mono, SS_CENTER | SS_CENTERIMAGE);
+    rp->add(rp_swr_, 0, 5, text_w("SWR >5.0", f_mono) + S(12), h, W_);
+    HWND sl = label("S:", nullptr, SS_CENTERIMAGE);
+    rp->add(sl, 0, 6, text_w("S:"), h, W_, 1, 1, {S(6), 0, 0, 0});
+    s_bar_ = progress();
+    SendMessageW(s_bar_, PBM_SETRANGE32, 0, 241);
+    rp->add(s_bar_, 0, 7, S(110), S(16), W_);
+    rp_s_ = label("--", f_mono, SS_CENTERIMAGE);
+    rp->add(rp_s_, 0, 8, text_w("S9+60dB", f_mono) + S(10), h, W_);
+    rp->col_weight(9, 1);
+    rp_peak_ = label("Peak this QSO: --", f_small_bold, SS_CENTERIMAGE | SS_RIGHT);
+    rp->add(rp_peak_, 0, 9, text_w("Peak this QSO: 1500 W", f_small_bold) + S(6), h, E_);
+}
+
+// ---------------------------------------------------------------- field access
+Str App::get(const Str& k) {
+    auto it = fld.find(k);
+    if (it == fld.end()) return "";
+    Str t = ui::text(it->second);
+    if (k == "notes") t = u::replace_all(t, "\r\n", "\n");
+    return t;
+}
+void App::set(const Str& k, const Str& v) {
+    auto it = fld.find(k);
+    if (it == fld.end()) return;
+    if (k == "notes") ui::set_text(it->second, u::replace_all(u::replace_all(v, "\r\n", "\n"), "\n", "\r\n"));
+    else ui::set_text(it->second, v);
+}
+Str App::key_of(HWND h) {
+    for (int i = 0; i < 2 && h; i++) {
+        for (auto& [k, w] : fld) if (w == h) return k;
+        h = GetParent(h);   // edit inside a combo box
+    }
+    return "";
+}
+void App::status(const Str& s) { ui::set_text(status_, s); }
+// Real-time mode: the contact starts when the callsign is entered and the cursor moves on to another box.
+void App::stamp_time_on() {
+    if (!ui::checked(realtime_) || u::trim(get("call")).empty() || !u::trim(get("time_on")).empty()) return;
+    HWND f = GetFocus();
+    if (!f || f == fld["call"] || !(f == hwnd || IsChild(hwnd, f))) return;   // focus left OpenLogBook, not moved within it
+    u::DT now = u::utc_now();
+    set("date", u::strftime_dt(now, "%Y-%m-%d"));
+    set("time_on", u::strftime_dt(now, "%H:%M"));
+}
+
+// ---------------------------------------------------------------- keyboard
+bool App::pre_translate(MSG& m) {
+    if (m.message == WM_LBUTTONDOWN) {
+        Str k = key_of(m.hwnd);
+        if (k == "time_on" || k == "time_off") ui::post([this, k]() { time_click(k); });
+        return false;
+    }
+    if (m.message != WM_KEYDOWN && m.message != WM_SYSKEYDOWN) return false;
+    bool ctrl = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+    int vk = (int)m.wParam;
+    Str k = key_of(m.hwnd);
+    HWND combo_parent = GetParent(m.hwnd);
+    bool dropped = false;
+    if (k == "band" || k == "mode" || k == "prop_mode") dropped = SendMessageW(fld[k], CB_GETDROPPEDSTATE, 0, 0) != 0;
+    else if (combo_parent && SendMessageW(combo_parent, CB_GETDROPPEDSTATE, 0, 0)) dropped = true;
+    if (vk == VK_RETURN) {
+        if (dropped) return false;
+        if (spot_dock && spot_dock->enter(m.hwnd)) return true;
+        if (ctrl) { save_qso(); return true; }
+        if (k == "call") { call_enter(); return true; }
+        if (k == "freq") { tune_rig(false); return true; }
+        if (k == "notes") return false;
+        if (!k.empty()) { save_qso(); return true; }
+        return false;
+    }
+    if (vk == VK_TAB && !k.empty() && !ctrl) { tab_move(k, shift ? -1 : 1); return true; }
+    if (vk == VK_ESCAPE) { if (dropped) return false; clear_form(); return true; }
+    if (vk == VK_F12 || (ctrl && vk == 'S')) { save_qso(); return true; }
+    if (vk == VK_F5) { do_lookup(true); return true; }
+    if (vk == VK_F6) { map_current(); return true; }
+    if (vk == VK_F1) { open_guide(); return true; }
+    if (vk == VK_F2) { SetFocus(fld["call"]); return true; }
+    if (ctrl && vk == 'Z' && !shift) {   // in a text box Ctrl+Z undoes typing; elsewhere it undoes the last log change
+        wchar_t cls[32] = L"";
+        GetClassNameW(m.hwnd, cls, 32);
+        if (_wcsicmp(cls, L"Edit") && _wcsicmp(cls, L"RichEdit20W") && _wcsicmp(cls, L"RICHEDIT50W")) { undo(); return true; }
+    }
+    return false;
+}
+
+void App::time_click(const Str& key) {
+    set(key, u::utc_str("%H:%M"));
+    if (key == "time_on" && (ui::checked(realtime_) || u::trim(get("date")).empty())) set("date", u::utc_str("%Y-%m-%d"));
+    HWND w = fld[key];
+    SendMessageW(w, EM_SETSEL, 0, -1);
+}
+
+std::pair<StrVec, std::set<Str>> App::tab_order() {
+    StrVec order;
+    std::set<Str> skip;
+    bool ok = true;
+    Json o = Json::parse(u::get(settings, "tab_order", "[]"), &ok);
+    if (ok) order = o.strings();
+    Json s = Json::parse(u::get(settings, "tab_skip", "[]"), &ok);
+    if (ok) for (auto& x : s.strings()) skip.insert(x);
+    StrVec clean;
+    for (auto& k : order) if (in(default_tab_order, k) && !in(clean, k)) clean.push_back(k);
+    for (size_t i = 0; i < default_tab_order.size(); i++) {
+        const Str& k = default_tab_order[i];
+        if (in(clean, k)) continue;
+        if (i) {
+            auto it = std::find(clean.begin(), clean.end(), default_tab_order[i - 1]);
+            if (it != clean.end()) { clean.insert(it + 1, k); continue; }
+        }
+        clean.push_back(k);
+    }
+    std::set<Str> sk;
+    for (auto& k : skip) if (in(clean, k)) sk.insert(k);
+    return {clean, sk};
+}
+void App::apply_tab_order() {
+    // Date used to come before Time On: move it once in a saved order, later changes by the user stay as they are
+    if (u::get(settings, "tab_date_moved") != "1") {
+        auto order = tab_order().first;
+        auto d = std::find(order.begin(), order.end(), "date");
+        if (d != order.end() && d + 1 != order.end() && *(d + 1) == "time_on") std::iter_swap(d, d + 1);
+        Settings upd = {{"tab_date_moved", "1"}};
+        if (!u::get(settings, "tab_order").empty()) upd["tab_order"] = Json::from(order).dump();
+        for (auto& [k, v] : upd) settings[k] = v;
+        log->set_settings(upd);
+    }
+    auto [order, skip] = tab_order();
+    tab_seq_.clear();
+    for (auto& k : order) if (!skip.count(k)) tab_seq_.push_back(k);
+    if (tab_seq_.empty()) tab_seq_ = order;
+}
+void App::tab_move(const Str& key, int step) {
+    if (key == "call") do_lookup();
+    auto& seq = tab_seq_;
+    auto it = std::find(seq.begin(), seq.end(), key);
+    if (it == seq.end()) {
+        auto order = tab_order().first;
+        auto pos = std::find(order.begin(), order.end(), key) - order.begin();
+        Str nxt;
+        if (step > 0) {
+            for (size_t i = pos + 1; i < order.size(); i++) if (in(seq, order[i])) { nxt = order[i]; break; }
+            if (nxt.empty()) nxt = seq.front();
+        } else {
+            for (long i = (long)pos - 1; i >= 0; i--) if (in(seq, order[i])) { nxt = order[i]; break; }
+            if (nxt.empty()) nxt = seq.back();
+        }
+        focus_field(nxt);
+        return;
+    }
+    long i = it - seq.begin();
+    long n = (long)seq.size();
+    focus_field(seq[((i + step) % n + n) % n]);
+}
+void App::focus_field(const Str& key) {
+    HWND w = fld[key];
+    SetFocus(w);
+    if (key != "notes") {
+        if (key == "band" || key == "mode" || key == "prop_mode") SendMessageW(w, CB_SETEDITSEL, 0, MAKELPARAM(0, -1));
+        else SendMessageW(w, EM_SETSEL, 0, -1);
+    }
+    if (key == "time_on" && u::get(settings, "tab_sets_time", "0") == "1") time_click("time_on");
+}
+void App::show_shortcuts() {
+    ui::info(this,
+             "Enter  -  Log the QSO (any box except Freq and Notes)\n"
+             "Ctrl+Enter / Ctrl+S / F12  -  Log the QSO (also works in Notes)\n"
+             "Enter (in Freq)  -  Tune the radio to that frequency\n"
+             "Esc  -  Clear the form\n"
+             "Tab / Shift+Tab  -  Next / previous box (order: Settings > Tab order)\n"
+             "Click Time On / Time Off  -  Set it to the current UTC time\n"
+             "F1  -  User guide\n"
+             "F2  -  Focus callsign\n"
+             "F5  -  Look up callsign\n"
+             "F6  -  Map current contact\n"
+             "Double-click log row  -  Edit QSO\n"
+             "Delete (in log)  -  Delete selected QSOs\n"
+             "Right-click log row  -  More actions",
+             "Keyboard shortcuts");
+}
+
+// ---------------------------------------------------------------- clock / first run
+static Str tz_abbrev() {
+    TIME_ZONE_INFORMATION tz;
+    DWORD r = GetTimeZoneInformation(&tz);
+    std::wstring n = r == TIME_ZONE_ID_DAYLIGHT ? tz.DaylightName : tz.StandardName;
+    Str s = u::N(n);
+    if (s.empty()) return "Local";
+    if (s.size() > 5) {
+        Str a;
+        for (auto& w : u::split_ws(s)) if (isalpha((unsigned char)w[0])) a += (char)toupper((unsigned char)w[0]);
+        s = a;
+    }
+    return s;
+}
+void App::tick() {
+    u::DT now = u::utc_now(), loc = u::local_now();
+    ui::set_text(utc_lbl_, u::strftime_dt(now, "UTC %Y-%m-%d  %H:%M:%S"));
+    ui::set_text(clock_utc_, u::strftime_dt(now, "UTC    %a %Y-%m-%d  %H:%M:%S"));
+    Str tz = tz_abbrev();
+    while (tz.size() < 6) tz += ' ';
+    ui::set_text(clock_loc_, tz + " " + u::strftime_dt(loc, "%a %Y-%m-%d  %H:%M:%S"));
+    update_weather();
+    // Real-time: Time On and Date stay blank until a callsign is entered and the cursor leaves the Callsign box
+    if (ui::checked(realtime_) && u::trim(get("call")).empty()) {
+        set("date", "");
+        set("time_on", "");
+    }
+}
+// "39°F / 4°C  Wind S 10 mph  Clouds 75%" from Open-Meteo (free, no key). Only the station's position to 0.1 degree is sent.
+void App::update_weather() {
+    Str grid = u::get(settings, "my_gridsquare");
+    bool metric = u::get(settings, "units", "mi") == "km";
+    double now = u::mono_seconds();
+    Str key = grid + (metric ? "|km" : "|mi");
+    if (key != wx_key_) {   // first run, or the grid / units setting changed
+        wx_key_ = key;
+        wx_next_ = wx_time_ = 0;
+        ui::set_text(weather_, grid.empty() ? "Weather: set your grid square" : "Weather: loading...");
+    }
+    if (wx_busy_ || now < wx_next_) return;
+    auto at = grid_to_latlon(grid);
+    if (!at) return;
+    wx_busy_ = true;
+    Str url = "https://api.open-meteo.com/v1/forecast?latitude=" + u::fmt("%.1f", at->lat) + "&longitude=" + u::fmt("%.1f", at->lon) +
+              "&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m&temperature_unit=celsius&wind_speed_unit=kmh";
+    ui::run_bg<Str>(
+        [url, metric]() -> Str {
+            HttpResult r = http_get(url, 15000);
+            if (!r.ok()) return "";
+            bool ok = true;
+            const Json j = Json::parse(r.body, &ok);
+            const Json& c = j["current"];
+            if (!ok || c["temperature_2m"].t != Json::Num) return "";
+            double t = c["temperature_2m"].num(), w = c["wind_speed_10m"].num() / (metric ? 1 : KM_PER_MI);
+            long f = std::lround(t * 9 / 5 + 32), deg_c = std::lround(t), speed = std::lround(w);
+            Str s = std::to_string(f) + "\xC2\xB0" "F / " + std::to_string(deg_c) + "\xC2\xB0" "C";
+            if (c["wind_direction_10m"].t == Json::Num)
+                s += speed < 1 ? Str("  Wind calm") : "  Wind " + compass(c["wind_direction_10m"].num()) + " " + std::to_string(speed) + (metric ? " km/h" : " mph");
+            if (c["cloud_cover"].t == Json::Num) s += "  Clouds " + std::to_string(std::lround(c["cloud_cover"].num())) + "%";
+            return s;
+        },
+        [this, key](Str s) {
+            wx_busy_ = false;
+            double t = u::mono_seconds();
+            if (key != wx_key_) return;   // settings changed meanwhile: tick() asks again
+            wx_next_ = t + (s.empty() ? 120 : 900);
+            if (!s.empty()) { wx_time_ = t; ui::set_text(weather_, s); }
+            else if (!wx_time_ || t - wx_time_ > 3600) ui::set_text(weather_, "Weather: not available");   // never show old readings
+        },
+        [this](const Str&) { wx_busy_ = false; wx_next_ = u::mono_seconds() + 120; });
+}
+void App::live_upload_changed() {
+    bool val = ui::checked(qrz_live_);
+    if (val && u::get(settings, "qrz_logbook_key").empty()) {
+        ui::info(this, "Enter your QRZ Logbook API key in Settings > QRZ first.");
+        ui::set_check(qrz_live_, false);
+        open_settings(1);
+        return;
+    }
+    settings["qrz_upload_live"] = val ? "1" : "0";
+    log->set_settings({{"qrz_upload_live", settings["qrz_upload_live"]}});
+}
+void App::first_run_checks() {
+    if (u::get(settings, "station_callsign").empty()) {
+        ui::info(this, "Welcome to OpenLogBook!\n\nPlease enter your station callsign and grid square in Settings.");
+        open_settings(0);
+    }
+    if (!resolver->loaded()) {
+        if (ui::ask(this, "Offline data has not been downloaded yet.\n\nDownload the free offline databases now?\n"
+                          " - DXCC country prefixes (small)\n - Canada callsigns (ISED, ~2 MB)\n"
+                          " - USA callsigns (FCC ULS, ~190 MB download)\n\nYou can do this later from the Data menu."))
+            update_data({"cty", "ised", "fcc"});
+    }
+}
+
+// ---------------------------------------------------------------- form behaviour
+void App::call_changed() {
+    Str val = get("call");
+    Str up = u::replace_all(u::replace_all(u::upper(val), " ", ""), ";", ",");
+    if (up != val) {
+        HWND e = fld["call"];
+        DWORD s0 = 0, s1 = 0;
+        SendMessageW(e, EM_GETSEL, (WPARAM)&s0, (LPARAM)&s1);
+        set("call", up);
+        SendMessageW(e, EM_SETSEL, std::min<DWORD>(s0, (DWORD)up.size()), std::min<DWORD>(s1, (DWORD)up.size()));
+        return;
+    }
+    if (lookup_timer_) { kill_timer(lookup_timer_); lookup_timer_ = 0; }
+    if (up.empty()) { clear_info(); return; }
+    if (several_calls()) { show_calls(); return; }
+    std::optional<CountryHit> ent;
+    if (up.size() >= 2) ent = resolver->resolve(up);
+    show_quick(up, ent);
+    if (u::get(settings, "auto_lookup", "1") == "1" && up.size() >= 3)
+        lookup_timer_ = after(900, [this]() { lookup_timer_ = 0; do_lookup(); });
+}
+void App::call_enter() {
+    Str call = u::upper(u::trim(get("call")));
+    if (call.empty()) return;
+    if (several_calls()) { save_qso(); return; }
+    if (lookup_result_ && u::get(*lookup_result_, "call") == call) save_qso();
+    else {
+        pending_save_ = call;
+        do_lookup(true);
+        after(6000, [this, call]() { finish_pending_save(call); });
+    }
+}
+void App::finish_pending_save(const Str& call) {
+    if (!pending_save_.empty() && pending_save_ == call) {
+        pending_save_.clear();
+        if (u::upper(u::trim(get("call"))) == call) save_qso();
+    }
+}
+void App::freq_changed() {
+    Str b = freq_to_band(get("freq"));
+    if (!b.empty() && b != get("band")) {
+        set("band", b);
+        update_dupe();
+    }
+}
+void App::band_selected() {
+    Str b = get("band");
+    if (freq_to_band(get("freq")) != b) {
+        auto f = band_default_freq(b);
+        set("freq", f ? u::fmt("%.3f", *f) : "");
+    }
+    update_dupe();
+}
+void App::mode_changed() {
+    Str m = u::upper(get("mode"));
+    if (m != get("mode")) set("mode", m);
+    Str rst = default_rst(m);
+    for (auto k : {"rst_sent", "rst_rcvd"}) {
+        Str v = get(k);
+        if (v.empty() || v == "59" || v == "599" || v == "-10") set(k, rst);
+    }
+    update_dupe();
+}
+void App::grid_changed() { if (lookup_result_) render_info(); }
+void App::ref_upper(const Str& k) {
+    Str v = get(k), nv = refs_norm(v);
+    if (nv != v) set(k, nv);
+}
+// ---------------------------------------------------------------- POTA parks -> grid squares
+Str App::first_park(const Str& key) {
+    return first_pota_park(get(key));
+}
+const ParkInfo* App::park_known(const Str& ref) {
+    auto it = parks_.find(ref);
+    if (it == parks_.end()) return nullptr;
+    if (!it->second.first.ok && u::mono_seconds() - it->second.second > 300) return nullptr;   // worth another try
+    return &it->second.first;
+}
+void App::with_park(const Str& ref, std::function<void(const ParkInfo&)> fn) {
+    if (auto* p = park_known(ref)) { ParkInfo c = *p; fn(c); return; }
+    bool asking = park_wait_.count(ref) > 0;
+    park_wait_[ref].push_back(fn);
+    if (asking) return;
+    auto got = [this, ref](const ParkInfo& p) {
+        parks_[ref] = {p, u::mono_seconds()};
+        auto fns = std::move(park_wait_[ref]);
+        park_wait_.erase(ref);
+        for (auto& f : fns) f(p);
+    };
+    CallbookDB* c = cb.get();
+    ui::run_bg<ParkInfo>([c, ref]() { return u::contains(ref, "|") ? named_place(*c, ref) : pota_park(*c, ref); }, got, [got, ref](const Str& e) {
+        ParkInfo p;
+        p.ref = ref;
+        p.error = e;
+        got(p);
+    });
+}
+std::vector<std::pair<Str, Str>> App::place_keys() {
+    static const std::regex sota("^[A-Z0-9]{1,8}/[A-Z]{2}-\\d{3}$"), wwff("^[A-Z0-9]{1,4}FF-\\d{4}$");
+    std::vector<std::pair<Str, Str>> v;
+    for (auto& p : u::split(refs_norm(get("pota_ref")), ',', true)) {
+        Str r = first_pota_park(p);
+        if (!r.empty()) v.push_back({"POTA", r});
+    }
+    for (auto& p : u::split(refs_norm(get("sota_ref")), ',', true)) if (std::regex_match(p, sota)) v.push_back({"SOTA", "SOTA|" + p});
+    for (auto& p : u::split(refs_norm(get("wwff_ref")), ',', true)) if (std::regex_match(p, wwff)) v.push_back({"WWFF", "WWFF|" + p});
+    return v;
+}
+void App::strip_place_note() {
+    if (place_note_.empty()) return;
+    Str c = get("comment");
+    size_t i = c.find(place_note_);
+    if (i != Str::npos) {
+        size_t n = place_note_.size();
+        if (i >= 2 && c.compare(i - 2, 2, "; ") == 0) { i -= 2; n += 2; }
+        else if (c.compare(i + n, 2, "; ") == 0) n += 2;
+        c.erase(i, n);
+        set("comment", c);
+    }
+    place_note_.clear();
+}
+// "POTA US-1234 Name, US-5678 Name; SOTA W8M/UP-001 Name; WWFF KFF-1234 Name" after whatever the operator typed. Taken out or changed along with the references;
+// if the operator deletes it, it stays deleted.
+void App::update_place_note() {
+    Str note, last;
+    for (auto& [prog, key] : place_keys()) {
+        auto* p = park_known(key);
+        if (!p) { with_park(key, [this](const ParkInfo&) { update_place_note(); }); continue; }
+        Str ref = key.substr(key.find('|') == Str::npos ? 0 : key.find('|') + 1);
+        Str item = ref + (p->ok && !p->name.empty() ? " " + p->name : Str());
+        note += (note.empty() ? "" : prog == last ? ", " : "; ") + (prog == last ? Str() : prog + " ") + item;
+        last = prog;
+    }
+    if (note == place_note_) return;
+    strip_place_note();
+    place_note_ = note;
+    if (note.empty()) return;
+    Str c = u::trim(get("comment"));
+    set("comment", c.empty() ? note : c + "; " + note);
+}
+// Their park sets the contact's Grid, my park sets my grid for this contact. With several parks the first counts.
+void App::parks_changed() {
+    update_place_note();
+    Str their = first_park("pota_ref"), my = first_park("my_pota_ref");
+    if (their != their_park_) {
+        if (!park_grid_.empty() && get("gridsquare") == park_grid_) {   // park taken out again: back to the looked-up grid
+            Str g = lookup_result_ ? u::get(*lookup_result_, "gridsquare") : "";
+            set("gridsquare", g);
+            if (!g.empty()) autofill_["gridsquare"] = g;
+        }
+        park_grid_.clear();
+        their_park_ = their;
+        if (!their.empty()) with_park(their, [this, their](const ParkInfo& p) {
+            if (their_park_ != their || first_park("pota_ref") != their) return;
+            if (!p.ok) { status(their + ": grid not found - " + p.error); return; }
+            park_grid_ = p.grid;
+            autofill_.erase("gridsquare");   // a later callsign lookup must not put the home grid back
+            set("gridsquare", p.grid);
+            status(their + " " + p.name + ": grid " + p.grid);
+        });
+    }
+    if (my != my_park_) {
+        my_park_ = my;
+        if (my.empty()) { update_activation(); grid_changed(); }
+        else with_park(my, [this, my](const ParkInfo& p) {
+            if (my_park_ != my) return;
+            update_activation();
+            grid_changed();
+            if (p.ok) status("My park " + my + " " + p.name + ": my grid " + p.grid + " for this contact");
+            else status(my + ": grid not found, using my home grid - " + p.error);
+        });
+    }
+}
+Str App::my_grid() {
+    Str ref = first_park("my_pota_ref");
+    if (!ref.empty()) {
+        auto it = parks_.find(ref);
+        if (it != parks_.end() && it->second.first.ok) return it->second.first.grid;
+    }
+    return u::get(settings, "my_gridsquare");
+}
+
+void App::update_activation() {
+    StrVec parks;
+    for (auto& p : u::split(u::replace_all(u::upper(get("my_pota_ref")), " ", ""), ',')) if (!p.empty()) parks.push_back(p);
+    Str summit = u::upper(u::trim(get("my_sota_ref")));
+    if (parks.empty() && summit.empty()) {
+        ui::set_text(act_lbl_, "e.g. US-1234,US-5678 (two-fer)   \xC2\xB7   W7W/LC-001   \xC2\xB7   KFF-1234");
+        color(act_lbl_, RGB(0x66, 0x66, 0x66));
+        return;
+    }
+    Str today = u::utc_str("%Y%m%d");
+    StrVec parts;
+    for (auto& p : parks) {
+        long long n = u::to_int(log->conn.scalar("SELECT COUNT(DISTINCT call||band||mode) FROM qso WHERE qso_date=? AND "
+                                                 "(','||my_pota_ref||',') LIKE ?",
+                                                 {today, "%," + p + ",%"}, "0")).value_or(0);
+        parts.push_back(p + ": " + std::to_string(n) + "/10 " + (n >= 10 ? "\xE2\x9C\x93" : ""));
+    }
+    if (!summit.empty()) {
+        long long n = u::to_int(log->conn.scalar("SELECT COUNT(DISTINCT call) FROM qso WHERE qso_date=? AND my_sota_ref=?",
+                                                 {today, summit}, "0")).value_or(0);
+        parts.push_back(summit + ": " + std::to_string(n) + "/4 " + (n >= 4 ? "\xE2\x9C\x93" : ""));
+    }
+    Str at = my_grid();
+    if (!first_park("my_pota_ref").empty() && at != u::get(settings, "my_gridsquare")) parts.push_back("My grid " + at);
+    ui::set_text(act_lbl_, (docked_ ? Str("Today: ") : Str("Activating today (UTC)  \xE2\x80\x94  ")) + u::join(parts, "   "));
+    color(act_lbl_, RGB(0x1b, 0x5e, 0x20));
+}
+
+std::set<Str> App::carry_fields() {
+    Str raw = u::get(settings, "carry_fields");
+    std::set<Str> out;
+    if (!raw.empty()) {
+        bool ok = true;
+        Json j = Json::parse(raw, &ok);
+        if (ok && j.t == Json::Array) {
+            for (auto& s : j.strings()) out.insert(s);
+            return out;
+        }
+    }
+    return std::set<Str>(DEFAULT_CARRY.begin(), DEFAULT_CARRY.end());
+}
+void App::carry_from_log() {
+    auto carry = carry_fields();
+    for (auto k : {"call", "date", "time_on", "time_off", "freq", "band", "mode"}) carry.erase(k);
+    if (carry.empty()) return;
+    auto row = log->conn.one("SELECT * FROM qso ORDER BY qso_date DESC, time_on DESC, id DESC LIMIT 1");
+    if (!row) return;
+    for (auto& k : carry) {
+        if (k == "notes") set("notes", u::get(*row, "notes"));
+        else if (fld.count(k) && !u::get(*row, k).empty()) {
+            set(k, (*row)[k]);
+            if (in(LOOKUP_FILL, k)) autofill_[k] = (*row)[k];
+        }
+    }
+}
+void App::clear_form() {
+    strip_place_note();   // a Comment carried forward goes without the last station's park
+    auto keep = carry_fields();
+    keep.erase("call");
+    std::map<Str, Str> carried;
+    for (auto& k : FORM_FIELDS) {
+        if (keep.count(k)) carried[k] = get(k);
+        else set(k, "");
+    }
+    {
+        std::shared_ptr<Rig> r;
+        { std::lock_guard<std::mutex> g(rig_mx_); r = rig_; }
+        if (rig_last_ && r) rig_update(rig_last_->first, rig_last_->second);
+    }
+    their_park_.clear();   // a park carried forward sets the grid again
+    park_grid_.clear();
+    parks_changed();
+    if (get("band").empty() && (keep.count("freq") || keep.count("band"))) {
+        set("freq", u::get(settings, "last_freq", "14.074"));
+        set("band", u::get(settings, "last_band", "20m"));
+    }
+    if (get("mode").empty() && keep.count("mode")) set("mode", u::get(settings, "last_mode", "SSB"));
+    if (get("tx_pwr").empty() && keep.count("tx_pwr")) set("tx_pwr", u::get(settings, "tx_pwr"));
+    Str rst = default_rst(get("mode"));
+    for (auto k : {"rst_sent", "rst_rcvd"}) if (!keep.count(k) || get(k).empty()) set(k, rst);
+    if (!keep.count("notes")) set("notes", "");
+    if (u::trim(get("n3fjp_initials")).empty()) set("n3fjp_initials", u::upper(u::get(settings, "op_initials")));
+    lookup_result_.reset();
+    autofill_.clear();
+    for (auto& [k, v] : carried) if (in(LOOKUP_FILL, k) && !v.empty()) autofill_[k] = v;
+    ui::set_text(dupe_, "");
+    peak_po_ = 0;
+    last_pw_set_.clear();
+    ui::set_text(rp_peak_, "Peak this QSO: --");
+    clear_info();
+    if (ui::checked(realtime_)) {
+        set("date", "");
+        set("time_on", "");
+    }
+    SetFocus(fld["call"]);
+    update_activation();
+}
+
+// ---------------------------------------------------------------- lookup
+Row App::lookup_now(const Str& call, StrVec& errors) {
+    auto lk = lookup;
+    auto q = qrz;   // keep alive
+    return lk->lookup(call, u::get(settings, "my_gridsquare"), errors);
+}
+void App::do_lookup(bool force) {
+    if (lookup_timer_) { kill_timer(lookup_timer_); lookup_timer_ = 0; }
+    Str call = u::upper(u::trim(get("call")));
+    if (call.size() < 3) return;
+    if (several_calls()) { show_calls(); return; }   // looked up one by one when logged
+    if (!force && lookup_result_ && u::get(*lookup_result_, "call") == call) return;
+    int seq = ++lookup_seq_;
+    Str my_grid = this->my_grid();
+    status("Looking up " + call + "...");
+    auto lk = lookup;
+    auto q = qrz;
+    using R = std::pair<Row, StrVec>;
+    ui::run_bg<R>(
+        [lk, q, call, my_grid]() {
+            StrVec errors;
+            Row r = lk->lookup(call, my_grid, errors);
+            return R{r, errors};
+        },
+        [this, seq, call](R r) {
+            if (seq != lookup_seq_ || u::upper(u::trim(get("call"))) != call) return;
+            lookup_result_ = r.first;
+            apply_lookup(r.first);
+            render_info();
+            StrVec srcs;
+            for (auto& s : u::split(u::get(r.first, "sources"), ',', true)) if (s != "cty") srcs.push_back(s);
+            Str src = srcs.empty() ? "prefix only" : u::join(srcs, ", ");
+            status(call + ": " + src + (r.second.empty() ? "" : "   (" + u::join(r.second, "; ") + ")"));
+            after(10, [this, call]() { finish_pending_save(call); });
+        },
+        [this, call](const Str& e) {
+            status("Lookup failed: " + e);
+            finish_pending_save(call);
+        });
+}
+void App::apply_lookup(const Row& res) {
+    for (auto& k : LOOKUP_FILL) {
+        Str val = u::get(res, k);
+        if (val.empty()) continue;
+        Str cur = get(k);
+        if (cur.empty() || cur == u::get(autofill_, k)) {
+            set(k, val);
+            autofill_[k] = val;
+        }
+    }
+    update_dupe();
+}
+
+// rich text helpers
+namespace {
+struct Fmt { bool bold = false; COLORREF color = RGB(0x20, 0x20, 0x20); int pt = 10; };
+void rich_clear(HWND h) { SetWindowTextW(h, L""); }
+void rich_add(HWND h, const Str& text, Fmt f = {}) {
+    int len = GetWindowTextLengthW(h);
+    SendMessageW(h, EM_SETSEL, len, len);
+    CHARFORMAT2W cf{};
+    cf.cbSize = sizeof cf;
+    cf.dwMask = CFM_BOLD | CFM_COLOR | CFM_SIZE | CFM_FACE;
+    cf.dwEffects = f.bold ? CFE_BOLD : 0;
+    cf.crTextColor = f.color;
+    cf.yHeight = f.pt * 20;
+    lstrcpyW(cf.szFaceName, L"Consolas");
+    SendMessageW(h, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
+    std::wstring w = u::W(text);
+    SendMessageW(h, EM_REPLACESEL, FALSE, (LPARAM)w.c_str());
+}
+const Fmt F_CALL{true, RGB(0x1a, 0x3d, 0x7c), 15}, F_BOLD{true, RGB(0x20, 0x20, 0x20), 10},
+    F_NEW{true, RGB(0xc0, 0, 0), 10}, F_DIM{false, RGB(0x77, 0x77, 0x77), 10}, F_NORM{};
+}  // namespace
+
+void App::clear_info() {
+    rich_clear(info_);
+    rich_add(info_, "Enter a callsign...\n", F_DIM);
+    prev_.set_rows({});
+}
+void App::show_quick(const Str& call, const std::optional<CountryHit>& ent) {
+    rich_clear(info_);
+    rich_add(info_, call + "\n", F_CALL);
+    if (ent) {
+        rich_add(info_, ent->country + "  (DXCC " + ent->dxcc + ", " + ent->cont + ")\n");
+        rich_add(info_, "CQ " + ent->cqz + "  ITU " + ent->ituz + "\n", F_DIM);
+    }
+}
+bool App::current_location(double& lat, double& lon, Str& quality) {
+    Str grid = u::trim(get("gridsquare"));
+    Row res = lookup_result_ ? *lookup_result_ : Row{};
+    if (!grid.empty() && u::upper(grid) != u::upper(u::get(res, "gridsquare"))) {
+        if (auto ll = grid_to_latlon(grid)) { lat = ll->lat; lon = ll->lon; quality = "grid"; return true; }
+    }
+    if (res.count("lat") && !res["lat"].empty()) {
+        auto a = u::to_double(res["lat"]), b = u::to_double(u::get(res, "lon"));
+        if (a && b) { lat = *a; lon = *b; quality = u::get(res, "loc_quality"); return true; }
+    }
+    if (auto ll = grid_to_latlon(grid)) { lat = ll->lat; lon = ll->lon; quality = "grid"; return true; }
+    return false;
+}
+void App::render_info() {
+    Row res = lookup_result_ ? *lookup_result_ : Row{};
+    Str call = res.count("call") ? res["call"] : get("call");
+    HWND t = info_;
+    SendMessageW(t, WM_SETREDRAW, FALSE, 0);
+    rich_clear(t);
+    rich_add(t, call + "\n", F_CALL);
+    Str name = u::get(res, "fullname");
+    if (name.empty()) name = u::get(res, "name");
+    if (!name.empty()) rich_add(t, name + "\n", F_BOLD);
+    if (!u::get(res, "address").empty()) rich_add(t, res["address"] + "\n");
+    StrVec lp;
+    if (!u::get(res, "cnty").empty()) lp.push_back(res["cnty"] + " Co.");
+    if (!u::get(res, "country").empty()) lp.push_back(res["country"]);
+    if (!lp.empty()) rich_add(t, u::join(lp, ", ") + "\n");
+    if (!u::get(res, "license_class").empty())
+        rich_add(t, "Class: " + res["license_class"] + (u::get(res, "expires").empty() ? "" : "   Exp: " + res["expires"]) + "\n");
+    if (!u::get(res, "dxcc").empty())
+        rich_add(t, "DXCC " + res["dxcc"] + "  " + u::get(res, "cont") + "  CQ " + u::get(res, "cqz") + "  ITU " +
+                        u::get(res, "ituz") + "\n", F_DIM);
+    if (!u::get(res, "gridsquare").empty()) rich_add(t, "Grid: " + res["gridsquare"] + "\n");
+    if (auto g = u::to_double(u::get(res, "gmt"))) {
+        u::DT lt = u::from_epoch(u::to_epoch(u::utc_now()) + (int64_t)std::lround(*g * 3600));
+        rich_add(t, "Local time: ~" + u::strftime_dt(lt, "%H:%M") + " (UTC" + fmt_g(*g) + ", std)\n", F_DIM);
+    }
+    double la, lo;
+    Str q;
+    bool have = current_location(la, lo, q);
+    auto my = grid_to_latlon(my_grid());
+    Str units = u::get(settings, "units", "mi");
+    if (have && my) {
+        PathInfo p = path_info(my->lat, my->lon, la, lo);
+        Str approx = q == "grid" ? "" : "  (approx, " + q + ")";
+        rich_add(t, "Distance: " + fmt_dist(p.dist_km, units) + approx + "\n", F_BOLD);
+        rich_add(t, u::fmt("Beam SP: %.0f\xC2\xB0 %s   LP: %.0f\xC2\xB0 %s\n", p.sp_bearing, compass(p.sp_bearing).c_str(),
+                           p.lp_bearing, compass(p.lp_bearing).c_str()), F_BOLD);
+    } else if (!my) {
+        rich_add(t, "Set your grid in Settings for distance/bearing\n", F_DIM);
+    }
+    auto prev = log->previous_qsos(call);
+    ModePair mp = mode_to_adif(get("mode"));
+    WorkedStatus ws = log->worked_status(u::get(res, "dxcc"), get("band"), mp.submode.empty() ? mp.mode : mp.submode);
+    if (ws.new_dxcc) rich_add(t, "*** NEW DXCC ENTITY! ***\n", F_NEW);
+    else {
+        StrVec flags;
+        if (ws.new_band) flags.push_back("new band");
+        if (ws.new_mode) flags.push_back("new mode");
+        if (!flags.empty()) rich_add(t, "New for this country: " + u::join(flags, ", ") + "\n", F_NEW);
+    }
+    if (!prev.empty())
+        rich_add(t, "Worked before: " + std::to_string(prev.size()) + " QSO(s), last " + fmt_date(u::get(prev[0], "qso_date")) +
+                        "\n", F_BOLD);
+    StrVec srcs;
+    for (auto& s : u::split(u::get(res, "sources"), ',', true)) if (s != "cty") srcs.push_back(s);
+    rich_add(t, "Source: " + (srcs.empty() ? Str("prefix data only") : u::join(srcs, ", ")) + "\n", F_DIM);
+    SendMessageW(t, EM_SETSEL, 0, 0);
+    SendMessageW(t, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(t, nullptr, TRUE);
+    std::vector<StrVec> rows;
+    prev_info_.clear();
+    for (size_t i = 0; i < prev.size() && i < 200; i++) {
+        auto& p = prev[i];
+        Str md = adif_to_display_mode(u::get(p, "mode"), u::get(p, "submode"));
+        rows.push_back({fmt_date(u::get(p, "qso_date")), fmt_time(u::get(p, "time_on")), u::get(p, "band"), md, u::get(p, "rst_rcvd")});
+        Str d = u::get(p, "qso_date"), tm = u::get(p, "time_on") + "000000";
+        std::tm t{};
+        long long secs = -1;
+        if (d.size() == 8 && u::is_digits(d) && u::is_digits(tm.substr(0, 6))) {
+            t.tm_year = std::stoi(d.substr(0, 4)) - 1900; t.tm_mon = std::stoi(d.substr(4, 2)) - 1; t.tm_mday = std::stoi(d.substr(6, 2));
+            t.tm_hour = std::stoi(tm.substr(0, 2)); t.tm_min = std::stoi(tm.substr(2, 2)); t.tm_sec = std::stoi(tm.substr(4, 2));
+            secs = (long long)_mkgmtime(&t);
+        }
+        prev_info_.push_back({secs, u::get(p, "band"), md});
+    }
+    prev_.set_rows(rows);
+}
+// Previous QSOs: a contact within the last X hours (and on the same band / mode, if ticked) is shown in red.
+COLORREF App::prev_row_bg(int row) {
+    if (row < 0 || row >= (int)prev_info_.size()) return CLR_DEFAULT;
+    double hours = u::to_double(u::get(settings, "dup_hours", "24")).value_or(0);
+    auto& p = prev_info_[row];
+    if (hours <= 0 || p.t < 0) return CLR_DEFAULT;
+    long long now = (long long)time(nullptr);
+    if (now - p.t > (long long)(hours * 3600)) return CLR_DEFAULT;
+    if (u::get(settings, "dup_band", "1") == "1" && u::upper(p.band) != u::upper(u::trim(get("band")))) return CLR_DEFAULT;
+    if (u::get(settings, "dup_mode", "1") == "1" && u::upper(p.mode) != u::upper(u::trim(get("mode")))) return CLR_DEFAULT;
+    return RGB(0xD3, 0x2F, 0x2F);
+}
+void App::update_dupe() {
+    if (prev_.hwnd) InvalidateRect(prev_.hwnd, nullptr, FALSE);   // the red rows follow Band and Mode
+    Str call = u::upper(u::trim(get("call")));
+    if (call.empty()) { ui::set_text(dupe_, ""); return; }
+    if (several_calls()) { show_calls(); return; }
+    Str date = parse_date(get("date"));
+    if (date.empty()) date = u::utc_str("%Y%m%d");   // not stamped yet
+    ModePair mp = mode_to_adif(get("mode"));
+    long long n = u::to_int(log->conn.scalar("SELECT COUNT(*) FROM qso WHERE call=? AND band=? AND mode=? AND qso_date=?",
+                                             {call, get("band"), mp.mode, date}, "0")).value_or(0);
+    ui::set_text(dupe_, !n ? "" : docked_ ? "DUPE today" : "DUPE (same band/mode today)");
+}
+
+// ---------------------------------------------------------------- save
+bool App::several_calls() { return u::contains(get("call"), ",") || u::contains(get("call"), ";"); }
+// Station Information while several callsigns are typed: each with its country and whether it was worked before.
+void App::show_calls() {
+    lookup_seq_++;   // an answer for the first callsign alone must not fill the boxes
+    pending_save_.clear();
+    lookup_result_.reset();
+    auto filled = autofill_;
+    autofill_.clear();
+    for (auto& [k, v] : filled) if (!v.empty() && get(k) == v) set(k, "");   // that station's name, town and so on
+    StrVec calls = split_calls(get("call"));
+    Str date = parse_date(get("date")), band = get("band");
+    if (date.empty()) date = u::utc_str("%Y%m%d");
+    ModePair mp = mode_to_adif(get("mode"));
+    SendMessageW(info_, WM_SETREDRAW, FALSE, 0);
+    rich_clear(info_);
+    rich_add(info_, std::to_string(calls.size()) + (calls.size() == 1 ? " callsign\n" : " callsigns\n"), F_CALL);
+    rich_add(info_, "Each is looked up and logged as its own contact.\n", F_DIM);
+    StrVec dup;
+    for (auto& c : calls) {
+        std::optional<CountryHit> ent;
+        if (c.size() >= 2) ent = resolver->resolve(c);
+        auto r = log->conn.one("SELECT COUNT(*) AS n, SUM(band=? AND mode=? AND qso_date=?) AS d FROM qso WHERE call=?", {band, mp.mode, date, c});
+        long long n = r ? u::to_int(u::get(*r, "n")).value_or(0) : 0;
+        bool d = r && u::to_int(u::get(*r, "d")).value_or(0) > 0;
+        rich_add(info_, c, F_BOLD);
+        rich_add(info_, (ent ? "  " + ent->country : Str()) + (n && !d ? "  worked " + std::to_string(n) + "x" : Str()));
+        if (d) { rich_add(info_, "  DUPE today", F_NEW); dup.push_back(c); }
+        rich_add(info_, "\n");
+    }
+    SendMessageW(info_, EM_SETSEL, 0, 0);
+    SendMessageW(info_, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(info_, nullptr, TRUE);
+    prev_info_.clear();
+    prev_.set_rows({});
+    ui::set_text(dupe_, dup.empty() ? "" : docked_ ? "DUPE today" : "DUPE today: " + u::join(dup, ", "));
+}
+std::optional<Row> App::form_qso(Str& err, const Str& one) {
+    auto g = [this](const Str& k) { return u::trim(get(k)); };
+    Str call = one.empty() ? u::upper(g("call")) : one;
+    if (call.empty()) { err = "Callsign is required."; return std::nullopt; }
+    if (one.empty() && !call_valid(call)) {
+        if (!ui::ask(this, "'" + call + "' does not look like a valid callsign. Log it anyway?")) return std::nullopt;
+    }
+    if (g("time_on").empty() && ui::checked(realtime_)) {   // logged straight from the Callsign box
+        u::DT now = u::utc_now();
+        set("date", u::strftime_dt(now, "%Y-%m-%d"));
+        set("time_on", u::strftime_dt(now, "%H:%M"));
+    }
+    Str date = parse_date(g("date"));
+    if (date.empty()) { err = "Date must be YYYY-MM-DD (UTC)."; return std::nullopt; }
+    Str t_on = parse_time(g("time_on"));
+    if (t_on.empty()) { err = "Time On must be HH:MM or HH:MM:SS (UTC)."; return std::nullopt; }
+    u::DT now = u::utc_now();
+    Str t_off, date_off;
+    auto dt_of = [](const Str& d, const Str& t) {
+        u::DT x;
+        x.year = std::stoi(d.substr(0, 4)); x.mon = std::stoi(d.substr(4, 2)); x.day = std::stoi(d.substr(6, 2));
+        x.hour = std::stoi(t.substr(0, 2)); x.min = std::stoi(t.substr(2, 2)); x.sec = std::stoi(t.substr(4, 2));
+        return x;
+    };
+    if (!g("time_off").empty()) {
+        t_off = parse_time(g("time_off"));
+        if (t_off.empty()) { err = "Time Off must be HH:MM (UTC)."; return std::nullopt; }
+        if (t_off >= t_on) date_off = date;
+        else date_off = u::strftime_dt(u::from_epoch(u::to_epoch(dt_of(date, "000000")) + 86400), "%Y%m%d");
+    } else {
+        int64_t start = u::to_epoch(dt_of(date, t_on)), n = u::to_epoch(now);
+        if (ui::checked(realtime_) || (n - start >= 0 && n - start <= 12 * 3600)) {
+            t_off = u::strftime_dt(now, "%H%M%S");
+            date_off = u::strftime_dt(now, "%Y%m%d");
+        } else {
+            t_off = t_on;
+            date_off = date;
+        }
+    }
+    Str freq = g("freq");
+    if (!freq.empty()) {
+        auto f = u::to_double(freq);
+        if (!f) { err = "Frequency must be a number in MHz (e.g. 14.074)."; return std::nullopt; }
+        freq = u::fmt("%.3f", *f);
+    }
+    Str band = g("band");
+    if (band.empty()) band = freq_to_band(freq);
+    if (band.empty()) { err = "Enter a frequency or band."; return std::nullopt; }
+    ModePair mp = mode_to_adif(g("mode"));
+    if (mp.mode.empty()) { err = "Mode is required."; return std::nullopt; }
+    Row q = {{"call", call}, {"qso_date", date}, {"time_on", t_on}, {"qso_date_off", date_off}, {"time_off", t_off},
+             {"freq", freq}, {"band", band}, {"mode", mp.mode}, {"submode", mp.submode}};
+    for (auto k : {"rst_sent", "rst_rcvd", "tx_pwr", "name", "qth", "state", "cnty", "country", "dxcc", "cqz", "ituz", "cont",
+                   "pota_ref", "sota_ref", "iota", "qsl_via", "contest_id", "stx_string", "srx_string", "comment", "wwff_ref",
+                   "my_pota_ref", "my_sota_ref", "my_wwff_ref", "prop_mode", "sat_name"})
+        q[k] = g(k);
+    q["n3fjp_initials"] = u::upper(g("n3fjp_initials"));
+    for (auto k : {"pota_ref", "sota_ref", "wwff_ref", "my_pota_ref", "my_sota_ref", "my_wwff_ref"}) q[k] = refs_norm(q[k]);
+    fill_sig_fields(q);
+    q["gridsquare"] = g("gridsquare");
+    q["notes"] = u::trim(get("notes"));
+    Row res = (lookup_result_ && u::get(*lookup_result_, "call") == call) ? *lookup_result_ : Row{};
+    for (auto k : {"email", "address"}) if (!u::get(res, k).empty()) q[k] = res[k];
+    double la = 0, lo = 0;
+    Str qual;
+    bool have = (!res.empty() || !q["gridsquare"].empty()) && current_location(la, lo, qual);
+    if (have && qual == "grid") { q["lat"] = u::fmt("%.5f", la); q["lon"] = u::fmt("%.5f", lo); }
+    auto my = grid_to_latlon(my_grid());
+    if (have && my) q["distance"] = u::fmt("%.0f", path_info(my->lat, my->lon, la, lo).dist_km);
+    for (auto k : {"station_callsign", "operator", "my_gridsquare", "my_state", "my_cnty", "my_rig", "my_antenna"})
+        if (!u::get(settings, k).empty()) q[k] = settings[k];
+    if (!my_grid().empty()) q["my_gridsquare"] = my_grid();   // the park's when I am activating one
+    q["qrzcom_qso_upload_status"] = "N";
+    return q;
+}
+void App::save_qso() {
+    // a park typed just before Enter: its grid and name come first (or the news that there are none)
+    parks_changed();
+    StrVec need = {first_park("pota_ref"), first_park("my_pota_ref")};
+    for (auto& pk : place_keys()) need.push_back(pk.second);
+    for (auto& ref : need) {
+        Str call = u::upper(u::trim(get("call")));
+        if (ref.empty() || call.empty() || park_known(ref)) continue;
+        if (save_wait_ == call) return;   // already waiting
+        save_wait_ = call;
+        status("Looking up " + u::replace_all(ref, "|", " ") + "...");
+        with_park(ref, [this, call](const ParkInfo&) {
+            bool go = save_wait_ == call && u::upper(u::trim(get("call"))) == call;
+            save_wait_.clear();
+            if (go) save_qso();
+        });
+        return;
+    }
+    if (several_calls()) { save_several(); return; }
+    Str err;
+    auto oq = form_qso(err);
+    if (!oq) {
+        if (!err.empty()) ui::warn(this, err);
+        return;
+    }
+    Row& q = *oq;
+    StrVec w = validate_refs(q);
+    if (!w.empty() && !ui::ask(this, u::join(w, "\n") + "\n\nLog anyway?")) return;
+    long long dupe = u::to_int(log->conn.scalar("SELECT COUNT(*) FROM qso WHERE call=? AND band=? AND mode=? AND qso_date=?",
+                                                {q["call"], q["band"], q["mode"], q["qso_date"]}, "0")).value_or(0);
+    Str md = q["submode"].empty() ? q["mode"] : q["submode"];
+    if (dupe && !ui::ask(this, q["call"] + " was already worked today on " + q["band"] + " " + md + ".\nLog anyway?")) return;
+    add_contact(q);
+    Settings upd = {{"last_band", q["band"]}, {"last_mode", get("mode")}, {"last_freq", q["freq"]}};
+    for (auto& [k, v] : upd) settings[k] = v;
+    log->set_settings(upd);
+    status("Logged " + q["call"] + " on " + q["band"] + " " + md + " at " + fmt_time(q["time_on"]) + "Z");
+    clear_form();
+    refresh_log();
+    update_activation();
+}
+long long App::add_contact(Row& q, bool warn) {
+    Str ini = u::upper(u::trim(u::get(settings, "op_initials")));
+    if (!ini.empty() && u::trim(u::get(q, "n3fjp_initials")).empty()) q["n3fjp_initials"] = ini;
+    long long id = log->add_qso(q);
+    if (log->remote()) {
+        if (id > 0) lan::client_note_logged(id);   // the server uploads it to QRZ if it uploads on save
+        else {
+            update_net_ui();
+            if (warn)
+                ui::warn(this, "The server cannot be reached, so " + q["call"] + " was saved on this computer for now.\n\n"
+                               "It is sent to the server as soon as the server is back (" + std::to_string(lan::pending_count()) +
+                               " waiting).");
+        }
+    } else if (id > 0 && ui::checked(qrz_live_) && !u::get(settings, "qrz_logbook_key").empty()) upload_one(id);
+    return id;
+}
+// Several callsigns: the boxes are read once, so all get the same time, frequency, mode, reports, comment, notes and
+// references; then each is looked up in the background and logged as its answer comes. The form is free at once.
+void App::save_several() {
+    StrVec calls = split_calls(get("call"));
+    if (calls.empty()) { ui::warn(this, "Callsign is required."); return; }
+    StrVec odd;
+    for (auto& c : calls) if (!call_valid(c)) odd.push_back(c);
+    if (!odd.empty() && !ui::ask(this, u::join(odd, ", ") + (odd.size() == 1 ? " does not look like a valid callsign." : " do not look like valid callsigns.") +
+                                           "\n\nLog all " + std::to_string(calls.size()) + " callsigns anyway?"))
+        return;
+    show_calls();   // clears what a lookup of the first callsign alone filled in
+    Str err;
+    auto oq = form_qso(err, calls[0]);
+    if (!oq) {
+        if (!err.empty()) ui::warn(this, err);
+        return;
+    }
+    Row base = *oq;
+    StrVec w = validate_refs(base);
+    if (!w.empty() && !ui::ask(this, u::join(w, "\n") + "\n\nLog anyway?")) return;
+    Str md = base["submode"].empty() ? base["mode"] : base["submode"];
+    StrVec dup, fresh;
+    for (auto& c : calls) {
+        bool d = u::to_int(log->conn.scalar("SELECT COUNT(*) FROM qso WHERE call=? AND band=? AND mode=? AND qso_date=?",
+                                            {c, base["band"], base["mode"], base["qso_date"]}, "0")).value_or(0) > 0;
+        (d ? dup : fresh).push_back(c);
+    }
+    if (!dup.empty() && !ui::ask(this, "Already worked today on " + base["band"] + " " + md + ":\n" + u::join(dup, ", ") + "\n\nLog " +
+                                           (dup.size() == 1 ? "it" : "them") + " again?" +
+                                           (fresh.empty() ? Str() : "\n\nNo logs only the others: " + u::join(fresh, ", "))))
+        calls = fresh;
+    if (calls.empty()) return;
+    Settings upd = {{"last_band", base["band"]}, {"last_mode", get("mode")}, {"last_freq", base["freq"]}};
+    for (auto& [k, v] : upd) settings[k] = v;
+    log->set_settings(upd);
+    std::vector<std::pair<long long, Str>> jobs;
+    for (auto& c : calls) {
+        Row q = base;
+        q["call"] = c;
+        jobs.push_back({next_token_, c});
+        waiting_.push_back({next_token_++, q});
+    }
+    Str grid = my_grid();
+    auto lk = lookup;
+    auto qz = qrz;   // keep alive
+    clear_form();
+    status("Looking up and logging " + u::join(calls, ", ") + "...");
+    std::thread([this, lk, qz, grid, jobs]() {
+        for (auto& [token, c] : jobs) {
+            Row res;
+            try {
+                StrVec e;
+                res = lk->lookup(c, grid, e);
+            } catch (...) {}   // logged without details
+            ui::post([this, token = token, res]() { log_several(token, res); });
+        }
+    }).detach();
+}
+void App::log_several(long long token, const Row& res) {
+    auto it = std::find_if(waiting_.begin(), waiting_.end(), [&](const Waiting& x) { return x.token == token; });
+    if (it == waiting_.end()) return;   // logged already, when the program was closing
+    Row q = it->q;
+    waiting_.erase(it);
+    fill_from_lookup(q, res);
+    if (u::get(q, "country").empty()) {   // no answer: at least the country, from the prefix
+        std::vector<Row> v = {q};
+        fill_country(v);
+        q = v[0];
+    }
+    long long id = 0;
+    try {
+        id = add_contact(q, false);
+    } catch (std::exception& e) {
+        ui::warn(this, q["call"] + " could not be logged: " + e.what());
+        return;
+    }
+    Str md = u::get(q, "submode").empty() ? u::get(q, "mode") : q["submode"];
+    status("Logged " + q["call"] + " on " + q["band"] + " " + md + " at " + fmt_time(q["time_on"]) + "Z" +
+           (id <= 0 && log->remote() ? "  (kept here until the server is back)" : "") +
+           (waiting_.empty() ? Str() : "   " + std::to_string(waiting_.size()) + " more to look up"));
+    refresh_log();
+    update_activation();
+}
+// A lookup's answer into a contact: only what is still empty, then the place and the distance.
+void App::fill_from_lookup(Row& q, const Row& res) {
+    for (auto& k : LOOKUP_FILL) if (u::get(q, k).empty() && !u::get(res, k).empty()) q[k] = u::get(res, k);
+    for (auto k : {"email", "address"}) if (u::get(q, k).empty() && !u::get(res, k).empty()) q[k] = u::get(res, k);
+    std::optional<LatLon> at;
+    if (auto g = grid_to_latlon(u::get(q, "gridsquare"))) at = g;
+    else if (auto la = u::to_double(u::get(res, "lat")), lo = u::to_double(u::get(res, "lon")); la && lo) at = LatLon{*la, *lo};
+    if (at) {
+        if (u::get(res, "loc_quality") == "grid" || grid_to_latlon(u::get(q, "gridsquare"))) {
+            q["lat"] = u::fmt("%.5f", at->lat);
+            q["lon"] = u::fmt("%.5f", at->lon);
+        }
+        if (auto my = grid_to_latlon(u::get(q, "my_gridsquare"))) q["distance"] = u::fmt("%.0f", path_info(my->lat, my->lon, at->lat, at->lon).dist_km);
+    }
+    fill_sig_fields(q);
+}
+
+// ---------------------------------------------------------------- log list
+std::pair<Str, Params> App::filter_clause() {
+    Str f = ui::combo_text(filter_);
+    if (!only_name_.empty() && f == only_name_) return {"id IN (SELECT value FROM json_each(?))", {only_ids_}};
+    if (f == "Not uploaded to QRZ") return {"COALESCE(qrzcom_qso_upload_status,'')<>'Y'", {}};
+    if (f == "Uploaded to QRZ") return {"qrzcom_qso_upload_status='Y'", {}};
+    if (f == "QSL confirmed") return {"(qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' OR eqsl_qsl_rcvd='Y')", {}};
+    if (f == "Not confirmed") return {"NOT (qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' OR eqsl_qsl_rcvd='Y')", {}};
+    if (f == "Today (UTC)") return {"qso_date=?", {u::utc_str("%Y%m%d")}};
+    if (f == "Today (local time)") {   // local midnight to midnight, as UTC date+time
+        SYSTEMTIME lt;
+        GetLocalTime(&lt);
+        auto utc_of = [](SYSTEMTIME l) {
+            SYSTEMTIME u2{};
+            TzSpecificLocalTimeToSystemTime(nullptr, &l, &u2);
+            return u::fmt("%04d%02d%02d%02d%02d%02d", u2.wYear, u2.wMonth, u2.wDay, u2.wHour, u2.wMinute, u2.wSecond);
+        };
+        SYSTEMTIME a = lt;
+        a.wHour = a.wMinute = a.wSecond = a.wMilliseconds = 0;
+        FILETIME ft;
+        SystemTimeToFileTime(&a, &ft);
+        ULARGE_INTEGER x{{ft.dwLowDateTime, ft.dwHighDateTime}};
+        x.QuadPart += 864000000000ULL;   // + 1 day
+        ft = {x.LowPart, x.HighPart};
+        SYSTEMTIME b;
+        FileTimeToSystemTime(&ft, &b);
+        return {"qso_date || substr(COALESCE(time_on,'') || '000000', 1, 6) >= ? AND qso_date || substr(COALESCE(time_on,'') || '000000', 1, 6) < ?",
+                {utc_of(a), utc_of(b)}};
+    }
+    if (f == "Has notes") return {"COALESCE(notes,'')<>''", {}};
+    return {"", {}};
+}
+void App::list_contacts(const std::vector<long long>& ids, const Str& what) {
+    only_ids_ = "[";
+    for (auto id : ids) only_ids_ += (only_ids_.size() > 1 ? "," : "") + std::to_string(id);
+    only_ids_ += "]";
+    only_name_ = "Stats: " + what;
+    StrVec v = LOG_FILTERS;
+    v.push_back(only_name_);
+    ui::set_combo_values(filter_, v);
+    ui::set_combo(filter_, only_name_);
+    ui::set_text(search_, "");
+    refresh_log();
+}
+void App::refresh_log() {
+    auto [where, params] = filter_clause();
+    // Settings > Station: "All", or list only the newest so many (the search still looks through the whole log)
+    int limit = (int)u::to_int(u::get(settings, "log_limit", "All")).value_or(0);
+    if (!only_name_.empty() && ui::combo_text(filter_) == only_name_) limit = 0;   // all the contacts that were asked for
+    // only what the list shows: a contact has over 100 fields
+    std::set<Str> need = {"id", "time_on"};   // the time settles ties when sorting by date
+    for (auto& k : log_keys_) {
+        if (k == "date") need.insert("qso_date");
+        else if (k == "mode") { need.insert("mode"); need.insert("submode"); }
+        else if (k == "comment_notes") { need.insert("comment"); need.insert("notes"); }
+        else need.insert(k);
+    }
+    StrVec cl(need.begin(), need.end());
+    auto rows = log->search(ui::text(search_), limit, where, params, u::join(cl, ", "));
+    auto sel = logv_.selected_ids();
+    std::set<long long> keep(sel.begin(), sel.end());
+    shown_ids.clear();
+    std::vector<StrVec> out;
+    out.reserve(rows.size());
+    shown_ids.reserve(rows.size());
+    Str units = u::get(settings, "units", "mi");
+    auto one_line = [](const Str& t) { return u::replace_all(u::replace_all(t, "\r", ""), "\n", " "); };
+    for (auto& r : rows) {
+        shown_ids.push_back(u::to_int(u::get(r, "id")).value_or(0));
+        StrVec line;
+        line.reserve(log_keys_.size());
+        for (auto& k : log_keys_) {
+            if (k == "date") line.push_back(fmt_date(u::get(r, "qso_date")));
+            else if (k == "time_on" || k == "time_off") line.push_back(fmt_time(u::get(r, k)));
+            else if (k == "freq") line.push_back(fmt_freq(u::get(r, "freq")));
+            else if (k == "mode") line.push_back(adif_to_display_mode(u::get(r, "mode"), u::get(r, "submode")));
+            else if (k == "distance") {
+                auto d = u::to_double(u::get(r, "distance"));
+                line.push_back(d ? fmt_dist(*d, units) : Str());
+            } else if (k == "notes") line.push_back(one_line(u::get(r, "notes")));
+            else if (k == "comment_notes") {
+                Str note = u::get(r, "comment");
+                if (!u::get(r, "notes").empty()) note = (note.empty() ? "" : note + " | ") + one_line(r["notes"]);
+                line.push_back(note);
+            } else line.push_back(u::get(r, k));
+        }
+        line.push_back(u::get(r, "time_on"));   // hidden: see build_log_columns
+        out.push_back(std::move(line));
+    }
+    logv_.set_rows(std::move(out), shown_ids);
+    logv_.select_ids(keep);
+    fit_log_columns(true);
+    long long total = log->count();
+    Str more = limit > 0 && (int)rows.size() >= limit ? " (newest " + u::commas(limit) + ")" : "";
+    ui::set_text(count_lbl_, "Showing " + u::commas((long long)rows.size()) + more + " of " + u::commas(total) + " QSOs");
+}
+StrVec App::log_columns() {
+    StrVec out;
+    for (auto& k : u::split(u::get(settings, "log_columns", DEFAULT_LOG_COLUMNS), ','))
+        if (log_col(u::trim(k)) && !in(out, u::trim(k))) out.push_back(u::trim(k));
+    if (out.empty()) out = u::split(DEFAULT_LOG_COLUMNS, ',');
+    return out;
+}
+void App::build_log_columns() {
+    log_keys_ = log_columns();
+    StrVec heads;
+    std::vector<int> widths;
+    for (auto& k : log_keys_) { heads.push_back(log_col(k)->head); widths.push_back(80); }
+    logv_.columns(heads, widths);
+    logv_.then_by.clear();   // sorting by date goes by date and time, also when the UTC column is hidden
+    for (size_t i = 0; i < log_keys_.size(); i++) if (log_keys_[i] == "date") logv_.then_by[(int)i] = (int)log_keys_.size();
+    log_w_.clear();   // measured again for the new columns
+}
+void App::set_log_columns(const Str& v) {
+    settings["log_columns"] = v;
+    log->set_settings({{"log_columns", v}});
+    build_log_columns();
+    refresh_log();
+}
+std::vector<long long> App::selected_ids() { return logv_.selected_ids(); }
+void App::set_selection(long long id) { logv_.select_ids({id}); }
+void App::log_menu(int x, int y) {
+    HMENU m = CreatePopupMenu();
+    auto add = [m](int id, const char* t) { AppendMenuW(m, MF_STRING, id, u::W(t).c_str()); };
+    add(P_EDIT, "Edit QSO...");
+    add(P_MAP, "Map");
+    add(P_QRZPAGE, "Open on QRZ.com");
+    add(P_QSLCARD, "Create QSL card...");
+    add(P_SPOT, "Spot this station...");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    add(P_UP, "Upload to QRZ Logbook");
+    add(P_REUP, "Re-upload to QRZ (replace)");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    add(P_QSLS, "Mark paper QSL sent");
+    add(P_QSLR, "Mark paper QSL received");
+    add(P_LOTW, "Mark LoTW confirmed");
+    add(P_EQSL, "Mark eQSL confirmed");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    add(P_EXPORT, "Export selected to ADIF...");
+    add(P_DELETE, "Delete");
+    int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, hwnd, nullptr);
+    DestroyMenu(m);
+    switch (id) {
+        case P_EDIT: edit_selected(); break;
+        case P_MAP: map_log("selected"); break;
+        case P_QRZPAGE: {
+            auto ids = selected_ids();
+            if (!ids.empty()) if (auto q = log->get_qso(ids[0])) u::open_shell("https://www.qrz.com/db/" + base_call(u::get(*q, "call")));
+            break;
+        }
+        case P_QSLCARD: open_qsl_card(this, selected_ids()); break;
+        case P_SPOT: open_spot_dialog(this, selected_ids()); break;
+        case P_UP: upload_qrz("selected"); break;
+        case P_REUP: upload_qrz("selected", true); break;
+        case P_QSLS: mark("qsl_sent", "qslsdate"); break;
+        case P_QSLR: mark("qsl_rcvd", "qslrdate"); break;
+        case P_LOTW: mark("lotw_qsl_rcvd", ""); break;
+        case P_EQSL: mark("eqsl_qsl_rcvd", ""); break;
+        case P_EXPORT: export_adif("selected"); break;
+        case P_DELETE: delete_selected(); break;
+    }
+}
+void App::mark(const Str& field, const Str& date_field) {
+    Str today = u::utc_str("%Y%m%d");
+    auto ids = selected_ids();
+    if (ids.empty()) return;
+    static const std::map<Str, Str> what = {{"qsl_sent", "paper QSL sent"}, {"qsl_rcvd", "paper QSL received"},
+                                            {"lotw_qsl_rcvd", "LoTW confirmed"}, {"eqsl_qsl_rcvd", "eQSL confirmed"}};
+    undo::save(log->cfg->conn(), *log, "log", "mark " + u::get(what, field, field) + " (" + std::to_string(ids.size()) + ")", ids, false);
+    undo_changed();
+    for (auto id : ids) {
+        Row upd = {{field, "Y"}};
+        if (!date_field.empty()) upd[date_field] = today;
+        log->update_qso(id, upd);
+    }
+    refresh_log();
+}
+void App::delete_selected() {
+    auto ids = selected_ids();
+    if (ids.empty()) return;
+    if (ui::ask(this, "Delete " + std::to_string(ids.size()) + " QSO(s) from the log?\n\n"
+                      "Edit > Undo (Ctrl+Z) brings them back. QSOs already uploaded to QRZ stay there.")) {
+        try {
+            undo::save(log->cfg->conn(), *log, "log", "delete " + std::to_string(ids.size()) + (ids.size() == 1 ? " contact" : " contacts"), ids, true);
+        } catch (std::exception& e) {
+            if (!ui::ask(this, Str("The contacts could not be kept for Undo:\n") + e.what() + "\n\nDelete them anyway?")) return;
+        }
+        log->delete_qsos(ids);
+        undo_changed();
+        refresh_log();
+    }
+}
+void App::undo() {
+    Str what;
+    try { what = undo::last(log->cfg->conn(), "log"); } catch (std::exception&) {}
+    if (what.empty()) { status("Nothing to undo."); return; }
+    std::vector<long long> ids;
+    try {
+        what = undo::undo_last(log->cfg->conn(), *log, "log", &ids);
+    } catch (std::exception& e) {
+        ui::error(this, Str("Undo failed: ") + e.what());
+        return;
+    }
+    undo_changed();
+    refresh_log();
+    logv_.select_ids(std::set<long long>(ids.begin(), ids.end()));
+    status("Undone: " + what + " (" + std::to_string(ids.size()) + (ids.size() == 1 ? " contact)" : " contacts)"));
+}
+void App::undo_changed() {
+    Str what;
+    try { what = undo::last(log->cfg->conn(), "log"); } catch (std::exception&) {}
+    Str t = what.empty() ? "Undo\tCtrl+Z" : "Undo " + what + "\tCtrl+Z";
+    ModifyMenuW(menu_, M_UNDO, MF_BYCOMMAND | MF_STRING | (what.empty() ? MF_GRAYED : MF_ENABLED), M_UNDO, u::W(t).c_str());
+}
+// ---------------------------------------------------------------- WSJT-X / JTDX
+void App::wsjtx_apply() {
+    bool on = u::get(settings, "wsjtx_enabled") == "1";
+    CheckMenuItem(menu_, M_WSJTX, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
+    Str key = on ? u::get(settings, "wsjtx_addr", "127.0.0.1") + ":" + u::get(settings, "wsjtx_port", "2237") : "";
+    static Str running;   // what it listens on now
+    if (key == running) return;
+    running = key;
+    if (!on) { wsjtx::stop(); status("WSJT-X / JTDX link is off."); return; }
+    wsjtx::Hooks h;
+    h.state = [this](const Str& e) {
+        status(e.empty() ? "Listening for WSJT-X / JTDX on UDP " + u::get(settings, "wsjtx_addr", "127.0.0.1") + " port " +
+                               u::get(settings, "wsjtx_port", "2237") + "."
+                         : "WSJT-X / JTDX link: " + e);
+    };
+    h.status = [this](const wsjtx::Status& st) {
+        if (u::get(settings, "wsjtx_fill", "1") != "1" || st.dx_call.empty() || st.dx_call == wsjtx_call_) return;
+        Str cur = u::upper(u::trim(get("call")));
+        if (!cur.empty() && cur != wsjtx_call_) { wsjtx_call_ = st.dx_call; return; }   // you are typing another station
+        wsjtx_call_ = st.dx_call;
+        set("call", st.dx_call);
+        if (!st.dx_grid.empty() && get("gridsquare").empty()) set("gridsquare", st.dx_grid);
+        bool rig;
+        { std::lock_guard<std::mutex> g(rig_mx_); rig = (bool)rig_; }
+        if (!rig && st.dial_mhz > 0) {   // WSJT-X has the radio: take its frequency and mode
+            set("freq", u::fmt("%.3f", st.dial_mhz));
+            freq_changed();
+            if (!st.mode.empty()) { set("mode", st.mode); mode_changed(); }
+        }
+    };
+    h.logged = [this](const Row& q, const Str& app) { wsjtx_logged(q, app); };
+    wsjtx::start(u::get(settings, "wsjtx_addr", "127.0.0.1"), (int)u::to_int(u::get(settings, "wsjtx_port", "2237")).value_or(2237), h);
+}
+void App::wsjtx_logged(Row q, const Str& app) {
+    Str call = u::upper(u::get(q, "call"));
+    Str from = app.empty() ? "WSJT-X" : app;
+    if (call.empty() || u::get(q, "qso_date").size() != 8 || u::get(q, "time_on").size() < 4) return;
+    // the same contact comes as "QSO logged" and as "Logged ADIF": take it once
+    double now = u::mono_seconds();
+    for (auto it = wsjtx_seen_.begin(); it != wsjtx_seen_.end();) it = now - it->second > 600 ? wsjtx_seen_.erase(it) : std::next(it);
+    Str key = call + "|" + q["qso_date"] + "|" + q["time_on"].substr(0, 4);
+    if (wsjtx_seen_.count(key)) return;
+    wsjtx_seen_[key] = now;
+    if (q["band"].empty()) q["band"] = freq_to_band(u::get(q, "freq"));
+    if (auto f = u::to_double(u::get(q, "freq"))) q["freq"] = u::fmt("%.3f", *f);
+    // already in the log (logged by hand, or by another program into this log)? within two minutes, same band and mode
+    {
+        auto t = parse_time(q["time_on"]);
+        int64_t at = 0;
+        if (!t.empty()) {
+            u::DT d;
+            d.year = std::stoi(q["qso_date"].substr(0, 4)); d.mon = std::stoi(q["qso_date"].substr(4, 2)); d.day = std::stoi(q["qso_date"].substr(6, 2));
+            d.hour = std::stoi(t.substr(0, 2)); d.min = std::stoi(t.substr(2, 2));
+            at = u::to_epoch(d);
+        }
+        for (auto& r : log->conn.query("SELECT qso_date, time_on FROM qso WHERE call=? AND band=? AND mode=? AND qso_date=?",
+                                       {call, q["band"], q["mode"], q["qso_date"]})) {
+            Str rt = parse_time(r["time_on"]);
+            if (rt.empty() || !at) continue;
+            u::DT d;
+            d.year = std::stoi(r["qso_date"].substr(0, 4)); d.mon = std::stoi(r["qso_date"].substr(4, 2)); d.day = std::stoi(r["qso_date"].substr(6, 2));
+            d.hour = std::stoi(rt.substr(0, 2)); d.min = std::stoi(rt.substr(2, 2));
+            if (std::llabs(u::to_epoch(d) - at) <= 120) { status(from + ": " + call + " is already in the log."); return; }
+        }
+    }
+    // this station's details: my settings, my park (from the form), the operator
+    for (auto k : {"station_callsign", "operator", "my_gridsquare", "my_state", "my_cnty", "my_rig", "my_antenna"})
+        if (u::get(q, k).empty() && !u::get(settings, k).empty()) q[k] = settings[k];
+    if (!my_grid().empty()) q["my_gridsquare"] = my_grid();
+    for (auto k : {"my_pota_ref", "my_sota_ref", "my_wwff_ref"}) if (u::get(q, k).empty() && !get(k).empty()) q[k] = refs_norm(get(k));
+    if (u::get(q, "tx_pwr").empty() && !get("tx_pwr").empty()) q["tx_pwr"] = get("tx_pwr");
+    Str ini = u::upper(u::trim(get("n3fjp_initials")));
+    if (ini.empty()) ini = u::upper(u::trim(u::get(settings, "op_initials")));
+    if (!ini.empty()) q["n3fjp_initials"] = ini;
+    status(from + ": looking up " + call + "...");
+    auto lk = lookup;
+    Str grid = my_grid();
+    ui::run_bg<Row>([lk, call, grid]() { StrVec e; return lk->lookup(call, grid, e); },
+        [this, q, from](Row res) mutable {
+            fill_from_lookup(q, res);
+            long long id = 0;
+            try {
+                id = log->add_qso(q);
+            } catch (std::exception& e) {
+                status(from + ": " + q["call"] + " could not be logged: " + e.what());
+                return;
+            }
+            if (log->remote() && id > 0) lan::client_note_logged(id);
+            Str md = u::get(q, "submode").empty() ? u::get(q, "mode") : q["submode"];
+            status("Logged from " + from + ": " + q["call"] + " on " + q["band"] + " " + md + " at " + fmt_time(q["time_on"]) + "Z");
+            if (id > 0 && !log->remote() && ui::checked(qrz_live_) && !u::get(settings, "qrz_logbook_key").empty()) upload_one(id);
+            if (u::upper(u::trim(get("call"))) == q["call"]) clear_form();   // the form was showing this station
+            wsjtx_call_.clear();
+            refresh_log();
+            update_activation();
+        });
+}
+
+void App::set_lookup_methods(const Str& v) {
+    settings["lookup_methods"] = v;
+    log->set_settings({{"lookup_methods", v}});
+    configure_qrz();
+    if (lookup_result_) do_lookup(true);
+}
+void App::edit_selected() {
+    auto ids = selected_ids();
+    if (!ids.empty()) open_qso_editor(this, ids[0]);
+}
+std::vector<Row> App::qsos_for(const Str& which) {
+    std::vector<Row> out;
+    if (which == "selected") {
+        for (auto id : selected_ids()) if (auto q = log->get_qso(id)) out.push_back(*q);
+    } else if (which == "shown") {
+        for (auto id : shown_ids) if (auto q = log->get_qso(id)) out.push_back(*q);
+    } else out = log->conn.query("SELECT * FROM qso ORDER BY qso_date, time_on");
+    return out;
+}
+
+// ---------------------------------------------------------------- QRZ
+void App::configure_qrz() {
+    auto& s = settings;
+    if (!u::get(s, "qrz_user").empty() && !u::get(s, "qrz_password").empty())
+        qrz = std::make_shared<QRZLookup>(s["qrz_user"], s["qrz_password"]);
+    else qrz.reset();
+    if (!u::get(s, "hamqth_user").empty() && !u::get(s, "hamqth_password").empty())
+        hamqth = std::make_shared<HamQTHLookup>(s["hamqth_user"], s["hamqth_password"]);
+    else hamqth.reset();
+    // Your log: the newest details from earlier contacts (the grid only from the same call, not a portable one)
+    LogDB* lg = log.get();
+    LogLookupFn from_log = [lg](const Str& call) -> std::optional<Row> {
+        auto c = lg->new_connection();
+        auto rows = c->query("SELECT call, name, qth, state, cnty, gridsquare, country, dxcc, cqz, ituz, cont, iota, qsl_via, email "
+                             "FROM qso WHERE call IN (?, ?) ORDER BY qso_date DESC, time_on DESC LIMIT 25", {call, base_call(call)});
+        if (rows.empty()) return std::nullopt;
+        Row out;
+        for (auto& r : rows)
+            for (auto& [k, v] : r) {
+                if (k == "call" || v.empty() || !out[k].empty()) continue;
+                if (k == "gridsquare" && r["call"] != call) continue;
+                out[k] = v;
+            }
+        return out;
+    };
+    lookup = std::make_shared<Lookup>(*cb, resolver.get(), qrz, hamqth, s, from_log);
+}
+void App::open_qrz_page() {
+    Str call = u::trim(get("call"));
+    if (!call.empty()) u::open_shell("https://www.qrz.com/db/" + base_call(call));
+}
+void App::test_qrz() {
+    Settings s = settings;
+    status("Testing QRZ...");
+    ui::run_bg<Str>(
+        [s]() {
+            StrVec out;
+            if (!u::get(s, "qrz_user").empty()) {
+                try {
+                    Row info = QRZLookup(u::get(s, "qrz_user"), u::get(s, "qrz_password")).login();
+                    Str sub = u::get(info, "SubExp");
+                    out.push_back("XML lookup: OK (subscription: " + (sub.empty() ? Str("none - limited data") : sub) + ")");
+                } catch (std::exception& e) { out.push_back(Str("XML lookup: FAILED - ") + e.what()); }
+            } else out.push_back("XML lookup: no username set");
+            if (!u::get(s, "qrz_logbook_key").empty()) {
+                try {
+                    auto st = QRZLogbook(u::get(s, "qrz_logbook_key")).status();
+                    out.push_back("Logbook: OK - " + u::get(st, "CALLSIGN") + " " + u::get(st, "COUNT") + " QSOs on QRZ");
+                } catch (std::exception& e) { out.push_back(Str("Logbook: FAILED - ") + e.what()); }
+            } else out.push_back("Logbook: no API key set");
+            return u::join(out, "\n");
+        },
+        [this](Str r) { status("QRZ test done"); ui::info(this, r, "QRZ"); });
+}
+void App::upload_one(long long id) {
+    Str key = u::get(settings, "qrz_logbook_key");
+    auto oq = log->get_qso(id);
+    if (!oq) return;
+    Row q = *oq;
+    using R = std::pair<Str, Str>;
+    ui::run_bg<R>([key, q]() { return QRZLogbook(key).upload(q); },
+                  [this, id, q](R r) {
+                      if (r.first == "OK" || r.first == "DUPE") {
+                          log->update_qso(id, {{"qrzcom_qso_upload_status", "Y"}, {"qrz_logid", r.second},
+                                               {"qrzcom_qso_upload_date", u::utc_str("%Y%m%d")}});
+                          status(u::get(q, "call") + " uploaded to QRZ Logbook" + (r.first == "DUPE" ? " (already there)" : ""));
+                      } else status("QRZ upload of " + u::get(q, "call") + " failed: " + r.second);
+                      refresh_log();
+                  },
+                  [this, q](const Str& e) {
+                      status("QRZ upload of " + u::get(q, "call") + " failed: " + e + " (will stay 'not uploaded')");
+                  });
+}
+void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids) {
+    if (log->remote()) {
+        ui::info(this, "This computer uses the log on " + lan::client_server() + ". QRZ uploads are done there: the server uploads "
+                       "contacts logged here when its \"Upload to QRZ Logbook on save\" box is ticked, and its QRZ menu uploads the rest.");
+        return;
+    }
+    Str key = u::get(settings, "qrz_logbook_key");
+    if (key.empty()) {
+        ui::info(this, "Enter your QRZ Logbook API key in Settings > QRZ.\n\nFind it on QRZ.com: Logbook > Settings > API.");
+        open_settings(1);
+        return;
+    }
+    if (ids.empty()) {
+        if (which == "selected") {
+            ids = selected_ids();
+            if (ids.empty()) { ui::info(this, "Select one or more QSOs in the log first."); return; }
+        } else {
+            for (auto& r : log->conn.query("SELECT id FROM qso WHERE COALESCE(qrzcom_qso_upload_status,'')<>'Y' "
+                                           "ORDER BY qso_date, time_on"))
+                ids.push_back(u::to_int(r["id"]).value_or(0));
+            if (ids.empty()) { ui::info(this, "All QSOs have already been uploaded to QRZ."); return; }
+        }
+    }
+    if (!ui::ask(this, "Upload " + std::to_string(ids.size()) + " QSO(s) to your QRZ Logbook?" +
+                           (replace ? "\nExisting matching QSOs on QRZ will be replaced." : "")))
+        return;
+    auto* dlg = new ui::ProgressDialog(this, "Uploading to QRZ Logbook");
+    struct R { int ok = 0, dup = 0, fail = 0; StrVec errors; };
+    LogDB* lg = log.get();
+    ui::run_bg<R>(
+        [dlg, ids, key, replace, lg]() {
+            auto conn = lg->new_connection();
+            QRZLogbook book(key);
+            R r;
+            int n = 0;
+            for (auto id : ids) {
+                n++;
+                if (dlg->cancel) break;
+                auto oq = conn->one("SELECT * FROM qso WHERE id=?", {id});
+                if (!oq) continue;
+                Row q = *oq;
+                std::pair<Str, Str> res;
+                try { res = book.upload(q, replace); } catch (std::exception& e) { res = {"FAIL", e.what()}; }
+                if (res.first == "OK" || res.first == "DUPE") {
+                    conn->run("UPDATE qso SET qrzcom_qso_upload_status='Y', qrz_logid=?, qrzcom_qso_upload_date=? WHERE id=?",
+                              {res.second.empty() ? u::get(q, "qrz_logid") : res.second, u::utc_str("%Y%m%d"), id});
+                    if (res.first == "OK") r.ok++; else r.dup++;
+                } else {
+                    r.fail++;
+                    r.errors.push_back(u::get(q, "call") + " " + u::get(q, "qso_date") + ": " + res.second);
+                    if (u::icontains(res.second, "invalid") && u::icontains(res.second, "key")) break;
+                }
+                int total = (int)ids.size();
+                Str call = u::get(q, "call");
+                ui::post([dlg, n, total, call]() {
+                    dlg->set_progress(n, total);
+                    dlg->set_status("Uploaded " + std::to_string(n) + " of " + std::to_string(total) + " - " + call);
+                });
+                Sleep(50);
+            }
+            return r;
+        },
+        [this, dlg](R r) {
+            dlg->finish();
+            Str msg = "Uploaded: " + std::to_string(r.ok) + "\nAlready on QRZ: " + std::to_string(r.dup) +
+                      "\nFailed: " + std::to_string(r.fail);
+            if (!r.errors.empty()) {
+                StrVec e(r.errors.begin(), r.errors.begin() + std::min<size_t>(15, r.errors.size()));
+                msg += "\n\n" + u::join(e, "\n");
+            }
+            ui::info(this, msg, "QRZ Logbook upload");
+            refresh_log();
+        },
+        [this, dlg](const Str& e) {
+            dlg->finish();
+            ui::error(this, "Upload failed: " + e);
+            refresh_log();
+        });
+}
+void App::fill_country(std::vector<Row>& qsos) {
+    auto my = grid_to_latlon(u::get(settings, "my_gridsquare"));
+    for (auto& q : qsos) {
+        if (u::get(q, "dxcc").empty() || u::get(q, "country").empty()) {
+            if (auto e = resolver->resolve(u::get(q, "call"))) {
+                if (u::get(q, "country").empty()) q["country"] = e->country;
+                if (u::get(q, "dxcc").empty()) q["dxcc"] = e->dxcc;
+                if (u::get(q, "cont").empty()) q["cont"] = e->cont;
+                if (u::get(q, "cqz").empty()) q["cqz"] = e->cqz;
+                if (u::get(q, "ituz").empty()) q["ituz"] = e->ituz;
+            }
+        }
+        if (my && u::get(q, "distance").empty()) {
+            std::optional<LatLon> ll;
+            auto a = u::to_double(u::get(q, "lat")), b = u::to_double(u::get(q, "lon"));
+            if (a && b) ll = LatLon{*a, *b};
+            else ll = grid_to_latlon(u::get(q, "gridsquare"));
+            if (ll) q["distance"] = u::fmt("%.0f", path_info(my->lat, my->lon, ll->lat, ll->lon).dist_km);
+        }
+    }
+}
+void App::import_qrz_logbook() {
+    Str key = u::get(settings, "qrz_logbook_key");
+    if (key.empty()) {
+        ui::info(this, "Enter your QRZ Logbook API key in Settings > QRZ first.");
+        open_settings(1);
+        return;
+    }
+    if (!ui::ask(this, "Download all QSOs from your QRZ Logbook and add any that are not already in this log?\n\n"
+                       "(Duplicates are skipped and matched to their QRZ records.)"))
+        return;
+    auto* dlg = new ui::ProgressDialog(this, "Importing QRZ Logbook", false);
+    struct R { size_t total; ImportResult ir; };
+    ui::run_bg<R>(
+        [this, dlg, key]() {
+            QRZLogbook book(key);
+            ui::post([dlg]() { dlg->set_status("Downloading from QRZ Logbook..."); });
+            auto qsos = book.fetch_all([dlg](int n) {
+                ui::post([dlg, n]() { dlg->set_status("Downloaded " + u::commas(n) + " QSOs..."); });
+            });
+            fill_country(qsos);
+            size_t total = qsos.size();
+            ui::post([dlg, total]() { dlg->set_status("Merging " + u::commas((long long)total) + " QSOs into the log..."); });
+            return R{total, import_qsos(*log, qsos)};
+        },
+        [this, dlg](R r) {
+            dlg->finish();
+            ui::info(this, "QSOs on QRZ: " + u::commas((long long)r.total) + "\nAdded to log: " + u::commas(r.ir.added) +
+                               "\nAlready in log: " + u::commas(r.ir.dupes) +
+                               (r.ir.invalid ? "\nSkipped (invalid): " + u::commas(r.ir.invalid) : ""),
+                     "QRZ Logbook import");
+            refresh_log();
+        },
+        [this, dlg](const Str& e) { dlg->finish(); ui::error(this, "QRZ import failed: " + e); });
+}
+
+// ---------------------------------------------------------------- import / export
+void App::import_adif() {
+    Str path = ui::open_file(this, "Import ADIF", "ADIF files|*.adi;*.adif|All files|*.*");
+    if (path.empty()) return;
+    std::vector<AdifRecord> raw;
+    try {
+        SetCursor(LoadCursor(nullptr, IDC_WAIT));
+        raw = read_adif_raw(path);
+    } catch (std::exception& e) {
+        ui::error(this, "Could not read " + path + ":\n" + e.what());
+        return;
+    }
+    if (raw.empty()) { ui::info(this, "No QSO records found in that file."); return; }
+    auto unknown = unknown_fields(raw);
+    std::map<Str, Str> saved;
+    bool ok = true;
+    Json j = Json::parse(u::get(settings, "import_field_map", "{}"), &ok);
+    if (ok && j.t == Json::Object) for (auto& [k, v] : j.o) saved[k] = v.str();
+    auto res = run_field_map(this, u::basename(path), (int)raw.size(), unknown, saved);
+    if (!res) return;
+    for (auto& [k, v] : res->mapping) saved[k] = v;
+    Json out = Json::object();
+    for (auto& [k, v] : saved) out[k] = Json(v);
+    settings["import_field_map"] = out.dump();
+    log->set_settings({{"import_field_map", settings["import_field_map"]}});
+    auto* dlg = new ui::ProgressDialog(this, "Importing ADIF", false);
+    auto mapping = res->mapping;
+    bool skip = res->skip, fill = res->skip && res->fill;
+    struct R { size_t total; ImportResult ir; };
+    ui::run_bg<R>(
+        [this, dlg, raw, mapping, skip, fill]() {
+            auto qsos = apply_field_map(raw, mapping);
+            for (auto& q : qsos) fill_sig_fields(q);
+            size_t n = qsos.size();
+            ui::post([dlg, n]() { dlg->set_status("Read " + u::commas((long long)n) + " records, importing..."); });
+            fill_country(qsos);
+            auto ir = import_qsos(*log, qsos, skip, {}, [dlg](int d, int t) {
+                ui::post([dlg, d, t]() { dlg->set_progress(d, t); });
+            }, fill);
+            return R{n, ir};
+        },
+        [this, dlg, fill](R r) {
+            dlg->finish();
+            ui::info(this, "Records in file: " + u::commas((long long)r.total) + "\nImported: " + u::commas(r.ir.added) +
+                               "\nAlready in log: " + u::commas(r.ir.dupes) +
+                               (fill && r.ir.dupes ? " (blank fields filled in)" : "") +
+                               "\nInvalid (no call/date): " + u::commas(r.ir.invalid),
+                     "ADIF import");
+            refresh_log();
+        },
+        [this, dlg](const Str& e) { dlg->finish(); ui::error(this, "ADIF import failed: " + e); });
+}
+void App::export_adif(const Str& which) {
+    auto qsos = qsos_for(which);
+    if (qsos.empty()) { ui::info(this, "No QSOs to export."); return; }
+    Str call = u::get(settings, "station_callsign");
+    Str name = u::replace_all((call.empty() ? Str("openlogbook") : call) + "_" + u::utc_str("%Y%m%d") + ".adi", "/", "-");
+    Str path = ui::save_file(this, "Export ADIF", "ADIF|*.adi", ".adi", name);
+    if (path.empty()) return;
+    std::stable_sort(qsos.begin(), qsos.end(), [](const Row& a, const Row& b) {
+        return std::make_pair(u::get(a, "qso_date"), u::get(a, "time_on")) < std::make_pair(u::get(b, "qso_date"), u::get(b, "time_on"));
+    });
+    int n = ::export_adif(qsos, path);
+    status("Exported " + u::commas(n) + " QSOs to " + path);
+}
+void App::export_csv() {
+    Str path = ui::save_file(this, "Export CSV", "CSV|*.csv", ".csv");
+    if (path.empty()) return;
+    auto rows = qsos_for("all");
+    Str out = "\xEF\xBB\xBF";
+    StrVec head = {"ID"};
+    for (auto& f : QSO_FIELDS) head.push_back(f.label);
+    for (size_t i = 0; i < head.size(); i++) out += (i ? "," : "") + u::csv_escape(head[i]);
+    out += "\r\n";
+    for (auto& r : rows) {
+        out += u::csv_escape(u::get(r, "id"));
+        for (auto& f : QSO_FIELDS) out += "," + u::csv_escape(u::get(r, f.col));
+        out += "\r\n";
+    }
+    if (!u::write_file(path, out)) { ui::error(this, "Could not write " + path); return; }
+    status("Exported " + u::commas((long long)rows.size()) + " QSOs to " + path);
+}
+void App::backup_db() {
+    Str path = ui::save_file(this, "Save a backup copy", "SQLite database|*.db", ".db",
+                             "openlogbook_backup_" + u::utc_str("%Y%m%d_%H%M") + ".db");
+    if (path.empty()) return;
+    if (log->backup(path)) status("Backup written to " + path);
+    else ui::error(this, "Backup failed: " + log->conn.err());
+}
+
+// ---------------------------------------------------------------- offline data
+void App::update_data(StrVec which, const Str& fcc_zip) {
+    if (busy_) { ui::info(this, "An update is already running."); return; }
+    busy_ = true;
+    auto* dlg = new ui::ProgressDialog(this, "Updating offline data");
+    CallbookDB* cbp = cb.get();
+    ui::run_bg<StrVec>(
+        [dlg, which, fcc_zip, cbp]() {
+            StatusFn st = [dlg](const Str& m) { ui::post([dlg, m]() { dlg->set_status(m); }); };
+            ProgressFn pr = [dlg](int64_t d, int64_t t) { ui::post([dlg, d, t]() { dlg->set_progress(d, t); }); };
+            StrVec results;
+            for (auto& w : which) {
+                if (dlg->cancel) break;
+                try {
+                    if (w == "cty") results.push_back("Country prefixes: " + std::to_string(update_cty(*cbp, st, pr, &dlg->cancel)) + " entities");
+                    else if (w == "ised") results.push_back("Canada (ISED): " + u::commas(update_ised(*cbp, st, pr, &dlg->cancel)) + " callsigns");
+                    else if (w == "fcc") results.push_back("USA (FCC): " + u::commas(update_fcc(*cbp, st, pr, &dlg->cancel, fcc_zip)) + " licences");
+                } catch (Cancelled&) {
+                    results.push_back(w + ": cancelled");
+                    break;
+                } catch (std::exception& e) {
+                    results.push_back(w + ": FAILED - " + e.what());
+                }
+            }
+            return results;
+        },
+        [this, dlg](StrVec results) {
+            busy_ = false;
+            dlg->finish();
+            resolver->reload();
+            ui::info(this, results.empty() ? "Nothing done" : u::join(results, "\n"), "Offline data");
+        },
+        [this, dlg](const Str& e) { busy_ = false; dlg->finish(); ui::error(this, e); });
+}
+void App::import_fcc_file() {
+    Str path = ui::open_file(this, "Select FCC l_amat.zip", "ZIP|*.zip");
+    if (!path.empty()) update_data({"fcc"}, path);
+}
+void App::show_data_status() {
+    auto meta = cb->get_meta();
+    long long total = 0;
+    try {
+        auto c = cb->connect();
+        total = u::to_int(c->scalar("SELECT COUNT(*) FROM callbook", {}, "0")).value_or(0);
+    } catch (...) {}
+    auto m = [&](const Str& k, const Str& d) { Str v = u::get(meta, k); return v.empty() ? d : v; };
+    Str msg = "Country prefixes: " + m("cty_count", "0") + " entities, updated " + m("cty_updated", "never") + "\n" +
+              "USA (FCC): " + u::commas(u::to_int(m("fcc_count", "0")).value_or(0)) + " licences, updated " + m("fcc_updated", "never") + "\n" +
+              "Canada (ISED): " + u::commas(u::to_int(m("ised_count", "0")).value_or(0)) + " callsigns, updated " + m("ised_updated", "never") +
+              "\n\nTotal offline callbook records: " + u::commas(total) + "\n\nData folder: " + u::data_dir() +
+              "\n\nSources update regularly: FCC weekly (Sunday), ISED daily, country files when\n"
+              "DXCC changes. Re-run Data > Update ALL every week or two.";
+    ui::info(this, msg, "Offline data");
+}
+
+// ---------------------------------------------------------------- maps
+void App::map_current() {
+    Str call = u::upper(u::trim(get("call")));
+    if (call.empty()) { ui::info(this, "Enter a callsign first."); return; }
+    if (several_calls()) { ui::info(this, "The map shows one station at a time. Log the contacts, then highlight them and choose Map selected."); return; }
+    Row res = lookup_result_ ? *lookup_result_ : Row{{"call", call}};
+    double la, lo;
+    Str q;
+    bool have = current_location(la, lo, q);
+    if (have) { res["lat"] = u::fmt("%.6f", la); res["lon"] = u::fmt("%.6f", lo); res["loc_quality"] = q; }
+    for (auto k : {"name", "qth", "state", "country", "gridsquare"}) if (!get(k).empty()) res[k] = get(k);
+    res.erase("my_gridsquare");   // not logged yet: the path starts where I am now
+    if (!have && u::get(res, "lat").empty()) {
+        ui::info(this, "No location known for this station.\nRun a lookup, enter a grid square, or update offline data.");
+        return;
+    }
+    show_contact_map(res, have && q != "grid");
+}
+MapWindow* App::get_map() {
+    if (!map_win) map_win = new MapWindow(this);
+    map_win->home = grid_to_latlon(my_grid());
+    map_win->home_call = u::get(settings, "station_callsign");
+    map_win->units = u::get(settings, "units", "mi");
+    return map_win;
+}
+void App::show_contact_map(Row info, bool approx) {
+    double lat, lon;
+    auto a = u::to_double(u::get(info, "lat")), b = u::to_double(u::get(info, "lon"));
+    if (a && b) { lat = *a; lon = *b; }
+    else if (auto ll = grid_to_latlon(u::get(info, "gridsquare"))) { lat = ll->lat; lon = ll->lon; }
+    else if (auto e = resolver->resolve(u::get(info, "call"))) { lat = e->lat; lon = e->lon; approx = true; }
+    else { ui::info(this, "No location known for this station."); return; }
+    MapPoint p;
+    p.call = u::get(info, "call"); p.lat = lat; p.lon = lon; p.approx = approx;
+    p.name = u::get(info, "name"); p.qth = u::get(info, "qth"); p.state = u::get(info, "state");
+    p.country = u::get(info, "country"); p.band = u::get(info, "band");
+    if (!u::get(info, "qso_date").empty())
+        p.lines = {info["qso_date"] + " " + u::get(info, "band") + " " + adif_to_display_mode(u::get(info, "mode"), u::get(info, "submode"))};
+    if (info.count("my_gridsquare")) p.my_grids = {valid_grid(info["my_gridsquare"])};
+    MapWindow* mw = get_map();
+    mw->set_data({p}, mw->home, mw->home_call, 0, mw->units, p.call, true);
+}
+void App::map_log(const Str& which, bool paths) {
+    auto qsos = qsos_for(which);
+    if (which == "selected" && qsos.empty()) { ui::info(this, "Select QSOs in the log first."); return; }
+    if (which == "selected" && qsos.size() == 1) {
+        Row q = qsos[0];
+        double la, lo;
+        bool approx;
+        if (qso_location(q, resolver.get(), la, lo, approx)) {
+            q["lat"] = u::fmt("%.6f", la);
+            q["lon"] = u::fmt("%.6f", lo);
+            show_contact_map(q, approx);
+        } else ui::info(this, "No location known for this QSO.");
+        return;
+    }
+    Str title = which == "selected" ? "Selected QSOs" : which == "shown" ? "Log view" : which == "all" ? "Entire log" : "Log";
+    get_map()->plot_qsos(qsos, title, paths ? std::optional<bool>(true) : std::nullopt);
+}
+
+// ---------------------------------------------------------------- settings
+void App::check_net_menu(const Str& m) {
+    CheckMenuRadioItem(menu_, M_NET_OFF, M_NET_CLIENT, m == "server" ? M_NET_SERVER : m == "client" ? M_NET_CLIENT : M_NET_OFF,
+                       MF_BYCOMMAND);
+}
+void App::open_settings(int tab) { open_settings_dialog(this, tab); }
+void App::view_menu_checks() {   // View > Contacts in log list and Color scheme: tick the one in use
+    static const char* lims[] = {"All", "1000", "5000", "10000"};
+    Str lim = u::get(settings, "log_limit", "All");
+    for (int i = 0; i < 4; i++) CheckMenuItem(menu_, M_LIMIT + i, MF_BYCOMMAND | (lim == lims[i] ? MF_CHECKED : MF_UNCHECKED));
+    Str sc = u::get(settings, "color_scheme", "Standard");
+    int i = 0;
+    for (auto& c : ui::color_schemes()) CheckMenuItem(menu_, M_SCHEME + i++, MF_BYCOMMAND | (c.first == sc ? MF_CHECKED : MF_UNCHECKED));
+}
+void App::apply_theme(const Str& name) { ui::set_theme(name); }
+void App::apply_settings(const Settings& s) {
+    for (auto& [k, v] : s) settings[k] = v;
+    log->set_settings(s);
+    if (s.count("op_initials")) initials_changed();
+    clusters_apply(settings);
+    set_download_urls(settings);
+    configure_qrz();
+    wsjtx_apply();
+    if (prev_.hwnd) InvalidateRect(prev_.hwnd, nullptr, FALSE);   // Dups settings
+    ui::set_check(qrz_live_, u::get(settings, "qrz_upload_live") == "1");
+    ui::set_theme(u::get(settings, "color_scheme", "Standard"));
+    start_rig();
+    refresh_log();
+    if (lookup_result_) {
+        add_path(*lookup_result_, u::get(settings, "my_gridsquare"));
+        render_info();
+    }
+}
+
+// ---------------------------------------------------------------- rig control
+static const int RIG_RETRIES = 3;
+static const int RIG_RETRY_DELAY_MS = 5000;
+
+void App::color_rig_label(COLORREF bg, COLORREF fg) { color(rig_lbl_, fg, bg); }
+
+void App::stop_rig() {
+    rig_gen_++;
+    if (rig_stop_) {
+        rig_stop_->store(true);
+        if (rig_cv_) rig_cv_->notify_all();
+    }
+    if (rig_done_) {
+        // let the poll thread finish its current read and release the port (like the Python join(timeout=4))
+        double start = u::mono_seconds();
+        while (!rig_done_->load() && u::mono_seconds() - start < 4.0) Sleep(20);
+        rig_done_.reset();
+    }
+    {
+        std::lock_guard<std::mutex> g(rig_mx_);
+        rig_.reset();
+    }
+    ui::set_text(rig_lbl_, "Rig: off");
+    rig_state_ = "ok";
+    uncolor(rig_lbl_);
+    ui::set_text(lamp_, " RIG OFF ");
+    color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e));
+}
+
+void App::start_rig() {
+    stop_rig();
+    Str kind = u::get(settings, "rig_type", "none");
+    if (kind == "none" || kind.empty()) return;
+    if (rig_left_alone()) {   // the other program controls the radio: don't open its port, and don't report it as lost
+        clear_meters();
+        ui::set_text(lamp_, "WSJT-X");
+        color(lamp_, RGB(255, 255, 255), RGB(0x45, 0x5a, 0x64));
+        ui::set_text(rig_lbl_, "Rig: left to WSJT-X / JTDX");
+        return;
+    }
+    int gen = ++rig_gen_;
+    auto stop = std::make_shared<std::atomic<bool>>(false);
+    auto cv = std::make_shared<std::condition_variable>();
+    auto mx = std::make_shared<std::mutex>();
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    rig_stop_ = stop;
+    rig_cv_ = cv;
+    rig_done_ = done;
+    rig_state_ = "ok";
+    uncolor(rig_lbl_);
+    Settings s = settings;
+    Str label = kind == "cat" ? u::get(s, "cat_model", "CAT") : kind;
+    double poll = 1.0;
+    if (auto ms = u::to_int(u::get(s, "cat_poll_ms", "1000"))) poll = std::min(5.0, std::max(0.5, *ms / 1000.0));
+    max_power_ = (int)u::to_int(u::get(s, "cat_max_power")).value_or(0);
+    if (!max_power_) {
+        const RadioDef* rd = radio_by_name(u::get(s, "cat_model"));
+        max_power_ = rd ? rd->max_power : 100;
+    }
+    auto wait = [stop, cv, mx](double secs) {
+        std::unique_lock<std::mutex> lk(*mx);
+        cv->wait_for(lk, std::chrono::milliseconds((int)(secs * 1000)), [&] { return stop->load(); });
+    };
+    std::thread([this, gen, stop, done, wait, s, kind, label, poll]() {
+        struct Done { std::shared_ptr<std::atomic<bool>> d; ~Done() { d->store(true); } } done_guard{done};
+        std::shared_ptr<Rig> rig;
+        std::optional<std::pair<double, Str>> last;
+        int fails = 0;
+        auto post = [this, gen](std::function<void()> fn) {
+            ui::post([this, gen, fn]() { if (gen == rig_gen_) fn(); });
+        };
+        while (!stop->load()) {
+            try {
+                if (!rig) {
+                    if (kind == "cat") rig = std::shared_ptr<Rig>(make_cat_rig(s).release());
+                    else rig = std::shared_ptr<Rig>(make_net_rig(kind, u::get(s, "rig_host"), u::get(s, "rig_port")).release());
+                    post([this, rig]() { std::lock_guard<std::mutex> g(rig_mx_); rig_ = rig; });
+                }
+                RigReading r = rig->read();
+                if (stop->load()) break;
+                if (fails) {
+                    fails = 0;
+                    post([this]() { rig_state("ok", 0, ""); });
+                }
+                auto cur = std::make_pair(std::round(r.mhz * 1e6) / 1e6, r.mode);
+                if (!last || *last != cur) {
+                    last = cur;
+                    post([this, r]() { rig_update(r.mhz, r.mode); });
+                }
+                Str txt = u::fmt("Rig (%s): %.4f MHz %s", label.c_str(), r.mhz, r.mode.c_str()) +
+                          (r.power ? "  set " + std::to_string(*r.power) + " W" : "");
+                post([this, r, txt]() {
+                    rig_meters(&r.meters, r.power);
+                    ui::set_text(rig_lbl_, txt);
+                });
+            } catch (std::exception& e) {
+                last.reset();
+                if (rig) { try { rig->close(); } catch (...) {} }
+                rig.reset();
+                post([this]() { std::lock_guard<std::mutex> g(rig_mx_); rig_.reset(); });
+                if (stop->load()) break;
+                fails++;
+                Str msg = label + ": " + Str(e.what()).substr(0, 70);
+                if (fails > RIG_RETRIES) {
+                    int n = fails - 1;
+                    post([this, n, msg]() { rig_state("lost", n, msg); });
+                    return;
+                }
+                int n = fails;
+                post([this, n, msg]() { rig_state("retry", n, msg); });
+                wait(RIG_RETRY_DELAY_MS / 1000.0);
+                continue;
+            }
+            wait(poll);
+        }
+        if (rig) { try { rig->close(); } catch (...) {} }
+    }).detach();
+}
+
+void App::clear_meters() {
+    rig_meters(nullptr, std::nullopt);
+    last_pw_set_.clear();
+    ui::set_text(rp_set_, "Set: --");
+    ui::set_text(rp_po_, "-- W");
+    ui::set_text(rp_swr_, "SWR --");
+    uncolor(rp_swr_);
+    ui::set_text(rp_s_, "--");
+    SendMessageW(po_bar_, PBM_SETPOS, 0, 0);
+    SendMessageW(s_bar_, PBM_SETPOS, 0, 0);
+}
+void App::rig_state(const Str& state, int n, const Str& msg) {
+    rig_state_ = state;
+    if (state == "ok") { uncolor(rig_lbl_); return; }
+    clear_meters();
+    if (state == "retry") {
+        ui::set_text(lamp_, u::fmt("RETRY %d/%d", n, RIG_RETRIES));
+        color(lamp_, RGB(0x5d, 0, 0), RGB(0xef, 0x9a, 0x9a));
+        color_rig_label(RGB(0xff, 0xcd, 0xd2), RGB(0x5d, 0, 0));
+        ui::set_text(rig_lbl_, u::fmt("Rig connection lost - reconnecting (%d/%d) - ", n, RIG_RETRIES) + msg);
+    } else {
+        ui::set_text(lamp_, "RIG LOST");
+        color(lamp_, RGB(255, 255, 255), RGB(255, 0, 0));
+        color_rig_label(RGB(255, 0, 0), RGB(255, 255, 255));
+        ui::set_text(rig_lbl_, "Rig LOST after " + std::to_string(n) +
+                                   " reconnect attempts - click the red lamp to reconnect  (" + msg + ")");
+        status("Rig connection lost - polling stopped");
+    }
+}
+void App::reconnect_rig() {
+    if (u::get(settings, "rig_type", "none") == "none") {
+        status("No rig interface set (Settings > Rig control)");
+        return;
+    }
+    if (rig_left_alone()) {
+        status("WSJT-X / JTDX has the radio. To connect it here, turn off Tools > WSJT-X / JTDX link.");
+        return;
+    }
+    status("Reconnecting to rig...");
+    ui::set_text(lamp_, "CONNECT");
+    color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e));
+    uncolor(rig_lbl_);
+    start_rig();
+}
+void App::tune_rig(bool set_mode) {
+    std::shared_ptr<Rig> rig;
+    { std::lock_guard<std::mutex> g(rig_mx_); rig = rig_; }
+    if (!rig) {
+        if (rig_state_ == "lost") {
+            reconnect_rig();
+            status("Rig was lost - reconnecting; press Tune rig again once it is connected");
+        } else status(rig_left_alone() ? "WSJT-X / JTDX has the radio. To connect it here, turn off Tools > WSJT-X / JTDX link."
+                                       : "Rig not connected (Settings > Rig control)");
+        return;
+    }
+    auto mhz = u::to_double(get("freq"));
+    if (!mhz) { status("Enter a frequency in MHz first"); return; }
+    Str mode = get("mode");
+    double f = *mhz;
+    ui::run_bg<double>(
+        [rig, f, mode, set_mode]() {
+            rig->set_freq(f);
+            if (set_mode && !mode.empty()) rig->set_mode(mode, f);
+            return f;
+        },
+        [this, mode, set_mode](double r) {
+            if (rig_hold_ > 0) rig_hold_ = u::mono_seconds() + 1.5;
+            status(u::fmt("Rig tuned to %.4f MHz ", r) + (set_mode ? mode : ""));
+        },
+        [this](const Str& e) {
+            rig_hold_ = 0;
+            if (rig_last_) rig_update(rig_last_->first, rig_last_->second);   // show where the rig really is
+            status("Could not tune rig: " + e);
+        });
+}
+// A station clicked in the DX spotter: fill a fresh form, look the callsign up and tune the rig if there is one.
+void App::use_spot(const Spot& s) {
+    if (!pending_save_.empty() && u::upper(u::trim(get("call"))) == pending_save_) { status("Saving " + pending_save_ + " first - click the spot again"); return; }
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    SetForegroundWindow(hwnd);
+    clear_form();
+    for (auto k : {"pota_ref", "sota_ref", "wwff_ref", "gridsquare"}) { set(k, ""); autofill_.erase(k); }
+    their_park_.clear();
+    park_grid_.clear();
+    set("call", s.call);
+    if (s.mhz > 0) {
+        double f = spot_dial_freq(s.mhz, s.mode);
+        set("freq", spot_freq_text(f));
+        set("band", freq_to_band(f));
+    }
+    if (!s.mode.empty()) {
+        set("mode", s.mode);
+        mode_changed();
+    }
+    if (s.type == "POTA") set("pota_ref", s.ref);
+    if (s.type == "SOTA") set("sota_ref", s.ref);
+    if (u::starts(get("comment"), "Tiles on the Air ")) set("comment", "");   // carried forward from the last tile
+    if (s.type == "Tiles" && !s.ref.empty()) set("comment", "Tiles on the Air " + s.ref);
+    if (!s.grid.empty()) set("gridsquare", s.grid);   // where the station is now, not its home
+    update_dupe();
+    do_lookup(true);
+    std::shared_ptr<Rig> rig;
+    { std::lock_guard<std::mutex> g(rig_mx_); rig = rig_; }
+    if (rig && s.mhz > 0) {
+        rig_hold_ = u::mono_seconds() + 8;
+        tune_rig(!s.mode.empty());
+    }
+}
+void App::tune_to(double mhz, const Str& mode) {
+    if (mhz <= 0) return;
+    set("freq", spot_freq_text(mhz));
+    set("band", freq_to_band(mhz));
+    if (!mode.empty()) { set("mode", mode); mode_changed(); }
+    update_dupe();
+    std::shared_ptr<Rig> rig;
+    { std::lock_guard<std::mutex> g(rig_mx_); rig = rig_; }
+    if (rig) {
+        rig_hold_ = u::mono_seconds() + 4;
+        tune_rig(!mode.empty());
+    } else status(u::fmt("Freq set to %.4f MHz (no rig connected)", mhz));
+}
+void App::rig_update(double mhz, const Str& mode) {
+    rig_last_ = std::make_pair(mhz, mode);
+    if (u::mono_seconds() < rig_hold_) return;   // still changing to a spot
+    if (GetFocus() == fld["freq"]) return;   // user is typing a frequency
+    set("freq", u::fmt("%.3f", mhz));
+    Str disp = rig_mode_to_display(mode);
+    Str cur = u::upper(get("mode"));
+    static const StrVec plain = {"SSB", "CW", "AM", "FM", ""};
+    if (!disp.empty() && !(disp == "FT8" && !in(plain, cur)) && disp != cur) {
+        if (!(disp == "SSB" && (cur == "USB" || cur == "LSB"))) {
+            set("mode", disp);
+            mode_changed();
+        }
+    }
+}
+void App::rig_meters(const Meters* m, std::optional<int> power) {
+    if (!m) {
+        if (rig_state_ != "retry" && rig_state_ != "lost") {
+            ui::set_text(lamp_, " NO RIG ");
+            color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e));
+        }
+        return;
+    }
+    bool tx = m->has_tx && m->tx;
+    ui::set_text(lamp_, tx ? "  TX  " : m->has_tx ? "  RX  " : " ONLINE ");
+    color(lamp_, RGB(255, 255, 255), tx ? RGB(0xd5, 0, 0) : RGB(0x2e, 0x7d, 0x32));
+    if (power) ui::set_text(rp_set_, "Set: " + std::to_string(*power) + " W");
+    if (tx) {
+        if (m->po_w) {
+            double po = *m->po_w;
+            SendMessageW(po_bar_, PBM_SETRANGE32, 0, max_power_ ? max_power_ : 100);
+            SendMessageW(po_bar_, PBM_SETPOS, (WPARAM)std::lround(po), 0);
+            ui::set_text(rp_po_, fmt_w(po) + " W");
+            if (po > peak_po_) peak_po_ = po;
+        }
+        if (m->swr) {
+            double swr = *m->swr;
+            ui::set_text(rp_swr_, swr < 5.9 ? u::fmt("SWR %.1f", swr) : Str("SWR >5"));
+            color(rp_swr_, RGB(0, 0, 0), swr >= 3 ? RGB(0xff, 0xcd, 0xd2) : swr >= 2 ? RGB(0xff, 0xf3, 0xc4) : RGB(0xdc, 0xed, 0xc8));
+        }
+    } else {
+        SendMessageW(po_bar_, PBM_SETPOS, 0, 0);
+        ui::set_text(rp_po_, m->has_tx ? "0 W" : "-- W");
+        uncolor(rp_swr_);
+        if (m->s_raw) {
+            SendMessageW(s_bar_, PBM_SETPOS, *m->s_raw, 0);
+            ui::set_text(rp_s_, m->s_text);
+        }
+    }
+    if (peak_po_ > 0) ui::set_text(rp_peak_, "Peak this QSO: " + fmt_w(peak_po_) + " W");
+    Str val;
+    if (u::get(settings, "cat_pwr_source", "set") == "measured" && peak_po_ > 0) val = fmt_w(peak_po_);
+    else if (power) val = std::to_string(*power);
+    else return;
+    if (val != last_pw_set_) {
+        last_pw_set_ = val;
+        set("tx_pwr", val);
+    }
+}
+
+// ---------------------------------------------------------------- backup / exit
+// "Backup In Progress! / Please Stand By!" in 24 pt letters over the main window while the open or close backup runs.
+// The backup runs on this thread, so the box is drawn once before it starts and taken down when it ends.
+// A box of two big lines over the main window, e.g. "Backup In Progress!" / "Please Stand By!"
+static HWND text_banner(HWND owner, const wchar_t* line1, const wchar_t* line2) {
+    static HFONT big = CreateFontW(-ui::S(32), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    std::wstring both = std::wstring(line1) + L"\r\n" + line2;
+    const wchar_t* text = both.c_str();
+    HDC dc = GetDC(nullptr);
+    HGDIOBJ old = SelectObject(dc, big);
+    RECT tr{0, 0, 0, 0};
+    DrawTextW(dc, text, -1, &tr, DT_CALCRECT | DT_CENTER);
+    SelectObject(dc, old);
+    ReleaseDC(nullptr, dc);
+    int w = tr.right + ui::S(80), h = tr.bottom + ui::S(40);
+    RECT o;
+    GetWindowRect(owner, &o);
+    if (IsIconic(owner) || !IsWindowVisible(owner)) {
+        RECT wa = ui::usable_area(owner);
+        o = wa;
+    }
+    HWND b = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_DLGMODALFRAME, L"STATIC", L"", WS_POPUP | WS_BORDER,
+                             o.left + ((o.right - o.left) - w) / 2, o.top + ((o.bottom - o.top) - h) / 2, w, h, owner, nullptr,
+                             GetModuleHandleW(nullptr), nullptr);
+    if (!b) return nullptr;
+    RECT cr;
+    GetClientRect(b, &cr);
+    const wchar_t* lines[] = {line1, line2};   // one box per line, together filling the window
+    for (int i = 0; i < 2; i++) {
+        int y0 = cr.bottom * i / 2, y1 = cr.bottom * (i + 1) / 2;
+        HWND t = CreateWindowExW(0, L"STATIC", lines[i], WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE, 0, y0,
+                                 cr.right, y1 - y0, b, nullptr, GetModuleHandleW(nullptr), nullptr);
+        SendMessageW(t, WM_SETFONT, (WPARAM)big, FALSE);
+    }
+    ShowWindow(b, SW_SHOWNOACTIVATE);
+    UpdateWindow(b);
+    RedrawWindow(b, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
+    return b;
+}
+static HWND backup_banner(HWND owner) {
+    HWND b = text_banner(owner, L"Backup In Progress!", L"Please Stand By!");
+    if (const char* hold = getenv("HAMLOG_BANNER_HOLD")) Sleep(atoi(hold));   // test: keep it up long enough to look at
+    return b;
+}
+// Monday of this week, 00:00 local time, as UTC "YYYY-MM-DD HH:MM" (the form callbook.db keeps fcc_updated in)
+static Str this_monday_utc() {
+    SYSTEMTIME lt;
+    GetLocalTime(&lt);
+    FILETIME ft;
+    lt.wHour = lt.wMinute = lt.wSecond = lt.wMilliseconds = 0;
+    SystemTimeToFileTime(&lt, &ft);
+    ULARGE_INTEGER x{{ft.dwLowDateTime, ft.dwHighDateTime}};
+    x.QuadPart -= (ULONGLONG)((lt.wDayOfWeek + 6) % 7) * 864000000000ULL;   // back to Monday
+    ft = {x.LowPart, x.HighPart};
+    SYSTEMTIME mon, utc;
+    FileTimeToSystemTime(&ft, &mon);
+    TzSpecificLocalTimeToSystemTime(nullptr, &mon, &utc);
+    return u::fmt("%04d-%02d-%02d %02d:%02d", utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute);
+}
+void App::fcc_weekly_check() {
+    if (u::get(settings, "fcc_weekly", "1") != "1" || busy_ || fcc_weekly_busy_ || u::mono_seconds() < fcc_retry_at_) return;
+    Str last;
+    try { last = u::get(cb->get_meta(), "fcc_updated"); } catch (std::exception&) { return; }
+    if (!last.empty() && last >= this_monday_utc()) return;
+    fcc_weekly_busy_ = busy_ = true;
+    status("Weekly FCC update: downloading the USA callsign list in the background...");
+    CallbookDB* cbp = cb.get();
+    ui::run_bg<long long>(
+        [this, cbp]() {
+            StatusFn st = [this](const Str& m) { ui::post([this, m]() { status("Weekly FCC update: " + m); }); };
+            return update_fcc(*cbp, st);
+        },
+        [this](long long n) {
+            fcc_weekly_busy_ = busy_ = false;
+            status("FCC database updated: " + u::commas(n) + " USA licences.");
+            HWND b = text_banner(hwnd, L"FCC Database Updated!", (u::W(u::commas(n)) + L" USA licences").c_str());
+            if (b) after(5000, [b]() { if (IsWindow(b)) DestroyWindow(b); });
+        },
+        [this](const Str& e) {
+            fcc_weekly_busy_ = busy_ = false;
+            fcc_retry_at_ = u::mono_seconds() + 6 * 3600;   // try again in six hours
+            status("Weekly FCC update failed (tried again later): " + e);
+        });
+}
+bool App::auto_backup(const Str& reason, bool notify) {
+    if (log->remote()) {
+        if (notify) ui::info(this, "Backups of the shared log are made on the server computer.");
+        return true;
+    }
+    auto& s = settings;
+    if (u::get(s, "backup_dir").empty()) {
+        if (notify) {
+            ui::info(this, "Choose a backup folder first.");
+            open_settings(3);
+        }
+        return true;
+    }
+    StrVec files;
+    HWND banner = reason == "startup" || reason == "shutdown" ? backup_banner(hwnd) : nullptr;
+    struct Down { HWND h; ~Down() { if (h) DestroyWindow(h); } } down{banner};
+    try {
+        files = make_backup(*log, s["backup_dir"], reason, (int)u::to_int(u::get(s, "backup_keep", "20")).value_or(20),
+                            u::get(s, "backup_adif", "1") == "1", u::get(s, "station_callsign"));
+    } catch (std::exception& e) {
+        status(Str("Backup FAILED: ") + e.what());
+        if (notify) ui::error(this, Str("Backup failed:\n") + e.what());
+        return false;
+    }
+    s["last_backup"] = u::utc_str("%Y-%m-%d %H:%M UTC") + " (" + reason + ")";
+    log->set_settings({{"last_backup", s["last_backup"]}});
+    status("Backup (" + reason + ") written to " + (files.empty() ? s["backup_dir"] : u::dirname(files[0])));
+    if (notify) {
+        StrVec names;
+        for (auto& f : files) names.push_back(u::basename(f));
+        ui::info(this, "Backup written:\n" + u::join(names, "\n"));
+    }
+    return true;
+}
+void App::restore_backup() {
+    Str start = u::get(settings, "backup_dir");
+    if (start.empty()) start = u::data_dir();
+    Str path = ui::open_file(this, "Restore log from backup", "OpenLogBook backup|*.db|All files|*.*", start);
+    if (path.empty()) return;
+    if (!ui::ask(this, "Replace the current log with this backup?\n\n" + u::basename(path) +
+                           "\n\nYour current log is saved first in the data folder (log_before_restore_...db), "
+                           "so this can be undone."))
+        return;
+    Str safety;
+    try { safety = ::restore_backup(*log, path); } catch (std::exception& e) {
+        ui::error(this, Str("Restore failed: ") + e.what());
+        return;
+    }
+    settings = log->get_settings();
+    refresh_log();
+    ui::info(this, "Log restored (" + u::commas(log->count()) + " QSOs).\nPrevious log saved as " + u::basename(safety));
+}
+void App::on_exit() {
+    while (!waiting_.empty()) log_several(waiting_[0].token, {});   // still being looked up: log them now
+    if (u::get(settings, "backup_shutdown") == "1" && !u::get(settings, "backup_dir").empty()) {
+        status("Backing up before exit...");
+        UpdateWindow(hwnd);
+        if (!auto_backup("shutdown")) {
+            if (!ui::ask(this, "The shutdown backup failed:\n" + ui::text(status_) + "\n\nExit anyway?")) return;
+        }
+    }
+    if (rig_stop_) { rig_stop_->store(true); if (rig_cv_) rig_cv_->notify_all(); }
+    rig_gen_++;
+    if (map_win && map_win->hwnd) DestroyWindow(map_win->hwnd);
+    if (spot_map && spot_map->hwnd) DestroyWindow(spot_map->hwnd);
+    if (spot_win) { spot_win->close_view(); spot_win = nullptr; }   // the choice stays for the next start
+    bool again = restart_;
+    DestroyWindow(hwnd);
+    if (again) spawn_again();
+}
+// Spread the Previous QSOs columns over the list's width (keeping their proportions).
+void App::fit_prev_columns() {
+    if (!prev_.hwnd) return;
+    static const int base[] = {82, 48, 50, 60, 45};
+    RECT r;
+    GetClientRect(prev_.hwnd, &r);
+    int avail = r.right - GetSystemMetrics(SM_CXVSCROLL) - ui::S(2), total = 0;
+    for (int b : base) total += ui::S(b);
+    if (avail <= total) {
+        for (int i = 0; i < 5; i++) ListView_SetColumnWidth(prev_.hwnd, i, ui::S(base[i]));
+        return;
+    }
+    int used = 0;
+    for (int i = 0; i < 5; i++) {
+        int w = i < 4 ? ui::S(base[i]) * avail / total : avail - used;
+        ListView_SetColumnWidth(prev_.hwnd, i, w);
+        used += w;
+    }
+}
+// Log list: each column just wide enough for its contents, Comment / Notes takes whatever is left.
+// A column the user has dragged to another width keeps that width.
+void App::fit_log_columns(bool measure) {
+    HWND lv = logv_.hwnd;
+    if (!lv) return;
+    const int n = (int)log_keys_.size(), last = n - 1;
+    if (n == 0) return;
+    if (log_w_.empty()) { log_w_.assign(n, 0); log_set_.assign(n, 0); log_user_.assign(n, false); measure = true; }
+    for (int c = 0; c < last; c++)
+        if (log_set_[c] && ListView_GetColumnWidth(lv, c) != log_set_[c]) {
+            log_user_[c] = true;
+            log_w_[c] = ListView_GetColumnWidth(lv, c);
+        }
+    if (measure) {
+        // long free-text columns are capped so that one odd entry cannot crowd out the comments
+        HDC dc = GetDC(lv);
+        HFONT font = (HFONT)SendMessageW(lv, WM_GETFONT, 0, 0);
+        HGDIOBJ of = SelectObject(dc, font);
+        // text widths are remembered: the log is measured again after every save and search
+        static std::unordered_map<Str, int> known;
+        static HFONT known_font = nullptr;
+        if (font != known_font || known.size() > 200000) { known.clear(); known_font = font; }
+        auto width = [&](const Str& s) {
+            auto it = known.find(s);
+            if (it != known.end()) return it->second;
+            std::wstring w = u::W(s);
+            SIZE z{};
+            GetTextExtentPoint32W(dc, w.c_str(), (int)w.size(), &z);
+            return known[s] = (int)z.cx;
+        };
+        for (int c = 0; c < last; c++) {
+            if (log_user_[c]) continue;
+            wchar_t head[64] = L"";
+            LVCOLUMNW lc{};
+            lc.mask = LVCF_TEXT; lc.pszText = head; lc.cchTextMax = 64;
+            ListView_GetColumn(lv, c, &lc);
+            int w = width(u::N(head));
+            for (int i = 0; i < logv_.count(); i++) {
+                const Str& s = logv_.row(i)[c];
+                if (!s.empty()) w = std::max(w, width(s));
+            }
+            w += ui::S(14);   // cell padding
+            int cap = log_col(log_keys_[c])->cap;
+            log_w_[c] = cap ? std::min(w, ui::S(cap)) : w;
+        }
+        SelectObject(dc, of);
+        ReleaseDC(lv, dc);
+    }
+    RECT wr;
+    GetWindowRect(lv, &wr);
+    int avail = (wr.right - wr.left) - 2 * GetSystemMetrics(SM_CXEDGE) - GetSystemMetrics(SM_CXVSCROLL), used = 0;
+    // narrow window: take the shortfall from the long text columns if that avoids a scroll bar
+    std::vector<int> w = log_w_;
+    std::map<int, int> least;
+    for (int c = 0; c < last; c++) if (int l = log_col(log_keys_[c])->least) least[c] = l;
+    int need = ui::S(140) - avail, slack = 0;
+    for (int c = 0; c < last; c++) need += w[c];
+    for (auto& [c, m] : least) if (!log_user_[c]) slack += std::max(0, w[c] - ui::S(m));
+    if (need > 0 && slack >= need)   // only when that makes them all fit; otherwise the list scrolls sideways
+        for (auto& [c, m] : least)
+            if (!log_user_[c]) w[c] -= (int)std::ceil(std::min(1.0, (double)need / slack) * std::max(0, w[c] - ui::S(m)));
+    SendMessageW(lv, WM_SETREDRAW, FALSE, 0);
+    for (int c = 0; c < last; c++) {
+        if (ListView_GetColumnWidth(lv, c) != w[c]) ListView_SetColumnWidth(lv, c, w[c]);
+        log_set_[c] = ListView_GetColumnWidth(lv, c);
+        used += log_set_[c];
+    }
+    ListView_SetColumnWidth(lv, last, std::max(ui::S(140), avail - used));
+    SendMessageW(lv, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(lv, nullptr, TRUE);
+}
+LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_SIZE) {
+        LRESULT r = Window::handle(msg, wp, lp);
+        fit_prev_columns();
+        fit_log_columns(false);
+        return r;
+    }
+    if (msg == WM_DESTROY) {
+        PostQuitMessage(0);
+        return 0;
+    }
+    // Esc / Enter reach the dialog manager as IDCANCEL / IDOK: never let them close the main window
+    if (msg == WM_COMMAND && !lp && (LOWORD(wp) == IDCANCEL || LOWORD(wp) == IDOK)) return 0;
+    return Window::handle(msg, wp, lp);
+}

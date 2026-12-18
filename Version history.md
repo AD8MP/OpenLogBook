@@ -1,0 +1,64 @@
+# OpenLogBook version history
+
+Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets the last; a fix or small change adds 1 to the last number. One step per request. Questions, confirmations and rebuild-only requests don't change the version.
+
+| Version | Date | Kind | Change |
+|---|---|---|---|
+| 1.0.0 | 2026-12-11 | Start | First program: contacts with notes and the standard fields, QRZ lookups, offline callsign data from free sources |
+| 1.1.0 | 2026-12-11 | Feature | Offline world map of contacts |
+| 1.2.0 | 2026-12-11 | Feature | CI-V control of the IC-7300MKII and other radios |
+| 1.3.0 | 2026-12-11 | Feature | Read frequency, mode and power from the radio, 0.5 to 5 second polling |
+| 1.3.1 | 2026-12-11 | Fix | Power output was not read from CI-V |
+| 1.4.0 | 2026-12-11 | Feature | Set power used for the contact; UTC and local clocks; POTA/SOTA ADIF fields; POTA and SOTA exports |
+| 1.5.0 | 2026-12-11 | Feature | Backups to a chosen folder at startup and/or shutdown; clock colors; POTA/SOTA/WWFF boxes side by side |
+| 1.6.0 | 2026-12-11 | Feature | ADIF import: choose what to do with OTHER0-9 fields |
+| 1.7.0 | 2026-12-11 | Feature | All ACLog ADIF fields stored (not on the New Contact form) |
+| 1.8.0 | 2026-12-11 | Feature | 3 decimals for frequency; separate log and settings databases; color schemes |
+| 1.9.0 | 2026-12-11 | Feature | Lost radio connection: light red, 3 retries, then bright red |
+| 1.9.1 | 2026-12-11 | Small | Logbook icon |
+| 1.10.0 | 2026-12-12 | Feature | Click Time On for the current time; user-defined tab order |
+| 1.11.0 | 2026-12-12 | Feature | Click Time Off for the current time; carry forward chosen fields |
+| 1.12.0 | 2026-12-12 | Feature | Rewritten in C++ (native Windows program) |
+| 1.13.0 | 2026-12-12 | Feature | Splash screen; Time On filled after the callsign; color scheme background fix; Log QSO button color |
+| 1.13.1 | 2026-12-12 | Fix | Band and Mode highlighted too early; full-screen layout of Station Information |
+| 1.14.0 | 2026-12-12 | Feature | QSL card window; log columns fill the window; callsign always in capitals; menu tidy-up |
+| 1.15.0 | 2026-12-12 | Feature | QSL card: RST, QRZ name and address, background fader, station address, rig and antenna |
+| 1.16.0 | 2026-12-12 | Feature | QSL Save all; temperature and wind under the clocks |
+| 1.17.0 | 2026-12-12 | Feature | DX spotter window (POTA, SOTA, Tiles, DX clusters), click to fill New Contact and tune |
+| 1.18.0 | 2026-12-12 | Feature | Park grids from POTA references; spotter docked or in its own window |
+| 1.19.0 | 2026-12-12 | Feature | Update grids from POTA parks (with checking first); DX spots menu |
+| 1.20.0 | 2026-12-13 | Feature | About text and user guide |
+| 1.20.1 | 2026-12-13 | Small | Renamed OpenHamLog |
+| 1.20.2 | 2026-12-13 | Small | Renamed OpenLogBook (openlogbook.exe) |
+| 1.20.3 | 2026-12-13 | Small | Project folder renamed to openlogbook |
+| 1.21.0 | 2026-12-13 | Feature | Whole log shown, with a log list limit setting |
+| 1.22.0 | 2026-12-13 | Feature | Spot a contact from the log (right-click); Spotting settings |
+| 1.23.0 | 2026-12-13 | Feature | Network server/client with a 4-digit code |
+| 1.24.0 | 2026-12-14 | Feature | Winter Field Day window |
+| 1.25.0 | 2026-12-14 | Feature | Edit in the WFD log; maps for all, selected, by initials |
+| 1.25.1 | 2026-12-14 | Fix | Class and section no longer filled from last year's log |
+| 1.26.0 | 2026-12-14 | Feature | Operator initials fill the Op box in both logs |
+| 1.27.0 | 2026-12-14 | Feature | WFD: ARRL section map colored as worked, band and Op filters, new layout |
+| 1.27.1 | 2026-12-14 | Fix | WFD map background color; world map buttons moved |
+| 1.27.2 | 2026-12-14 | Small | WFD log shorter so the buttons fit; minimum window size |
+| 1.27.3 | 2026-12-14 | Small | WFD buttons moved into menus; windows fit the screen |
+| 1.28.0 | 2026-12-14 | Feature | View > Small screen (1366 x 768) |
+| 1.29.0 | 2026-12-14 | Feature | "Backup In Progress!" window |
+| 1.29.1 | 2026-12-16 | Small | WFD shows the station's name |
+| 1.30.0 | 2026-12-16 | Feature | WFD duplicate warning (red Callsign box) |
+| 1.31.0 | 2026-12-16 | Feature | List of DX clusters to turn on/off, add and delete |
+| 1.32.0 | 2026-12-17 | Feature | World map of DX spots |
+| 1.33.0 | 2026-12-17 | Feature | Maps wrap around east-west; code cleanup |
+| 1.34.0 | 2026-12-17 | Feature | Maps scroll north-south; zoom to home and spot on click |
+| 1.34.1 | 2026-12-17 | Small | Map follows the spot list; map snaps back at the poles |
+| 1.34.2 | 2026-12-18 | Small | User guide reorganized |
+| 1.35.0 | 2026-12-18 | Feature | WSJT-X/JTDX link, ARRL Field Day, more awards, solar window, band plan, HamQTH, lookup methods, weekly FCC update, undo, who hears me map, bulk update |
+| 1.36.0 | 2026-12-18 | Feature | Bulk update: find and replace |
+| 1.36.1 | 2026-12-18 | Small | Empty Find fills blank fields; Spotting Find box and Map button moved |
+| 1.37.0 | 2026-12-18 | Feature | Settings menu; View > Log columns with sideways scrolling; color scheme and log limit in View; download addresses in Settings; FCC download fixed |
+| 1.38.0 | 2026-12-18 | Feature | Previous QSOs: recent dups in red (hours, same band, same mode under Settings > Station > Dups) |
+| 1.39.0 | 2026-12-18 | Feature | Bulk update: Dates from / to; Dups settings moved to their own Settings page next to Downloads |
+| 1.39.1 | 2026-12-18 | Small | Sorting by date goes by date and time; map paths start at each contact's My Grid |
+| 1.40.0 | 2026-12-18 | Feature | View > Contacts by time of day: hours by band or month, filters, UTC or local time, click to list, CSV, picture and print |
+| 1.41.0 | 2026-12-18 | Feature | Several callsigns at once, separated by commas; Contacts by time of day: weekdays, home / portable, comparing two periods |
+| 1.41.1 | 2026-12-18 | Small | While the WSJT-X / JTDX link is on, the radio is left to that program: no connection, no Rig Lost |

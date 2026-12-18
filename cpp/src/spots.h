@@ -1,0 +1,35 @@
+// DX spotter: live POTA, SOTA, Tiles on the Air and DX cluster spots in their own window.
+#pragma once
+#include "ui.h"
+
+struct Spot {
+    Str call, name, country, grid;   // the station heard
+    Str de, comment;
+    Str type;                        // POTA, SOTA, Tiles or DX
+    Str ref, place;                  // park(s) / summit / tile, and its name
+    Str raw_mode, mode;              // as reported / as on the New contact form ("" = not known)
+    double mhz = 0;                  // 0 = not reported
+    double lat = 0, lon = 0;
+    bool has_pos = false, qrt = false;
+    int64_t time = 0;                // UTC epoch
+    double received = 0;             // when the feed got it
+    Str via;                         // where the report came from: Spothole and/or cluster names
+};
+// Reads the feed's JSON. Returns false if it is not a list of spots.
+bool parse_spots(const Str& json, std::vector<Spot>& out);
+Str spot_mode(const Str& mode, const Str& comment);
+double spot_dial_freq(double mhz, const Str& mode);   // FT8/FT4 reports -> the band's usual dial frequency
+Str spot_freq_text(double mhz);                       // MHz for the Freq box: 14.06 -> 14.060, 14.0605 -> 14.0605
+
+// The spotter on screen: in its own window, or in a grid of the main window.
+class App;
+struct SpotView {
+    virtual ~SpotView() {}
+    virtual void front() = 0;
+    virtual bool enter(HWND focus) = 0;   // Enter key: true if the list had the focus and took it
+    virtual void close_view() {}
+};
+SpotView* new_spot_window(App* app);
+SpotView* new_spot_dock(App* app, ui::Grid* g);
+std::vector<Spot> spots_shown();   // the spots in the spotter's list now (empty if the spotter is off)
+void open_spot_map(App* app);   // the spots in the spotter's list on a world map (App::spot_map)   // fills g from row 1; deleting it removes the controls

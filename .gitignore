@@ -1,0 +1,13 @@
+# built files
+/openlogbook.exe
+/libsqlite3-0.dll
+/cpp/build/
+/cpp/third_party/
+
+# your own log, settings and passwords: never commit these
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.adi
+*.adif

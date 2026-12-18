@@ -1,0 +1,707 @@
+= Start here
+# Welcome
+OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook looks the station up, reads the frequency and mode from your radio, and saves the contact. The log stays on your own computer.
+
+## The main window
+@New Contact | The boxes you fill in for each contact, with the clocks, the weather, the radio meters and the main buttons.
+@Station Information | What is known about the station you typed, and your earlier contacts with it.
+@The log | Every contact you have saved, newest first, with a search box and buttons above it.
+@Status line | Along the bottom: what OpenLogBook just did, the state of the radio, and UTC time.
+
+On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The Winter Field Day window has the same choice in its own View menu.
+
+## How to use this guide
+Pick a topic on the left. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. Click a group's name to jump to its first topic. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
+
+If you are new to OpenLogBook, read **Getting started** and then **Logging a contact**.
+
+# Getting started
+## 1. Tell OpenLogBook about your station
+Choose **Settings > Station**. There enter your **Station callsign** and **My grid square**. The grid square is needed for distance, beam heading, the map and the weather line.
+
+## 2. Get the offline callsign data
+Choose **Data > Update ALL offline data**. This downloads the country list and the USA and Canada callsign lists, so lookups work without the internet. The USA list is about 190 MB, so it takes a while the first time.
+
+## 3. Connect your radio (optional)
+Go to **Settings > Rig control**. See the topic **Connecting your radio**.
+
+## 4. Add your QRZ account (optional)
+Go to **Settings > QRZ / HamQTH**. See the topic **QRZ.com and HamQTH**.
+
+## 5. Choose a backup folder
+Go to **Settings > Backup** and pick a folder, best on another drive. **No automatic backup is made until you choose one.**
+
+## 6. Bring in your old log (optional)
+Choose **File > Import ADIF file** to load a log from another program, or **File > Import QRZ Logbook** to download it from QRZ.
+
+= Setting up
+# Settings
+Open the **Settings** menu and choose **All settings**, or go straight to a page by choosing its name. Press **Save** to keep your changes, or **Cancel** to drop them.
+
+@Station | Your callsign, name, address, grid, radio, antenna, usual power, miles or kilometers, automatic lookup, and this computer's operator initials. **Fill from QRZ** gets your name and address.
+@QRZ / HamQTH | Your QRZ and HamQTH accounts and the QRZ Logbook API key. See **QRZ.com and HamQTH**.
+@WSJT-X | The link that logs the contacts WSJT-X or JTDX makes. See **WSJT-X and JTDX**.
+@Rig control | The connection to your radio and how often it is read. See **Connecting your radio**.
+@Backup | The backup folder, when to back up and how many to keep. See **Backups**.
+@Tab order | The order in which **Tab** moves through the New Contact boxes. Move a box up or down, or mark it **Skip** so that Tab passes over it.
+@Carry forward | The boxes that keep their value for the next contact.
+@Spotting | Your callsign for spots, and your list of DX clusters. See **DX spots** and **Spotting a station**.
+@Downloads | Where the offline data and the solar data are downloaded from. See **Download addresses**.
+@Dups | Which earlier contacts Previous QSOs shows in red: within how many hours, and whether the band and mode must match.
+@Lookup methods | Which places a callsign is looked up in, and in what order. See **Lookup methods**.
+
+Your name, address, radio and antenna are also printed on QSL cards. The color scheme and how many contacts the log list shows are in the **View** menu.
+
+# Connecting your radio
+Go to **Settings > Rig control**.
+
+## Directly by USB or serial cable
+1. Set **Interface** to **Direct CAT**.
+2. Choose your **Radio**. The usual baud rate and other values are filled in.
+3. Choose the **COM port**. Press **Refresh** if you just plugged the radio in.
+4. For Icom and Xiegu, press **Detect** to find the CI-V address.
+5. Press **Test connection**. You should see the radio's frequency.
+6. Press **Save**.
+
+The baud rate must be the same in the radio's own menu. Only one program at a time can use a COM port.
+
+## Through flrig or rigctld
+If you already use flrig or Hamlib's rigctld, choose it as the **Interface**. Leave **Port** empty for the usual one. Other programs can then share the radio.
+
+## What it does
+- Frequency, band, mode and power follow the radio.
+- Press **Enter** in the **Freq** box to send that frequency to the radio. **Tune rig** sends the mode as well.
+- Clicking a DX spot tunes the radio.
+
+OpenLogBook only changes frequency and mode. It never makes the radio transmit.
+
+## The radio meters
+The colored lamp shows **RX**, **TX** or the state of the connection. Beside it are the power setting, output power, SWR and signal strength. The output, SWR and S meters work with Icom radios. **Peak this QSO** is the highest output since the form was last cleared.
+
+If the connection drops, OpenLogBook tries again three times. After that the lamp turns red: click it to reconnect.
+
+# Offline data
+The **Data** menu downloads free public lists, so OpenLogBook can look up stations without the internet:
+
+@Country / DXCC prefixes | Country, zones and continent for any callsign, from country-files.com.
+@USA callsigns | Names and addresses from the FCC, about 190 MB.
+@Canada callsigns | Names and addresses from the Canadian government (ISED).
+@Import FCC l_amat.zip from disk | If you downloaded the FCC file yourself.
+@Offline database status | What you have and when it was last updated.
+
+Run **Update ALL offline data** every few weeks so that new callsigns are found.
+
+## Download addresses
+**Settings > Downloads** shows where each list comes from: the FCC, ISED and country files, the POTA park list, and the solar data. If a source moves, type its new address there and press **Save**. **Default** puts back the address OpenLogBook came with, and **Check addresses** asks each server whether the file is there, without downloading it.
+
+## Every Monday
+With **Data > Update USA callsigns every Monday** ticked (it is, to begin with), OpenLogBook downloads the FCC's l_amat.zip once a week, puts the new licences into the offline list and deletes the zip. It checks a minute after it starts and then every hour, so if the computer was off on Monday it runs the next time OpenLogBook is open. It works in the background; the status line shows how far it is, and **FCC Database Updated!** appears for 5 seconds when it is done. If the download fails it tries again 6 hours later.
+
+# QRZ.com and HamQTH
+OpenLogBook uses QRZ in two separate ways, and you can use either one alone. Both are set up in **Settings > QRZ / HamQTH**, with your HamQTH account.
+
+## Callsign lookup
+Enter your QRZ username and password. Full details need a paid QRZ XML subscription. HamQTH.com is free: make an account there and enter its username and password. A newly entered account is turned on in the lookup methods.
+
+## Lookup methods
+**Settings > Lookup methods** lists the places a callsign is looked up, in order. Highlight one and use **Turn on / off** (or Space, or double-click) and **Move up** / **Move down**, then **Save**.
+
+@QRZ.com | Name, address, grid and more, with your QRZ account.
+@HamQTH.com | The same, free, with a HamQTH account.
+@Offline callbook | USA and Canada, from the Data menu lists.
+@Your log | The station's earlier contacts in your log: name, town, grid and so on.
+@Country list | Country, zones and continent from the callsign. Always last.
+
+Each method fills only the boxes still empty after the ones above it. Of QRZ, HamQTH and the offline callbook, only the first that knows the station is asked. The map and the distance use the exact place from QRZ or HamQTH, else the grid, else the middle of the state, else the middle of the country.
+
+## QRZ Logbook
+Enter your **Logbook API key**. On QRZ.com you find it under Logbook > Settings > API.
+
+@Upload to QRZ Logbook on save | The tick on the main window. Sends each new contact as you log it.
+@QRZ > Upload selected | Sends the highlighted contacts.
+@QRZ > Upload all not-yet-uploaded | Sends everything not marked as uploaded. **For an imported log this can be your whole log**, so check the number before you agree.
+@QRZ > Re-upload selected | Replaces the copy on QRZ, for contacts you corrected.
+@QRZ > Import / sync | Downloads your QRZ Logbook and adds the contacts you do not have yet.
+@QRZ > Test QRZ connections | Checks both the lookup and the logbook.
+
+Deleting a contact in OpenLogBook does not delete it on QRZ.
+
+= Logging
+# Logging a contact
+## Step by step
+1. Type the station's callsign. It is always put in capitals. After a short pause OpenLogBook looks it up and fills in the name, location, country and grid.
+2. Press **Tab** to move on. With **Real-time** ticked, this is when **Time On** and **Date** are filled in.
+3. Check the frequency, band and mode. With a radio connected they follow the radio by themselves.
+4. Enter the signal reports and anything else you want to keep.
+5. Press **Enter**, or click **Log QSO**. The contact is saved and the form is ready for the next one.
+
+For a very quick contact, type the callsign and press **Enter**. OpenLogBook looks the station up and then logs it.
+
+## Several callsigns at once
+When several stations answer together, type all their callsigns in **Callsign** with commas between them: W1AW,K8ABC,N8XYZ. Press **Enter** or **Log QSO** once, and each becomes its own contact.
+
+- **Station Information** lists the callsigns, with their country and whether you worked them before.
+- Each one is looked up and gets its own name, town, state, country and grid.
+- All of them get the same time, frequency, band, mode, signal reports, power, contest boxes, comment, notes, and POTA, SOTA and WWFF references, theirs and yours.
+- A park in **Their POTA** sets the same grid for all of them. Anything else you type yourself, such as a name or a state, also goes to all of them.
+- If some were already worked today on this band and mode, OpenLogBook asks. **Yes** logs them again; **No** logs only the others.
+- You can start on the next contact at once. The lookups go on in the background, and each contact appears in the log when its lookup is done.
+
+## Times
+All times and dates are UTC.
+
+@Real-time ticked | For contacts you are making now. Time On and Date start blank and are set when you leave the Callsign box.
+@Real-time not ticked | For typing in older contacts. You enter the date and time yourself.
+@Time Off | If you leave it blank, OpenLogBook uses the time you logged the contact. For an older contact it uses Time On.
+
+Click in **Time On** or **Time Off** at any moment to set it to the time now.
+
+## Frequency, band and mode
+Type the frequency in MHz, for example 14.250, and the band is set for you. If you pick a band instead, a usual frequency for that band is filled in. Choosing a mode sets the normal signal report: 59 for voice, 599 for CW.
+
+## Warnings
+- **DUPE** means you already worked this station today on the same band and mode. You can still log it: OpenLogBook asks first.
+- In **Previous QSOs with this station**, a contact made within the last 24 hours on the same band and mode is shown in **red**. Change the hours, and whether the band and mode must match, on the **Settings > Dups** page. Set the hours to 0 to turn the red rows off.
+- OpenLogBook also asks before saving a callsign or a park number that does not look right.
+
+## Buttons
+@Log QSO (Enter) | Saves the contact.
+@Clear (Esc) | Empties the form without saving.
+@Lookup (F5) | Looks the callsign up again.
+@Map (F6) | Shows the station on the map.
+@QRZ.com page | Opens the station's page in your web browser.
+@Tune rig | Sends the frequency and mode in the form to the radio.
+@Upload to QRZ Logbook on save | When ticked, each new contact is also sent to your QRZ Logbook.
+
+# The New Contact boxes
+@Callsign | The station you are working. This is the only box you must always type.
+@Time On, Date, Time Off | When the contact began and ended, in UTC.
+@Freq, Band, Mode | Where you made the contact. A mode is required, and either a frequency or a band.
+@RST Sent, RST Rcvd | The signal report you gave and the one you were given.
+@Power (W) | Your transmit power. A connected radio can fill it in.
+@Contest, Exch Sent, Exch Rcvd | The contest name and the exchanges, if you are in a contest.
+@Name, QTH, State/Prov, County | Who and where the other station is. Filled in by the lookup.
+@Grid | Their grid square, used for distance and beam heading.
+@QSL Via | Their QSL manager or route.
+@Country, DXCC #, CQ, ITU, Cont. | Filled in from the callsign.
+@Propagation, Satellite | For satellite, meteor scatter, moonbounce and similar contacts.
+@IOTA | Island reference, for example NA-001.
+@Comment | Saved with the contact and **included** when you export or upload it. Others may see it.
+@Notes (private) | For you only. Enter starts a new line here, so use **Ctrl+Enter** to log the contact.
+
+## What the lookup changes
+A lookup only fills boxes that are empty or that an earlier lookup filled. It does not replace what you typed yourself.
+
+## Keeping values for the next contact
+Some boxes, such as power and your own park, keep their value after you log a contact. Choose which ones in **Settings > Carry forward**.
+
+# Station Information
+This panel fills in as you type a callsign. It shows:
+
+- Name, address, country, DXCC number, zones and grid
+- USA license class and expiry date, when known
+- The local time at the other station
+- The distance, and the beam heading by short path (**SP**) and long path (**LP**)
+- **NEW DXCC ENTITY**, **new band** or **new mode** when the contact would be a first for that country
+- How many times you have worked the station, with the contacts listed below
+
+**approx** beside the distance means the exact place is not known, so OpenLogBook used the middle of the state or country.
+
+**Source** tells where the details came from: QRZ, the offline lists, or only the callsign prefix.
+
+# Clocks and weather
+Above the right side of the form are the time in **UTC** and your local time. Under them is the weather at your station: temperature in Fahrenheit and Celsius, wind direction and speed, and cloud cover.
+
+The weather comes from Open-Meteo and is updated every 15 minutes. It uses the grid square in **Settings > Station**, rounded to about 10 km. If the line asks for your grid square, enter it there. Wind speed is in mph or km/h, following the **Distance units** setting.
+
+# Parks and summits (POTA, SOTA, WWFF)
+## Contacting a park or summit
+Enter the reference in the **Their** box:
+
+@POTA | US-1234. For several parks, separate them with commas: US-1234,US-5678.
+@SOTA | W7W/LC-001
+@WWFF | KFF-1234
+
+- A park in **Their POTA** sets the contact's **Grid** to the park's grid. If there are several parks, the first one is used.
+- Their POTA, SOTA and WWFF references, each with its park, summit or area name, are added to **Comment** after anything you typed, for example "POTA US-1234 Acadia National Park; SOTA W1/HA-001 Mount Washington". If you change or remove a reference, the Comment follows.
+
+## Activating a park or summit yourself
+Enter the reference in the **My** box. It stays there for each following contact until you clear it.
+
+- A park in **My POTA** becomes your grid square for those contacts only. Your grid in Settings does not change.
+- The line under the boxes counts today's contacts: 10 are needed for a POTA activation and 4 for SOTA.
+- The UTC day is what counts, so an evening activation can run over two days.
+
+## Sending in your log
+@File > Export POTA activation logs | Lists each park and UTC day in your log. Highlight the ones you want and press **Export selected**. The files are ready to upload at pota.app.
+@Hunter log | In the same window. Saves all your contacts with other people's parks in one file.
+@File > Export SOTA log | Choose activator, chaser or all, the file format and the dates. The CSV format is the one for the SOTA database website.
+
+## Correcting grids in older contacts
+**Tools > Update grids from POTA parks** compares the grids in your log with the parks listed in each contact.
+
+1. OpenLogBook gets the park list if it has no recent copy, then shows every grid that differs, with the old grid, the new one and how far it moves.
+2. Use the ticks at the top to choose contacts' grids, your own grids, or only missing grids.
+3. To leave some out, highlight them and press **Leave out highlighted**. **Put all back** undoes that.
+4. Press **Update** and confirm. A backup of the log is made first.
+
+POTA gives one grid for a whole park. In a large park, or a trail through several states, that may be far from where the station really was. Tick **Skip parks in several states/provinces** to leave the long trails alone.
+
+# Keyboard shortcuts
+@Enter | Log the contact, from any box except Freq and Notes
+@Ctrl+Enter, Ctrl+S, F12 | Log the contact from anywhere, also from Notes
+@Ctrl+Z | Undo the last delete or change in the log (not while typing in a box)
+@Enter in Freq | Tune the radio to that frequency
+@Esc | Clear the form
+@Tab, Shift+Tab | Next or previous box
+@Click Time On / Off | Set it to the time now
+@F1 | This guide
+@F2 | Go to the Callsign box
+@F5 | Look up the callsign
+@F6 | Map the current station
+@Double-click in log | Edit the contact
+@Delete in log | Delete the highlighted contacts
+@Right-click in log | More choices
+
+= Your log
+# The log
+The lower part of the window lists your contacts, newest first. The **Op** column shows the initials of whoever logged each contact. All of them are listed, unless you choose a limit in **View > Contacts in log list**. The search always looks through the whole log.
+
+## Log columns
+Choose **View > Log columns** to pick the columns the log list shows and their order. Tick or untick a column with **Show / hide** (or Space, or a double click), move it with **Move up** and **Move down**, and press **Save**. **Default** puts back the usual set. Besides the usual ones you can show, for example, time off, power, QTH, county, zones, SOTA and WWFF, the contest exchange, QSL, LoTW, eQSL and QRZ upload marks, your rig and antenna, and the comment and notes on their own. When the columns don't fit, the list scrolls left and right. Drag the edge of a column heading to change its width.
+
+## Colors
+**View > Color scheme** changes the window colors at once.
+
+## Finding contacts
+Type in **Search log** to look through callsign, name, town, state, country, grid, band, mode, park, summit, comments and notes. For a date, type it without dashes: 20260704 for one day, or 202607 for the month.
+
+The list beside it narrows the log further: not uploaded to QRZ, confirmed, contacts with notes, and so on. **Today (UTC)** is the UTC date; **Today (local time)** is your own calendar day, midnight to midnight where you are.
+
+## Choosing contacts
+Click a row to highlight it. Hold **Ctrl** and click to add more, or **Shift** to highlight a range. The buttons and menus then work on all highlighted contacts. Click a column heading to sort, and again to reverse it. Sorting by **Date** goes by date and time.
+
+## What you can do with them
+@Edit, or double-click | Opens the contact so you can change anything in it.
+@Delete | Removes the contacts after asking. **Edit > Undo** (Ctrl+Z) brings them back.
+@Upload to QRZ | Sends them to your QRZ Logbook.
+@Map selected, Map all | Shows contacts on the map.
+@QSL card | Makes QSL cards for them.
+
+**Right-click** a contact for more: open its QRZ page, spot the station, mark a paper QSL sent or received, mark LoTW or eQSL confirmed, or export only the highlighted contacts.
+
+# Editing a contact
+Double-click a contact in the log. The details are spread over several tabs: the contact itself, the station, awards, your station, QSL, notes, and extra fields for contests and for logs that came from other programs.
+
+Besides saving, you can look the station up again to fill in empty details, show it on the map, or send the corrected contact to QRZ.
+
+- If you change the grid, the distance is worked out again.
+- If the contact was already on QRZ, it is marked as changed. Use **QRZ > Re-upload selected** to correct the copy there.
+- **Edit > Undo** puts the contact back as it was.
+
+# Undo and bulk changes
+The **Edit** menu of the main window:
+
+@Undo | Takes back the last delete or change: deleted contacts come back with their own numbers, changed ones as they were. The menu says what it would undo. Ctrl+Z does the same.
+@Edit highlighted contact | Opens the contact, like a double-click.
+@Bulk update of contacts | Changes one field in many contacts at once, or finds and replaces text in it. See below.
+@Delete highlighted contacts | Like the Delete key.
+
+Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edits, bulk updates, grid updates, and QSL or upload marks. Each computer keeps its own steps. A contact edited again after a step is put back as it was in that step.
+
+## Bulk update
+1. Choose the contacts: the **highlighted** ones, all those **shown** in the log list (after a search or filter), or the **entire log**.
+2. To change only contacts between two dates, fill in **Dates from** and **to** (YYYY-MM-DD, UTC). Leave either empty for no limit.
+3. Choose the **field**, for example Comment, Their POTA park or Power.
+4. Choose how to change it (see below), and type the text.
+5. The preview shows how many contacts will change and one of them before and after. Press **Update** and agree to the number of contacts.
+
+- **Replace with**: the field becomes the new text. Replacing with nothing empties the field.
+- **Add to the end**: the new text goes after what is there, with or without a space between.
+- **Find and replace**: type the text to **Find** and what to **Replace with**. Every copy of it in the field is changed, and only contacts holding it are touched. Tick **Match case** to find only that exact upper and lower case. Leave Replace with empty to remove the text. Leave **Find** empty to fill in only the contacts where the field is blank, for example to put your rig in every contact that has none. This can't be used on dates and times.
+
+Dates must be YYYYMMDD and times HHMM or HHMMSS. Contacts already uploaded to QRZ are marked as changed. **Edit > Undo** takes the whole bulk update back in one step.
+# QSL cards
+Highlight one or more contacts in the log and press **QSL card**. OpenLogBook makes one card for each station, with up to 5 contacts on a card. Any more go on a second card. **Previous** and **Next** move between them.
+
+## What is on the card
+@Their address | Looked up on QRZ if you have an account set up. You can type over it. **Get from QRZ** looks it up again.
+@Your details | Come from **Settings > Station**. Press **My station** to change them.
+@Message, Signature, QSL request | Type what you like. They are kept for next time.
+@Color | The color style of the card.
+@Background | **Choose picture** puts a photo behind the card. The **Show picture** slider fades it, from 0 % (hidden) to 100 % (full strength).
+
+## Saving and printing
+@Save image | Saves the card on screen as a PNG or JPEG picture.
+@Save all | Saves every card in a folder you choose.
+@Print | Prints at 5.5 x 3.5 inches.
+@Mark QSL sent | Records today as the date the card was sent.
+
+When there are several cards, the **All cards** tick decides whether **Print** and **Mark QSL sent** apply to all of them or only to the one shown.
+
+# Import and export
+## Importing a log
+Choose **File > Import ADIF file** and pick an .adi or .adif file from any logging program. A window shows any fields OpenLogBook does not know by name, and you can choose where to copy them, or just press **Import**.
+
+- Contacts already in your log are skipped.
+- Their empty boxes can be filled in from the file. Nothing you already have is replaced.
+
+It is wise to choose **File > Back up now** before a large import.
+
+## Exporting
+@Export ADIF - entire log | The file other logging programs and websites accept.
+@Export ADIF - shown | Only what the log list shows, after your search and any limit.
+@Export ADIF - selected | Only the highlighted contacts.
+@Export CSV | The entire log for a spreadsheet such as Excel.
+
+OpenLogBook does not send contacts to LoTW or eQSL by itself. Export an ADIF file and load it into their programs or websites.
+
+# Maps
+Press **F6** to map the station in the form, or use **Tools** to map highlighted contacts, the whole log, or what your search shows. The map is built in and works without the internet.
+
+## Moving around
+- Roll the mouse wheel to zoom, and drag to move.
+- The flat map wraps around: keep dragging east or west and the world carries on, with no edge. Drag up or down to move north or south. You can pull past the top or bottom of the map, and when you let go it slides back to the edge. Zoomed out on a wide window, the world repeats side by side, and a station can be clicked on any copy.
+- Double-click to zoom in.
+- Point at a station for a quick look, or click it for details.
+- **Reset view** goes back to the whole map.
+
+## Choosing the look
+@Map style | Ten styles, including political, relief, satellite and night lights.
+@Projection | **Flat world**, or **Azimuthal**, which is centered on you so that every direction on the map is a true beam heading.
+@Gray line | The line between day and night, updated each minute.
+@Other ticks | Paths, long path, borders, states, latitude and longitude, grid squares and callsigns. The path of a logged contact starts at the **My Grid** saved with it, so contacts made away from home start where you were. A small red square marks each such place. Contacts without a My Grid start at the grid square in Settings. A station worked from several places gets a path from each.
+
+## Plotting the log
+On the right side, pick a band, mode, dates, country or QSL state and press **Plot contacts**. Markers can be colored by band, mode, year, QSL status or continent.
+
+**Save image** stores the map as a picture. **Online map** opens a street map in your web browser and needs the internet.
+
+# Calculator and statistics
+## Distance and bearing calculator
+**Tools > Distance / bearing calculator** works out the distance and heading between two places. Each place can be a grid square, a callsign, or a latitude and longitude such as 42.5,-82.9. **Show on map** draws the path.
+
+## Statistics and awards
+**Tools > Statistics & awards** adds up your log:
+
+@Summary | Totals for every award below, continents, grids and your longest contact.
+@Band / Mode | How many contacts on each band in each mode.
+@DXCC | Countries worked and confirmed, with their bands.
+@DXCC band / mode | Each country by mode (Mixed, CW, Phone, Digital) and by band: C confirmed, W worked. The top row counts each column.
+@WAS | The 50 US states worked and confirmed.
+@WAZ | The 40 CQ zones, with the ones still needed.
+@WPX | Prefixes worked (from the WPX Prefix field, or worked out from the callsign: W1AW/4 counts as W4).
+@VUCC | Grid squares on each band from 6 m up, with what the award needs.
+@IOTA | Island groups, from the IOTA field.
+@Counties | US counties, from the County field.
+@POTA parks | Parks you have hunted, from Their POTA park(s). Two-fers count both parks.
+@Grids | Grid squares worked.
+
+A contact counts as confirmed when a paper QSL, LoTW or eQSL confirmation is marked on it. These are your own totals. The award sponsors decide what counts officially.
+
+## Contacts by time of day
+**View > Contacts by time of day** shows how many contacts you made in each hour of the day. The hours run across. Under **Show**, choose **Hours by band**, **Hours by month** or **Hours by weekday** for the rows. Darker blue means more contacts.
+
+- Narrow the count with the dates, band, mode, continent and country. **Phone (any)** takes SSB, USB, LSB, AM and FM together; **Data (any)** takes FT8, RTTY, PSK and the like.
+- **Home / portable** counts only contacts made from home, or only those made from a park or summit: **My POTA**, **My SOTA** or **My WWFF** holds a real reference.
+- Hours are UTC. Tick **Local time** for your own clock; summer time is taken into account, and the dates, weekdays and months are then local too.
+- Click a number to list just those contacts in the log. Choose **All QSOs** beside **Search log** to see the whole log again.
+- Below the grid are the busiest hours. 22-01 means from 22:00 to 01:00. Bands, months and continents with fewer than 10 contacts are left out.
+- The **Table** tab shows the same numbers in rows and columns.
+- Tick **Compare with a second period** to see what changed. Blue squares have more contacts in the second period, red ones fewer. Point at a square to see both counts, or open the **Table** tab. If the dates are empty, this year so far is compared with the same days of last year; type other dates to compare any two periods.
+- The **File** menu saves the table as CSV or the grid as a PNG picture, and prints the grid on one page.
+
+The counts show when you were on the air and made contacts, not how good each band was at that hour.
+
+= On the air
+# DX spots
+DX spots show who is on the air now: DX cluster reports, POTA, SOTA and Tiles on the Air. This needs the internet.
+
+## Showing the spots
+Choose **Tools > DX spots**:
+
+@Off | No spots.
+@In the New Contact block | The list takes the right half of the form.
+@In its own window | A separate window you can put on another screen.
+
+OpenLogBook remembers the choice for next time.
+
+## Using a spot
+**Click a station once.** OpenLogBook clears the form, fills in the callsign, frequency, mode and park or summit, looks the station up, and tunes your radio if it is connected. With the keyboard, use the arrow keys and press **Enter**.
+
+**Anything you had not logged yet is cleared**, so log the current contact first.
+
+## Finding the right ones
+- Tick or untick **DX**, **POTA**, **SOTA** and **Tiles**.
+- Choose a **Band** or a kind of **Mode**: Phone, CW or Digital.
+- **Max age** hides spots older than 5, 10, 15, 30 or 60 minutes. It starts at 10 minutes.
+- Type in **Find** to search by callsign, park, country, spotter or comment.
+- Click a column heading to sort.
+
+New spots arrive once a minute, and spots older than an hour are removed. **Refresh** checks at once. The **Via** column, at the far right, tells where a spot came from.
+
+## The spot map
+Press **Map** below **Refresh**, or choose **Tools > DX spots > Map of spots**, to see the stations in the list on a world map in a window of its own. The map shows the same stations as the list, so the type boxes, **Band**, **Mode**, **Max age** and **Find** change both. New spots appear as they come in.
+
+@Blue | DX cluster
+@Green | POTA
+@Orange | SOTA
+@Purple | Tiles on the Air
+
+**Click a station** to put it in New contact, just like clicking it in the list. The map zooms to show your station and the one you clicked, with the middle of the path between them in the centre. Clicking a station in the spot list moves the map the same way. Where several stations sit on the same spot, a click shows a short list to choose from. Point at a station to see its frequency and the path from your station.
+
+Scroll the mouse wheel to zoom, drag to move the map (it wraps around, as in all maps), or use **+**, **-** and **Reset view**. Callsigns that would overlap are left out until you zoom in. **Fade older spots** makes older spots paler.
+
+Where a station is placed, best first: the grid square sent with the spot (POTA, SOTA and Tiles usually send one), the newest grid for that callsign in your log, the middle of its state from the FCC or ISED callbook, and last the middle of its country. A hollow circle means an approximate place. The map does not look stations up on the internet. The line below the map tells where the station you clicked was placed from.
+
+## Your own DX clusters
+The spots come from the Spothole website, which gathers the cluster network. You can also connect straight to DX clusters, whose spots arrive within seconds. Both go into the same list, and a station is shown once.
+
+Open **Settings > Spotting**. The list starts with well-known clusters, all turned off. Click the box in front of a cluster to turn it on, then press **Save**. Several can be on at once. They stay connected while DX spots are shown, and the line under the spots counts the connected ones.
+
+@Add, Edit, Delete | Change the list. Double-clicking a cluster also edits it.
+@Put back starting list | Adds the starting clusters you deleted. Your own entries are not changed.
+@Status | Whether the cluster is connected, how many spots it sent, or what went wrong. The highlighted cluster's status is written out below the list.
+
+For each cluster OpenLogBook keeps:
+
+@Address and Port | Where it is, for example dxc.ve7cc.net and 7373.
+@Software | The kind of cluster program. It decides how skimmer spots are asked for.
+@Log in as | Leave it empty to use your callsign. If another program uses the same cluster, add a number, such as W1ABC-1, or the cluster ends one of the two connections.
+@Password | Most clusters do not ask for one.
+@Commands | Sent after logging in, for example set/ft8. Put ; between several.
+@Skimmer spots | Stations heard by computers, not people. There can be many a minute, so they are hidden unless you turn them on for that cluster.
+
+**Test connection** logs in and out again and tells you whether it worked. Connecting shows your callsign to other users of that cluster.
+
+# Spotting a station
+A spot tells other operators that a station is on the air now. Right-click a contact in the log and choose **Spot this station**. It is most useful just after you worked the station.
+
+## The Spot window
+@Frequency and mode | Taken from the contact. Correct them if the station has moved.
+@Note | A short message, up to 60 characters, such as "Good signal" or "QSY to 14.244".
+@POTA | Sends the spot to pota.app. Offered when the contact has their park in **Their POTA**. A note is required; no account is needed.
+@DX cluster | Sends the spot to the cluster you choose beside it, from your list in **Settings > Spotting** (see **DX spots > Your own DX clusters**). It does not have to be turned on. The line it will send is shown below. Most clusters show only about 30 characters, and some accept spots only from registered callsigns.
+
+Spots go out under the callsign in **Settings > Spotting > Spot as**, or your station callsign if that is empty.
+
+Press **Spot**. OpenLogBook asks once more before sending, because **a spot is public and cannot be taken back**. If the contact was logged more than an hour ago, it asks whether the station is still on the air.
+
+## SOTA and WWFF
+These cannot be spotted directly from OpenLogBook. The SOTA site's rules require approval for programs that post to it, and WWFF spotting needs a key from its administrator. Spot these contacts on the DX cluster instead; you can type their reference in the note.
+
+# WSJT-X and JTDX
+OpenLogBook can log the contacts you make in WSJT-X or JTDX, with the lookup details added.
+
+1. In WSJT-X, open **File > Settings > Reporting** and tick **Accept UDP requests**. The UDP server is normally 127.0.0.1, port 2237.
+2. In OpenLogBook, open **Settings > WSJT-X**, tick **Log the contacts WSJT-X or JTDX logs**, and use the same address and port. **Tools > WSJT-X / JTDX link** turns it on and off.
+3. When you press **OK** in WSJT-X's Log QSO window, the contact is added to your log, looked up (name, town, grid, country, zones and distance), and sent to QRZ if that is on.
+
+- Double-clicking a station in WSJT-X puts its callsign (and grid) in the New Contact box, so you can see Station Information and earlier contacts. This can be turned off on the WSJT-X tab.
+- A contact already in the log (same call, band and mode within two minutes) is not added twice.
+- To use the address with JTDX and other programs at the same time, choose a multicast address such as 239.255.0.1 in all of them.
+- While the link is on, OpenLogBook leaves the radio to WSJT-X or JTDX. It does not connect to the radio, and never shows **RIG LOST**. The lamp says **WSJT-X**, the meters rest, and the frequency and mode come from WSJT-X when you pick a station there. Clicking a spot does not tune the radio.
+- To control the radio from OpenLogBook again, turn off **Tools > WSJT-X / JTDX link**. It reconnects by itself with your Rig control settings. Close WSJT-X first if it uses the same COM port.
+
+# Solar flux and band conditions
+**View > Solar flux & band conditions** shows the solar flux, the K and A index, sunspots, X-ray, solar wind and the geomagnetic field, with day and night conditions for the HF bands (Good, Fair, Poor) and VHF openings. The numbers come from N0NBH (hamqsl.com) and are refreshed every hour while the window is open, or now with **F5**.
+
+A high solar flux (over 150) opens the upper HF bands; a K index over 4 means a disturbed field and poor conditions, especially on the high bands and at high latitudes.
+
+# Band plan
+**View > Band plan** draws the US amateur bands with what each licence class may do: Extra, General and Technician lanes, colored by mode (CW only; CW, RTTY and data; phone and image; all modes; the 60 m channels).
+
+- Choose **All HF bands**, **VHF / UHF**, or one band in **Show**. One band shows the callsigns of the spots.
+- **My licence** marks your class. The line at the top says whether the radio's frequency is inside your privileges.
+- The red line is the radio's frequency. **Follow the radio's band** shows the band the radio is on.
+- Click anywhere on a band to tune the radio there (to the nearest 500 Hz on HF). Click a spot triangle to use the spot, as in the spotter.
+- The plan follows the FCC rules (Part 97). Check the rules for power limits and changes.
+
+# Who hears me
+**View > Who hears me** maps the stations that heard your callsign in the last hour (or 15 minutes, 6 or 24 hours, from the **Show** menu). The points are colored by band; click one for its report.
+
+@PSKReporter | Reception reports for FT8, FT4 and other digital modes. Checked every 5 minutes, as PSKReporter asks.
+@Reverse Beacon Network | CW, RTTY and FT8 skimmers. OpenLogBook logs in to the RBN with your callsign while the window is open, and the reports arrive as they happen. A skimmer is placed by its callsign lookup.
+
+Call CQ for a while, then look at the map. Each source can be turned off in the **Show** menu.
+
+= Events and teamwork
+# Winter Field Day
+Choose **Contest > Winter Field Day** for a logging window made for the event, following the Winter Field Day rules (winterfieldday.org). Each year's event has its own log, separate from your main log.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Event year | Each year has its own Winter Field Day log.
+@Callsign used | The call you use for the event, yours or the club's.
+@Class | How many stations can transmit at the same time.
+@Category | H (home), I (indoor), O (outdoor) or M (mobile): where most of your stations are.
+@Section | Your ARRL/RAC section. Use MX in Mexico, DX anywhere else.
+@Power | LOW (up to 100 W) or QRP (10 W phone, 5 W CW or digital).
+@Club, Operators, Contact name, Email | Go into the Cabrillo file.
+@Operator initials | Who is using this computer. Fills the Op box here and on the main New Contact form.
+@Objectives | Tick the ones you complete. Those marked "from the log" are counted for you.
+
+Your exchange is shown at the top of the window, for example "2O MI".
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the next box. **Notes** is on the line below the callsign, with **Clear** and **Log** under it.
+2. Type their class (for example 1H, 2O) and their section. Only the approved sections are accepted (ARRL/RAC sections, MX, DX): anything else turns the bar red and cannot be logged.
+3. Band, frequency and mode follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once per band and mode group (Phone, CW, Digital). As you type a callsign, the bar below says whether it is new, which bands and modes it was worked on, or **DUPE** in red. A dupe cannot be logged. The Callsign box turns red too. It also turns red for a **Possible dupe**, which you can still log: the same station with a different prefix or suffix (W1AW and W1AW/4), or, before the event, a practice contact on the same band and mode.
+- The callsign is looked up as in the main window (callbook, QRZ, and the station's contacts in your main log). Name, town, state and grid appear on the line under Clear and Log. These, with the county, country and zones, are saved with the contact.
+- A station already worked this weekend has its class and section filled in. Exchanges from earlier years are never used: type what the station sends.
+- FT8, FT4 and the other WSJT modes are not allowed, and neither are 12, 17, 30 and 60 m.
+- Contacts made outside the event period are **practice**: they are kept but not scored or exported. Use them to try out the window before the event.
+- **Edit > Edit highlighted contact**, or double-click a contact, to change it (date, time, call, exchange, band, mode, reports, power, initials, notes). A change that would make a dupe is refused.
+- **Edit > Delete highlighted contacts** removes contacts.
+- **Edit > Undo** (Ctrl+Z) takes back the last delete or edit in this event's log.
+
+## Section map and checklist
+The right side of the window shows a map of the ARRL/RAC sections and, below it, every section grouped by call area (1 to 9 and 0), Canada, and MX / DX. A section is red until a contact with it is logged, then green.
+
+- **Band** and **Op** above the map show only the contacts made on one band, or by one operator. The checklist follows the same choice, and the line above it counts the sections worked.
+- Click a section on the map, or in the checklist, to see the stations worked there. Choosing a section in the contact box marks it on the map.
+- Small sections in the Northeast are labelled out in the Atlantic, with a line to them. Alaska, Hawaii (PAC) and Puerto Rico / Virgin Islands are drawn in boxes.
+- Before the event, practice contacts color the map so you can try it; during and after the event only event contacts count.
+- States that hold several sections (for example Pennsylvania, New York, Texas, California, Ontario) are divided along approximate lines, not exact county borders.
+
+## Small screen
+Choose **View > Small screen** in the Winter Field Day window to fit it on a 1366 x 768 screen: the map and checklist are smaller and the contact list is shorter. The window opens again in the new size; the choice is kept.
+
+## World map
+Use the **Map** menu at the top of the window.
+@World map - all contacts | Every contact in this year's Winter Field Day log.
+@World map - highlighted contacts | Only the contacts highlighted in the list.
+@World map - operator | The contacts logged with the initials you pick from the list.
+
+Contacts without a grid square are placed in the middle of their section.
+
+## Score
+The line above the list shows Phone, CW and Digital contacts, QSO points (Phone 1, CW and Digital 2), the objective multiplier and the claimed score: QSO points x (OM + 1).
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log in the format winterfieldday.org asks for, with your exchange, power and claimed score.
+@File > Export ADIF | Writes CALLSIGN.adi with their class and section.
+@File > Copy to main log | Adds the event contacts to your main log, skipping any already there.
+
+Submit the file at winterfieldday.org by 1 March, 2359 UTC.
+
+## On a network
+When computers share a log (Network menu), they also share the Winter Field Day log: every computer logs into the server's event log, and the dupe check covers all of them. Set different **Operator initials** on each computer. If the server cannot be reached, contacts cannot be logged until it is back.
+
+# ARRL Field Day
+Choose **Contest > ARRL Field Day** for the same kind of window, made for ARRL Field Day (the fourth full weekend of June, 1800 UTC Saturday to 2059 UTC Sunday). Each year has its own log. Everything in the Winter Field Day topic works the same way (logging, dupes, section map and checklist, world maps, small screen, network, undo); the differences:
+
+@Class | Transmitters and a letter A to F, for example 2A, 1B, 1D or 3F. **File > Event settings** has the meaning of each letter.
+@Sections | ARRL/RAC sections and DX. Mexico is DX in Field Day, so MX is grey on the map.
+@Modes | Phone, CW and Digital. FT8 and FT4 count as Digital.
+@Power | HIGH (over 100 W, x1), LOW (100 W or less, x2) or QRP (5 W or less, not on commercial power or a generator, x5).
+@Bonus points | Tick the bonuses you earned in Event settings, and type how many for the counted ones (transmitters on emergency power, messages relayed, youth). Check the current rules at arrl.org/field-day.
+@Score | QSO points (Phone 1, CW and Digital 2) x power multiplier + bonus points.
+
+**File > Export Cabrillo** writes the log with CONTEST: ARRL-FD for the entry at field-day.arrl.org.
+
+# Sharing the log on a network
+Several computers on the same home or club network can use one log at the same time. One computer is the **server**: it keeps the log. The others are **clients**: they read and write the server's log. Use the **Network** menu.
+
+## Making a computer the server
+1. On the computer that has your log, choose **Network > Server - share this log with other computers**.
+2. The Network window shows a **four-digit code**, and this computer's address.
+3. The first time, Windows may ask whether OpenLogBook may use the network. Allow it on **private** networks, or other computers cannot connect.
+
+The server keeps sharing each time OpenLogBook starts, until you choose **Network > Off**.
+
+## Connecting another computer
+1. On the other computer choose **Network > Client - use the log on another computer**.
+2. Servers on the network are listed. Click one, or type its address.
+3. Type the four-digit code and press **Connect**.
+4. OpenLogBook restarts and shows the server's log. The title bar says whose log it is.
+
+The computer's own log is left as it is. **Network > Off** goes back to it (OpenLogBook restarts).
+
+## Working together
+- Any number of clients can connect. Each can log, edit and delete contacts.
+- When anyone logs or changes a contact, every computer's log list updates within a second or two.
+- **Operator initials** in **Settings > Station** (under Operator) fill the **Op** box on the New Contact form and in the Winter Field Day window. The Op box is saved with each contact, in the same Initials field N3FJP's AC Log uses. Set different initials on each computer; type over the Op box when someone else takes a turn.
+- Settings, the radio connection, colors and the callbook stay separate on each computer.
+- **QRZ uploads and backups happen on the server.** A contact logged on a client is uploaded to QRZ by the server when the server's **Upload to QRZ Logbook on save** box is ticked.
+
+## If the server goes away
+The status bar turns red: **Server not reachable**. You can keep logging: new contacts are kept on the client and sent automatically when the server is back. Editing and deleting must wait until then.
+
+## The code
+- **Network > Status, code and computers** shows the code and which computers are connected.
+- **New code** makes a new random code. You can also type your own four digits. Changing the code disconnects every client: they need the new code.
+- After 5 wrong codes, a computer must wait 10 minutes before trying again.
+- The server only answers computers on the local network.
+
+= Keeping your log safe
+# Backups
+## Automatic backups
+In **Settings > Backup** choose a folder, best on another drive, a USB stick or a cloud folder. OpenLogBook then backs up when it starts and when it closes, and keeps the newest 20. While one of those backups is being written, a box over the main window says **Backup In Progress! Please Stand By!**; it goes away when the backup is done. You can change all of this on the same page.
+
+Each backup has up to three files: the log (.db), your settings (.cfg), and an ADIF copy (.adi) that any logging program can read.
+
+**The .cfg file contains your QRZ password and API key, and they are not encrypted.** Do not share it, and keep that in mind if you choose a cloud folder.
+
+## From the File menu
+@Back up now | Makes a backup in your backup folder.
+@Save a backup copy as | Saves the log wherever you choose.
+@Restore log from backup | Replaces the log with a backup. Your present log is saved first in the data folder, so you can go back. Your settings stay as they are.
+@Open data folder | Shows the folder where OpenLogBook keeps its files.
+
+# Your files and privacy
+## Where your log is kept
+Everything is in the **data** folder beside openlogbook.exe. **File > Open data folder** shows it.
+
+@log.db | Your contacts
+@config.db | Your settings, including the QRZ password and API key. These are **not encrypted**.
+@callbook.db | The offline callsign and park lists, which can be downloaded again
+
+To move OpenLogBook to another computer, close it and copy its whole folder.
+
+## What goes over the internet
+OpenLogBook works offline. When you use these features, it contacts:
+
+@QRZ.com | Callsign lookups with your account, and contacts you upload
+@HamQTH.com | Callsign lookups with your account, if you turned it on
+@hamqsl.com | The solar data, while that window is open
+@PSKReporter | Your callsign, to get the reports of who heard you, while that window is open
+@Reverse Beacon Network | Logged in with your callsign while the Who hears me window is open
+@WSJT-X / JTDX | Messages between the programs on your own computer or network only
+@Open-Meteo | Your approximate position, for the weather
+@pota.app | Park numbers, to find their grid and name, and spots you send
+@DX clusters | The ones you turn on see your callsign while connected; also the spots you send
+@Spothole | DX spots, and the names of summits and WWFF areas
+@Map server | When you open the online map
+@FCC, ISED, country-files.com | When you update the offline data
+
+Your log itself is only sent when you upload it to QRZ.
+
+# Solving problems
+## The radio is not found
+- Is it switched on, and is the cable connected?
+- Does the lamp say **WSJT-X**? Then the radio is left to that program. Turn off **Tools > WSJT-X / JTDX link** to use it here.
+- Is another program using the same COM port? Close it, or use flrig to share the radio.
+- Do the baud rate and, for Icom, the CI-V address match the radio's menu?
+- Press **Test connection** in **Settings > Rig control** to see the reason.
+
+## A lookup finds only the country
+Update the offline data, or set up a QRZ account. Outside the USA and Canada, names and addresses come only from QRZ.
+
+## No distance or beam heading
+Enter **My grid square** in **Settings > Station**.
+
+## A contact is missing from the list
+Clear **Search log** and choose **All QSOs** beside it. If you chose a limit in **View > Contacts in log list**, search for older contacts or choose **All** there.
+
+## Frequency keeps changing while I type
+The form follows the radio. To enter an older contact made elsewhere, set **Interface** to **None** in **Settings > Rig control** until you are done.
+
+## No DX spots
+Check your internet connection, that the types you want are ticked, and that **Band**, **Mode** and **Find** are not hiding them.
+
+## I deleted or changed something by mistake
+Use **Edit > Undo** (Ctrl+Z); it remembers the last 50 deletes and changes. For older mistakes, use **File > Restore log from backup** and pick a backup from before the mistake. Contacts logged after that backup will not be in it.
