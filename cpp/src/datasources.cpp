@@ -481,12 +481,15 @@ ParkInfo named_place(CallbookDB& cb, const Str& key) {
     return p;
 }
 void refresh_pota_parks(CallbookDB& cb, StatusFn status, ProgressFn progress, std::atomic<bool>* cancel) {
+    int64_t now = u::to_epoch(u::utc_now());
+    if (now - u::to_int(u::get(cb.get_meta(), "pota_parks_epoch")).value_or(0) >= 30 * 86400) update_pota_parks(cb, status, progress, cancel);
+    if (status) status("Comparing grids...");
+}
+long long update_pota_parks(CallbookDB& cb, StatusFn status, ProgressFn progress, std::atomic<bool>* cancel) {
     if (!status) status = [](const Str&) {};
     auto conn = cb.connect();
     conn->exec(PARKS_TABLE);
-    Settings meta = cb.get_meta(conn.get());
-    int64_t now = u::to_epoch(u::utc_now());
-    if (now - u::to_int(u::get(meta, "pota_parks_epoch")).value_or(0) < 30 * 86400) { status("Comparing grids..."); return; }
+    long long count = 0;
     status("Downloading the list of POTA parks (about 10 MB)...");
     Str path = u::path_join(downloads_dir(), "all_parks_ext.csv"), raw;
     download(download_url("pota_parks"), path, progress, cancel);
@@ -513,10 +516,15 @@ void refresh_pota_parks(CallbookDB& cb, StatusFn status, ProgressFn progress, st
             st.step();
             st.reset();
         }
-        set_meta(*conn, "pota_parks_epoch", std::to_string(now));
+        count = u::to_int(conn->scalar("SELECT COUNT(*) FROM pota_parks", {}, "0")).value_or(0);
+        set_meta(*conn, "pota_parks_epoch", std::to_string(u::to_epoch(u::utc_now())));
+        set_meta(*conn, "pota_parks_updated", now_str());
+        set_meta(*conn, "pota_parks_count", std::to_string(count));
         tx.commit();
     }
     u::remove_file(path);
+    status("POTA park list updated: " + u::commas(count) + " parks");
+    return count;
 }
 std::map<Str, ParkInfo> all_pota_parks(CallbookDB& cb) {
     std::map<Str, ParkInfo> m;

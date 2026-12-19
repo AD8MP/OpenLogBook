@@ -20,7 +20,7 @@ If you are new to OpenLogBook, read **Getting started** and then **Logging a con
 Choose **Settings > Station**. There enter your **Station callsign** and **My grid square**. The grid square is needed for distance, beam heading, the map and the weather line.
 
 ## 2. Get the offline callsign data
-Choose **Data > Update ALL offline data**. This downloads the country list and the USA and Canada callsign lists, so lookups work without the internet. The USA list is about 190 MB, so it takes a while the first time.
+Choose **Data > Update ALL offline data**. This downloads the country list, the USA and Canada callsign lists and the POTA park list, so lookups work without the internet. The USA list is about 190 MB, so it takes a while the first time.
 
 ## 3. Connect your radio (optional)
 Go to **Settings > Rig control**. See the topic **Connecting your radio**.
@@ -86,16 +86,24 @@ The **Data** menu downloads free public lists, so OpenLogBook can look up statio
 @Country / DXCC prefixes | Country, zones and continent for any callsign, from country-files.com.
 @USA callsigns | Names and addresses from the FCC, about 190 MB.
 @Canada callsigns | Names and addresses from the Canadian government (ISED).
+@POTA park list | The name and grid of every park, about 10 MB.
 @Import FCC l_amat.zip from disk | If you downloaded the FCC file yourself.
 @Offline database status | What you have and when it was last updated.
 
-Run **Update ALL offline data** every few weeks so that new callsigns are found.
+**Update ALL offline data** gets all of them now. They are also updated by themselves every Monday, see below.
 
 ## Download addresses
 **Settings > Downloads** shows where each list comes from: the FCC, ISED and country files, the POTA park list, and the solar data. If a source moves, type its new address there and press **Save**. **Default** puts back the address OpenLogBook came with, and **Check addresses** asks each server whether the file is there, without downloading it.
 
 ## Every Monday
-With **Data > Update USA callsigns every Monday** ticked (it is, to begin with), OpenLogBook downloads the FCC's l_amat.zip once a week, puts the new licences into the offline list and deletes the zip. It checks a minute after it starts and then every hour, so if the computer was off on Monday it runs the next time OpenLogBook is open. It works in the background; the status line shows how far it is, and **FCC Database Updated!** appears for 5 seconds when it is done. If the download fails it tries again 6 hours later.
+With **Data > Update ALL offline data every Monday** ticked (it is, to begin with), OpenLogBook downloads all the lists once a week: countries, Canada, POTA parks and the USA. Each new list replaces the old one.
+
+- It checks a minute after it starts and then every hour. If the computer was off on Monday, it runs the next time OpenLogBook is open.
+- It works in the background, and the status line shows how far it is. **Databases Updated!** appears for 5 seconds when it is done.
+- A list you already updated this week is not downloaded again.
+- If one download fails, the others still go ahead. The failed one is tried again 6 hours later, and the old list is kept until then.
+
+The solar data is not part of this. It is fetched fresh whenever its window is open.
 
 # QRZ.com and HamQTH
 OpenLogBook uses QRZ in two separate ways, and you can use either one alone. Both are set up in **Settings > QRZ / HamQTH**, with your HamQTH account.
@@ -676,7 +684,7 @@ OpenLogBook works offline. When you use these features, it contacts:
 @DX clusters | The ones you turn on see your callsign while connected; also the spots you send
 @Spothole | DX spots, and the names of summits and WWFF areas
 @Map server | When you open the online map
-@FCC, ISED, country-files.com | When you update the offline data
+@FCC, ISED, country-files.com, pota.app | Every Monday for the offline lists (if that is on), and when you update them yourself
 
 Your log itself is only sent when you upload it to QRZ.
 

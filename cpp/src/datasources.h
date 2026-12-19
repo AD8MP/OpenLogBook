@@ -51,7 +51,8 @@ ParkInfo pota_park(CallbookDB& cb, const Str& ref);
 // Name of a SOTA summit or WWFF area ("SOTA|W4V/SH-002", "WWFF|KFF-0001") from Spothole's reference lookup.
 ParkInfo named_place(CallbookDB& cb, const Str& key);
 Str first_pota_park(const Str& field);   // "us-1234, US-5678" -> "US-1234"; old K-/VE- numbers -> US-/CA-; "" if none
-// Download POTA's list of all parks unless the copy in callbook.db is under 30 days old. Throws on failure.
+// Download POTA's list of all parks; refresh_ does so only if the copy in callbook.db is over 30 days old. Both throw on failure.
+long long update_pota_parks(CallbookDB& cb, StatusFn status = nullptr, ProgressFn progress = nullptr, std::atomic<bool>* cancel = nullptr);
 void refresh_pota_parks(CallbookDB& cb, StatusFn status = nullptr, ProgressFn progress = nullptr, std::atomic<bool>* cancel = nullptr);
 std::map<Str, ParkInfo> all_pota_parks(CallbookDB& cb);
 

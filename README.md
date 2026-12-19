@@ -21,7 +21,7 @@ Close OpenLogBook and replace `openlogbook.exe` and `libsqlite3-0.dll` with the 
 
 ## What it does
 
-- Callsign lookups from offline FCC, Canadian and country lists, and from QRZ.com or HamQTH if you have an account
+- Callsign lookups from offline FCC, Canadian and country lists (updated every Monday), and from QRZ.com or HamQTH if you have an account
 - Radio control over USB or serial (Icom, Kenwood, Yaesu), or through flrig or rigctld
 - DX spots from POTA, SOTA, Tiles on the Air and DX clusters, in a list and on a map
 - POTA, SOTA and WWFF references, with park grids and activation log export

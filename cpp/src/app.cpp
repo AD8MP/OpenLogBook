@@ -146,7 +146,7 @@ enum MenuId {
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
-    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS,
+    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_DATA_PARKS,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
@@ -202,9 +202,9 @@ void App::start() {
     after(800, [this]() { first_run_checks(); });
     if (u::get(settings, "backup_startup") == "1" && !log->remote()) after(1500, [this]() { auto_backup("startup"); });
     wsjtx_apply();
-    // Data > Update USA callsigns every Monday: checked a minute after start, then every hour
+    // Data > Update ALL offline data every Monday: checked a minute after start, then every hour
     int first = (int)u::to_int(u::env("HAMLOG_FCC_CHECK_MS")).value_or(60000);
-    after(first, [this]() { fcc_weekly_check(); set_timer(3600 * 1000, [this]() { fcc_weekly_check(); }); });
+    after(first, [this]() { weekly_check(); set_timer(3600 * 1000, [this]() { weekly_check(); }); });
     if (log->remote()) {
         set_title(Str(APP_NAME) + " " + APP_VERSION + " - using the log on " + u::get(settings, "net_server_name", "the server"));
         ui::set_check(qrz_live_, false);
@@ -307,8 +307,9 @@ void App::build_menu() {
     add(d, M_DATA_CTY, "Update country / DXCC prefixes (cty.csv)");
     add(d, M_DATA_FCC, "Update USA callsigns (FCC ULS, ~190 MB)");
     add(d, M_DATA_ISED, "Update Canada callsigns (ISED)");
+    add(d, M_DATA_PARKS, "Update POTA park list");
     add(d, M_DATA_FCCZIP, "Import FCC l_amat.zip from disk...");
-    add(d, M_FCC_WEEKLY, "Update USA callsigns every Monday");
+    add(d, M_FCC_WEEKLY, "Update ALL offline data every Monday");
     sep(d);
     add(d, M_DATA_STATUS, "Offline database status");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)d, L"Data");
@@ -369,7 +370,8 @@ void App::build_menu() {
     on_menu(M_QRZ_IMPORT, [this]() { import_qrz_logbook(); });
     on_menu(M_QRZ_TEST, [this]() { test_qrz(); });
     on_menu(M_QRZ_SET, [this]() { open_settings(1); });
-    on_menu(M_DATA_ALL, [this]() { update_data({"cty", "ised", "fcc"}); });
+    on_menu(M_DATA_ALL, [this]() { update_data({"cty", "ised", "pota_parks", "fcc"}); });
+    on_menu(M_DATA_PARKS, [this]() { update_data({"pota_parks"}); });
     on_menu(M_DATA_CTY, [this]() { update_data({"cty"}); });
     on_menu(M_DATA_FCC, [this]() { update_data({"fcc"}); });
     on_menu(M_DATA_ISED, [this]() { update_data({"ised"}); });
@@ -380,7 +382,7 @@ void App::build_menu() {
         settings["fcc_weekly"] = on ? "1" : "0";
         log->set_settings({{"fcc_weekly", settings["fcc_weekly"]}});
         CheckMenuItem(menu_, M_FCC_WEEKLY, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
-        if (on) fcc_weekly_check();
+        if (on) weekly_check();
     });
     on_menu(M_MAP_CUR, [this]() { map_current(); });
     on_menu(M_MAP_SEL, [this]() { map_log("selected"); });
@@ -2556,6 +2558,7 @@ void App::update_data(StrVec which, const Str& fcc_zip) {
                 try {
                     if (w == "cty") results.push_back("Country prefixes: " + std::to_string(update_cty(*cbp, st, pr, &dlg->cancel)) + " entities");
                     else if (w == "ised") results.push_back("Canada (ISED): " + u::commas(update_ised(*cbp, st, pr, &dlg->cancel)) + " callsigns");
+                    else if (w == "pota_parks") results.push_back("POTA parks: " + u::commas(update_pota_parks(*cbp, st, pr, &dlg->cancel)) + " parks");
                     else if (w == "fcc") results.push_back("USA (FCC): " + u::commas(update_fcc(*cbp, st, pr, &dlg->cancel, fcc_zip)) + " licences");
                 } catch (Cancelled&) {
                     results.push_back(w + ": cancelled");
@@ -2588,10 +2591,11 @@ void App::show_data_status() {
     auto m = [&](const Str& k, const Str& d) { Str v = u::get(meta, k); return v.empty() ? d : v; };
     Str msg = "Country prefixes: " + m("cty_count", "0") + " entities, updated " + m("cty_updated", "never") + "\n" +
               "USA (FCC): " + u::commas(u::to_int(m("fcc_count", "0")).value_or(0)) + " licences, updated " + m("fcc_updated", "never") + "\n" +
-              "Canada (ISED): " + u::commas(u::to_int(m("ised_count", "0")).value_or(0)) + " callsigns, updated " + m("ised_updated", "never") +
+              "Canada (ISED): " + u::commas(u::to_int(m("ised_count", "0")).value_or(0)) + " callsigns, updated " + m("ised_updated", "never") + "\n" +
+              "POTA parks: " + u::commas(u::to_int(m("pota_parks_count", "0")).value_or(0)) + " parks, updated " + m("pota_parks_updated", "never") +
               "\n\nTotal offline callbook records: " + u::commas(total) + "\n\nData folder: " + u::data_dir() +
-              "\n\nSources update regularly: FCC weekly (Sunday), ISED daily, country files when\n"
-              "DXCC changes. Re-run Data > Update ALL every week or two.";
+              (u::get(settings, "fcc_weekly", "1") == "1" ? "\n\nAll of them are updated every Monday (Data menu)."
+                                                        : "\n\nThe Monday update is off. Use Data > Update ALL offline data every week or two.");
     ui::info(this, msg, "Offline data");
 }
 
@@ -3033,7 +3037,7 @@ static HWND backup_banner(HWND owner) {
     if (const char* hold = getenv("HAMLOG_BANNER_HOLD")) Sleep(atoi(hold));   // test: keep it up long enough to look at
     return b;
 }
-// Monday of this week, 00:00 local time, as UTC "YYYY-MM-DD HH:MM" (the form callbook.db keeps fcc_updated in)
+// Monday of this week, 00:00 local time, as UTC "YYYY-MM-DD HH:MM" (the form callbook.db keeps its dates in)
 static Str this_monday_utc() {
     SYSTEMTIME lt;
     GetLocalTime(&lt);
@@ -3048,29 +3052,53 @@ static Str this_monday_utc() {
     TzSpecificLocalTimeToSystemTime(nullptr, &mon, &utc);
     return u::fmt("%04d-%02d-%02d %02d:%02d", utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute);
 }
-void App::fcc_weekly_check() {
-    if (u::get(settings, "fcc_weekly", "1") != "1" || busy_ || fcc_weekly_busy_ || u::mono_seconds() < fcc_retry_at_) return;
-    Str last;
-    try { last = u::get(cb->get_meta(), "fcc_updated"); } catch (std::exception&) { return; }
-    if (!last.empty() && last >= this_monday_utc()) return;
-    fcc_weekly_busy_ = busy_ = true;
-    status("Weekly FCC update: downloading the USA callsign list in the background...");
+void App::weekly_check() {
+    if (u::get(settings, "fcc_weekly", "1") != "1" || busy_ || u::mono_seconds() < weekly_retry_at_) return;
+    StrVec due;
+    try {
+        Settings meta = cb->get_meta();
+        Str monday = this_monday_utc();
+        for (Str k : {"cty", "ised", "pota_parks", "fcc"})   // the big one last
+            if (u::get(meta, k + "_updated") < monday) due.push_back(k);
+    } catch (std::exception&) { return; }
+    if (due.empty()) return;
+    busy_ = true;
+    status("Weekly update: downloading the offline lists in the background...");
+    struct Result { StrVec names, done, failed; bool cty = false; };
     CallbookDB* cbp = cb.get();
-    ui::run_bg<long long>(
-        [this, cbp]() {
-            StatusFn st = [this](const Str& m) { ui::post([this, m]() { status("Weekly FCC update: " + m); }); };
-            return update_fcc(*cbp, st);
+    ui::run_bg<Result>(
+        [this, cbp, due]() {
+            StatusFn st = [this](const Str& m) { ui::post([this, m]() { status("Weekly update: " + m); }); };
+            Result r;
+            for (auto& k : due) {   // one that fails does not stop the others
+                Str name = k == "cty" ? "Countries" : k == "ised" ? "Canada" : k == "fcc" ? "USA" : "POTA parks";
+                try {
+                    long long n = k == "cty" ? update_cty(*cbp, st) : k == "ised" ? update_ised(*cbp, st) : k == "fcc" ? update_fcc(*cbp, st)
+                                                                                                       : update_pota_parks(*cbp, st);
+                    r.names.push_back(name);
+                    r.done.push_back(name + " " + u::commas(n));
+                    if (k == "cty") r.cty = true;
+                } catch (std::exception& e) { r.failed.push_back(name + " (" + e.what() + ")"); }
+            }
+            return r;
         },
-        [this](long long n) {
-            fcc_weekly_busy_ = busy_ = false;
-            status("FCC database updated: " + u::commas(n) + " USA licences.");
-            HWND b = text_banner(hwnd, L"FCC Database Updated!", (u::W(u::commas(n)) + L" USA licences").c_str());
+        [this](Result r) {
+            busy_ = false;
+            if (r.cty) resolver->reload();
+            Str msg = r.done.empty() ? "" : "Databases updated: " + u::join(r.done, ", ") + ". ";
+            if (!r.failed.empty()) {
+                weekly_retry_at_ = u::mono_seconds() + 6 * 3600;   // only the failed ones are still due then
+                msg = "Update failed: " + u::join(r.failed, ", ") + ". Tried again in 6 hours. " + msg;   // first: the line is short
+            }
+            status(msg);
+            if (r.done.empty()) return;
+            HWND b = text_banner(hwnd, L"Databases Updated!", u::W(u::join(r.names, ", ")).c_str());
             if (b) after(5000, [b]() { if (IsWindow(b)) DestroyWindow(b); });
         },
         [this](const Str& e) {
-            fcc_weekly_busy_ = busy_ = false;
-            fcc_retry_at_ = u::mono_seconds() + 6 * 3600;   // try again in six hours
-            status("Weekly FCC update failed (tried again later): " + e);
+            busy_ = false;
+            weekly_retry_at_ = u::mono_seconds() + 6 * 3600;
+            status("Weekly update failed (tried again later): " + e);
         });
 }
 bool App::auto_backup(const Str& reason, bool notify) {
