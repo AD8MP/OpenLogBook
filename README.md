@@ -28,6 +28,7 @@ Close OpenLogBook and replace `openlogbook.exe` and `libsqlite3-0.dll` with the 
 - Logging from WSJT-X and JTDX
 - Winter Field Day and ARRL Field Day windows, with dupe checks and section map
 - Built-in world map with paths and gray line
+- Fill the blanks in an old log from the offline and online databases, and change many contacts at once
 - Awards, statistics, and contacts by time of day
 - QSL cards, ADIF import and export, QRZ Logbook upload, automatic backups
 - One log shared by several computers on a local network

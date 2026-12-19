@@ -1,6 +1,7 @@
 #include "app.h"
 #include "undo.h"
 #include "wsjtx.h"
+#include "paintbox.h"
 #include <unordered_map>
 #include "clusters.h"
 #include "lan.h"
@@ -146,7 +147,7 @@ enum MenuId {
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
-    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_DATA_PARKS,
+    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_DATA_PARKS, M_FILL,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
@@ -244,6 +245,7 @@ void App::build_menu() {
     sep(ed);
     add(ed, M_EDIT_SEL, "Edit highlighted contact...");
     add(ed, M_BULK, "Bulk update of contacts...");
+    add(ed, M_FILL, "Fill blanks from the databases...");
     add(ed, M_DEL_SEL, "Delete highlighted contacts...");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)ed, L"Edit");
     HMENU vw = CreatePopupMenu();
@@ -433,6 +435,7 @@ void App::build_menu() {
     });
     on_menu(M_UNDO, [this]() { undo(); });
     on_menu(M_BULK, [this]() { open_bulk_update(this); });
+    on_menu(M_FILL, [this]() { open_fill_blanks(this); });
     on_menu(M_DEL_SEL, [this]() { delete_selected(); });
     on_menu(M_EDIT_SEL, [this]() { edit_selected(); });
     spot_view_changed(u::get(settings, "spot_view", "off"));
@@ -889,9 +892,24 @@ void App::build_radio_panel(ui::Grid* g) {
     rp->add(rp_swr_, 0, 5, text_w("SWR >5.0", f_mono) + S(12), h, W_);
     HWND sl = label("S:", nullptr, SS_CENTERIMAGE);
     rp->add(sl, 0, 6, text_w("S:"), h, W_, 1, 1, {S(6), 0, 0, 0});
-    s_bar_ = progress();
-    SendMessageW(s_bar_, PBM_SETRANGE32, 0, 241);
-    rp->add(s_bar_, 0, 7, S(110), S(16), W_);
+    s_bar_ = std::make_shared<PaintBox>();
+    s_bar_->create(this);
+    s_bar_->paint = [this](Gdiplus::Graphics& g, int w, int h) {
+        // As on a meter's scale: the bar is red up to S4, yellow from S5 to S7 and green from S8
+        static const struct { int to; COLORREF c; } ZONES[] = {{60, RGB(0xe5, 0x39, 0x35)}, {100, RGB(0xfb, 0xc0, 0x2d)}, {241, RGB(0x43, 0xa0, 0x47)}};
+        auto col = [](COLORREF c) { return Gdiplus::Color(GetRValue(c), GetGValue(c), GetBValue(c)); };
+        g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+        g.Clear(col(RGB(0xe6, 0xe6, 0xe6)));
+        int from = 0;
+        for (auto& z : ZONES) {
+            int x0 = from * w / 241, x1 = std::min(z.to, s_level_) * w / 241;
+            if (x1 > x0) { Gdiplus::SolidBrush b(col(z.c)); g.FillRectangle(&b, x0, 0, x1 - x0, h); }
+            from = z.to;
+        }
+        Gdiplus::Pen edge(col(RGB(0xbc, 0xbc, 0xbc)));
+        g.DrawRectangle(&edge, 0, 0, w - 1, h - 1);
+    };
+    rp->add(s_bar_->hwnd, 0, 7, S(110), S(16), W_);
     rp_s_ = label("--", f_mono, SS_CENTERIMAGE);
     rp->add(rp_s_, 0, 8, text_w("S9+60dB", f_mono) + S(10), h, W_);
     rp->col_weight(9, 1);
@@ -2812,6 +2830,12 @@ void App::start_rig() {
     }).detach();
 }
 
+void App::show_s_level(int raw) {
+    raw = std::clamp(raw, 0, 241);
+    if (raw == s_level_) return;
+    s_level_ = raw;
+    s_bar_->redraw();
+}
 void App::clear_meters() {
     rig_meters(nullptr, std::nullopt);
     last_pw_set_.clear();
@@ -2821,7 +2845,7 @@ void App::clear_meters() {
     uncolor(rp_swr_);
     ui::set_text(rp_s_, "--");
     SendMessageW(po_bar_, PBM_SETPOS, 0, 0);
-    SendMessageW(s_bar_, PBM_SETPOS, 0, 0);
+    show_s_level(0);
 }
 void App::rig_state(const Str& state, int n, const Str& msg) {
     rig_state_ = state;
@@ -2978,7 +3002,7 @@ void App::rig_meters(const Meters* m, std::optional<int> power) {
         ui::set_text(rp_po_, m->has_tx ? "0 W" : "-- W");
         uncolor(rp_swr_);
         if (m->s_raw) {
-            SendMessageW(s_bar_, PBM_SETPOS, *m->s_raw, 0);
+            show_s_level(*m->s_raw);
             ui::set_text(rp_s_, m->s_text);
         }
     }

@@ -109,6 +109,7 @@ static Row to_qso(std::map<Str, Str>& cs) {
     q["expires"] = cs["expdate"];
     q["lotw"] = cs["lotw"];
     q["eqsl"] = cs["eqsl"];
+    q["geoloc"] = cs["geoloc"];   // how the position is known: user, geocode, grid, zip, state, dxcc or none
     q["image"] = cs["image"];
     q["source"] = "QRZ.com";
     Row out;

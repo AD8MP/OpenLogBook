@@ -78,6 +78,8 @@ OpenLogBook only changes frequency and mode. It never makes the radio transmit.
 ## The radio meters
 The colored lamp shows **RX**, **TX** or the state of the connection. Beside it are the power setting, output power, SWR and signal strength. The output, SWR and S meters work with Icom radios. **Peak this QSO** is the highest output since the form was last cleared.
 
+The S meter bar is **red** up to S4, **yellow** from S5 to S7 and **green** from S8 up.
+
 If the connection drops, OpenLogBook tries again three times. After that the lamp turns red: click it to reconnect.
 
 # Offline data
@@ -312,10 +314,11 @@ The **Edit** menu of the main window:
 
 @Undo | Takes back the last delete or change: deleted contacts come back with their own numbers, changed ones as they were. The menu says what it would undo. Ctrl+Z does the same.
 @Edit highlighted contact | Opens the contact, like a double-click.
+@Fill blanks from the databases | Looks up the empty fields of many contacts at once and fills them in. See below.
 @Bulk update of contacts | Changes one field in many contacts at once, or finds and replaces text in it. See below.
 @Delete highlighted contacts | Like the Delete key.
 
-Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edits, bulk updates, grid updates, and QSL or upload marks. Each computer keeps its own steps. A contact edited again after a step is put back as it was in that step.
+Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edits, bulk updates, filled blanks, grid updates, and QSL or upload marks. Each computer keeps its own steps. A contact edited again after a step is put back as it was in that step.
 
 ## Bulk update
 1. Choose the contacts: the **highlighted** ones, all those **shown** in the log list (after a search or filter), or the **entire log**.
@@ -329,6 +332,28 @@ Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edi
 - **Find and replace**: type the text to **Find** and what to **Replace with**. Every copy of it in the field is changed, and only contacts holding it are touched. Tick **Match case** to find only that exact upper and lower case. Leave Replace with empty to remove the text. Leave **Find** empty to fill in only the contacts where the field is blank, for example to put your rig in every contact that has none. This can't be used on dates and times.
 
 Dates must be YYYYMMDD and times HHMM or HHMMSS. Contacts already uploaded to QRZ are marked as changed. **Edit > Undo** takes the whole bulk update back in one step.
+
+## Fill blanks
+**Edit > Fill blanks from the databases** finds what is missing in your log. A field that already holds something is never changed.
+
+1. Choose the contacts: the **highlighted** ones, those **shown** in the log list, or the **entire log**. **Dates from** and **to** narrow it down.
+2. Tick the **fields to check**. The number beside each one is how many are blank. State and county count only for countries that have them in the databases (mainly the USA and Canada).
+3. Tick where to **look in**, and press **Look them up**.
+4. A list shows every blank that can be filled, with what, and where it was found. Highlight any you don't want and press **Leave out highlighted**. **Show** limits the list to one field.
+5. Press **Fill** and agree. **Edit > Undo** takes it all back in one step.
+
+@USA and Canada callsign lists | Name, town, state and address. Offline.
+@Country list | Country, DXCC number, continent and zones. Offline.
+@POTA park list | The grid of the park they were in. Offline.
+@Your other contacts | What you already have from the same station. Offline.
+@QRZ.com, HamQTH.com | Also county, grid, email, QSL via and IOTA. These need your account and are asked one callsign at a time, so a whole log can take a long time.
+
+- The sources are asked in the order set in **Lookup methods**, each only for what is still blank.
+- **Cancel** during the lookup keeps what was found so far. Fill that in, and run it again later for the rest. If an online service stops answering or its daily limit is reached, the others carry on.
+- Stations at a park or summit, or with a / in the callsign, were not at home. Their town, state, county and grid are left blank, except the grid of a POTA park. Tick the box at the bottom to use the home location anyway.
+- If the contact shows the station in another state, or more than 150 km from where the database has it, it has moved since. Its location is then left alone.
+- The databases show who holds a callsign today. For very old contacts, look over the names before filling them in.
+- Contacts already uploaded to QRZ are marked as changed.
 # QSL cards
 Highlight one or more contacts in the log and press **QSL card**. OpenLogBook makes one card for each station, with up to 5 contacts on a card. Any more go on a second card. **Previous** and **Next** move between them.
 

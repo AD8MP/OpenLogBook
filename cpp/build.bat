@@ -10,7 +10,7 @@ if not exist build mkdir build
 rem HAMLOG_OUT: write the exe somewhere else (e.g. while openlogbook.exe is running)
 if defined HAMLOG_OUT (set "OUT=%HAMLOG_OUT%") else (set OUT=..\openlogbook.exe)
 set CXXFLAGS=-std=c++17 -O2 -Wall -Wextra -Wno-missing-field-initializers -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
-set SRCS=util sqlite database fields_gen bands adif net cat radios_gen datasources qrz backup ui mapview splash app dialogs qsl spots clusters spotpost lan lan_ui wfd sectmap grids guide undo logtools wsjtx propwin timestats hears main
+set SRCS=util sqlite database fields_gen bands adif net cat radios_gen datasources qrz backup ui mapview splash app dialogs qsl spots clusters spotpost lan lan_ui wfd sectmap grids guide undo logtools fillblanks wsjtx propwin timestats hears main
 set OBJS=
 for %%f in (%SRCS%) do (
   echo Compiling %%f.cpp

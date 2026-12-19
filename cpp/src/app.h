@@ -60,6 +60,9 @@ public:
     void upload_qrz(const Str& which, bool replace = false, std::vector<long long> ids = {});
     void open_settings(int tab = 0);
     void stop_rig();
+    std::shared_ptr<class PaintBox> s_bar_;   // the S meter
+    int s_level_ = 0;                    // 0 (S0) to 120 (S9) to 241 (S9+60dB)
+    void show_s_level(int raw);
     bool rig_left_alone() { return u::get(settings, "wsjtx_enabled") == "1"; }   // WSJT-X / JTDX has the radio
     void clear_meters();
     void start_rig();
@@ -109,7 +112,7 @@ private:
     void net_state(bool online);
     void spawn_again();
     void check_net_menu(const Str& mode);
-    HWND lamp_, rp_set_, po_bar_, rp_po_, rp_swr_, s_bar_, rp_s_, rp_peak_;
+    HWND lamp_, rp_set_, po_bar_, rp_po_, rp_swr_, rp_s_, rp_peak_;
     ui::ListView prev_, logv_;
     std::vector<int> log_w_, log_set_;   // log column widths: wanted / last applied
     std::vector<bool> log_user_;         // dragged by the user
@@ -269,6 +272,7 @@ void open_guide();                                          // guide.cpp
 void open_grid_update(App* app);                            // grids.cpp
 void open_lookup_methods(App* app, ui::Window* owner);      // logtools.cpp
 void open_bulk_update(App* app);
+void open_fill_blanks(App* app);                            // fillblanks.cpp
 void open_log_columns(App* app);                            // logtools.cpp: View > Log columns
 struct LogColumn { Str key, head, title; int cap, least; };   // cap / least widths in 96-dpi px (0 = none)
 const std::vector<LogColumn>& log_column_catalog();         // every column the log list can show

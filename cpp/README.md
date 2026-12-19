@@ -46,6 +46,7 @@ To get one exe with no DLL, put the SQLite amalgamation (`sqlite3.c` and `sqlite
 | guide | Help > User guide (F1): shows `res\guide.txt`, which is built into the exe. Edit that file when a feature changes. `= Group` lines group the `# topic`s in the topic list |
 | mapview | offline map (GDI+): 10 styles, flat (wraps around: one world copy per 360° in view) or azimuthal, gray line, paths, zoom/pan, PNG export; also the live DX spot map |
 | qrz (lookups) | QRZ XML and HamQTH XML lookups; `Lookup` runs the ordered, switchable methods in setting `lookup_methods` ("qrz=1,hamqth=0,callbook=1,log=1,cty=1"), each filling only empty fields |
+| fillblanks | Edit > Fill blanks: chosen empty fields of many contacts looked up per callsign in the chosen offline and online sources (worker thread), reviewed, then written in one undo step |
 | undo | Edit > Undo: before a delete or change the old rows are kept as JSON in config.db table `undo` (per computer, scope "log" or a contest log name, 50 steps, 200k rows) and put back with their ids |
 | logtools | Settings > Lookup methods (on/off and order), View > Log columns (which columns and their order), and Edit > Bulk update of contacts (highlighted / shown / all, one field, replace, append or find and replace, preview, one undo step) |
 | wsjtx | WSJT-X / JTDX UDP listener (QDataStream messages: Status fills the Callsign box, QSO Logged / Logged ADIF are looked up and logged once); unicast or multicast |
