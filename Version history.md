@@ -64,3 +64,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.41.1 | 2026-12-18 | Small | While the WSJT-X / JTDX link is on, the radio is left to that program: no connection, no Rig Lost |
 | 1.42.0 | 2026-12-18 | Feature | All offline lists (countries, Canada, USA, POTA parks) updated every Monday; POTA park list added to the Data menu and Update ALL |
 | 1.43.0 | 2026-12-19 | Feature | Edit > Fill blanks from the databases (chosen fields, contacts and sources, with review); S meter red to S4, yellow S5 to S7, green from S8 |
+| 1.44.0 | 2026-12-20 | Feature | Linux download (runs under Wine) with a start script; the FCC and Canada lists are unpacked by the program itself |

@@ -20,8 +20,27 @@ Theme theme;
 
 int S(int px) { return MulDiv(px, g_dpi, 96); }
 static HFONT mkfont(const wchar_t* face, int pt, bool bold) {
-    return CreateFontW(-MulDiv(pt, g_dpi, 72), 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
-                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+    int px = MulDiv(pt, g_dpi, 72);
+    auto make = [&](int h) {
+        return CreateFontW(-h, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+    };
+    HFONT f = make(px);
+    if (wcscmp(face, L"Consolas")) return f;
+    // Under Wine another font stands in for Consolas and may be wider (Liberation Mono, DejaVu Sans Mono):
+    // make it smaller until it takes the room the layouts allow. Consolas itself is 0.55 em wide and never changed.
+    HDC dc = GetDC(nullptr);
+    for (int h = px - 1, low = px * 3 / 4; h >= low; h--) {
+        HGDIOBJ old = SelectObject(dc, f);
+        SIZE s{};
+        GetTextExtentPoint32W(dc, L"0000000000", 10, &s);
+        SelectObject(dc, old);
+        if (s.cx <= (px * 11 + 1) / 2 + 5) break;   // ten digits, each rounded to a whole pixel
+        DeleteObject(f);
+        f = make(h);
+    }
+    ReleaseDC(nullptr, dc);
+    return f;
 }
 static TEXTMETRICW metrics(HFONT f) {
     HDC dc = GetDC(nullptr);

@@ -1,5 +1,6 @@
 #include "datasources.h"
 #include "bands.h"
+#include "unzip.h"
 #include <algorithm>
 #include "net.h"
 #include <windows.h>
@@ -59,28 +60,6 @@ void download(const Str& url, const Str& dest, ProgressFn progress, std::atomic<
     if (!err.empty()) throw std::runtime_error(err);
 }
 
-// Extract named members of a zip with Windows' built-in tar.exe (bsdtar reads zip). Returns the folder.
-static Str unzip(const Str& zip, const StrVec& members, const Str& folder) {
-    u::make_dirs(folder);
-    Str tar = u::path_join(u::env("SystemRoot").empty() ? "C:\\Windows" : u::env("SystemRoot"), "System32\\tar.exe");
-    Str cmd = "\"" + tar + "\" -xf \"" + zip + "\" -C \"" + folder + "\"";
-    for (auto& m : members) cmd += " \"" + m + "\"";
-    if (!u::run_hidden(cmd)) throw std::runtime_error("Could not unzip " + u::basename(zip));
-    return folder;
-}
-static StrVec zip_list(const Str& zip) {
-    Str tar = u::path_join(u::env("SystemRoot").empty() ? "C:\\Windows" : u::env("SystemRoot"), "System32\\tar.exe");
-    Str out = u::path_join(u::temp_dir(), "hamlog_ziplist.txt");
-    // tar -tf writes to stdout: run through cmd to redirect
-    Str cmd = "cmd /c \"\"" + tar + "\" -tf \"" + zip + "\" > \"" + out + "\"\"";
-    StrVec names;
-    if (!u::run_hidden(cmd)) return names;
-    Str text;
-    u::read_file(out, text);
-    u::remove_file(out);
-    for (auto& l : u::split(text, '\n')) { Str t = u::trim(l); if (!t.empty()) names.push_back(t); }
-    return names;
-}
 // Read a text file line by line, calling fn(line) without the line ending.
 template <class F> static void each_line(const Str& path, F fn) {
     std::ifstream f(std::filesystem::path(u::W(path)), std::ios::binary);
@@ -106,14 +85,16 @@ long long update_fcc(CallbookDB& cb, StatusFn status, ProgressFn progress, std::
         ~DropZip() { if (ours && done) u::remove_file(path); }
     } drop{zip_path, zp.empty()};
     status("Unpacking FCC files...");
-    StrVec names = zip_list(zip_path);
+    StrVec names = zip_names(zip_path);
     auto find = [&](const Str& want) {
         for (auto& n : names) if (u::upper(u::basename(n)) == want) return n;
         throw std::runtime_error(want + " not found in " + u::basename(zip_path));
     };
     Str hd = find("HD.DAT"), en = find("EN.DAT"), am = find("AM.DAT");
     Str folder = u::path_join(downloads_dir(), "fcc_tmp");
-    unzip(zip_path, {hd, en, am}, folder);
+    u::make_dirs(folder);
+    auto unpacked = [&](const Str& member) { return u::path_join(folder, u::basename(member)); };
+    for (auto& m : {hd, en, am}) { if (cancel && *cancel) throw Cancelled(); zip_extract(zip_path, m, unpacked(m)); }
     status("Reading FCC files...");
     auto conn = cb.connect();
     conn->exec("PRAGMA synchronous=OFF");
@@ -129,7 +110,7 @@ long long update_fcc(CallbookDB& cb, StatusFn status, ProgressFn progress, std::
         Tx tx(*conn);
         Stmt st(*conn, sql);
         long long n = 0;
-        each_line(u::path_join(folder, u::replace_all(member, "/", "\\")), [&](const Str& raw) {
+        each_line(unpacked(member), [&](const Str& raw) {
             Str line = u::latin1_to_utf8(raw);
             StrVec f = u::split(line, '|');
             Params p;
@@ -178,7 +159,7 @@ long long update_fcc(CallbookDB& cb, StatusFn status, ProgressFn progress, std::
         tx.commit();
     }
     conn->exec("DROP TABLE temp.hd; DROP TABLE temp.en; DROP TABLE temp.am;");
-    for (auto& m : {hd, en, am}) u::remove_file(u::path_join(folder, u::replace_all(m, "/", "\\")));
+    for (auto& m : {hd, en, am}) u::remove_file(unpacked(m));
     RemoveDirectoryW(u::W(folder).c_str());
     status("FCC update complete: " + u::commas(count) + " active licences");
     drop.done = true;
@@ -205,14 +186,15 @@ long long update_ised(CallbookDB& cb, StatusFn status, ProgressFn progress, std:
     }
     status("Importing Canadian callsigns...");
     Str member;
-    for (auto& n : zip_list(zip_path)) {
+    for (auto& n : zip_names(zip_path)) {
         Str b = u::lower(u::basename(n));
         if (u::starts(b, "amateur_delim") && u::ends(b, ".txt")) { member = n; break; }
     }
     if (member.empty()) throw std::runtime_error("amateur_delim.txt not found in " + u::basename(zip_path));
     Str folder = u::path_join(downloads_dir(), "ised_tmp");
-    unzip(zip_path, {member}, folder);
-    Str file = u::path_join(folder, u::replace_all(member, "/", "\\"));
+    u::make_dirs(folder);
+    Str file = u::path_join(folder, u::basename(member));
+    zip_extract(zip_path, member, file);
     Str text = [&] { Str raw; u::read_file(file, raw); return u::valid_utf8(raw) ? raw : u::latin1_to_utf8(raw); }();
     u::remove_file(file);
     RemoveDirectoryW(u::W(folder).c_str());

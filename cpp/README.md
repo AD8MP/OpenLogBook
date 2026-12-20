@@ -24,12 +24,23 @@ The script:
 
 To get one exe with no DLL, put the SQLite amalgamation (`sqlite3.c` and `sqlite3.h` from sqlite.org) in `third_party\`. The script then compiles SQLite into the exe instead.
 
+## Packages and Linux
+
+`python package.py <repository folder> <output folder>` makes both downloads: `OpenLogBook-Windows.zip` and `OpenLogBook-Linux.tar.gz`. They hold the same exe and DLL.
+
+On Linux the exe runs under Wine. `linux/openlogbook.sh` finds Wine, makes a Wine folder for OpenLogBook, names the USB ports (ttyUSB0 = COM11, ttyACM0 = COM21) and picks fonts to stand in for Segoe UI and Consolas. `ui.cpp` shrinks a stand-in that is wider than Consolas.
+
+**Actions > Linux test** on GitHub runs a release on Ubuntu, Debian, Fedora and Arch with a pretend IC-7300MKII (`linux/test`) and keeps pictures of the windows.
+
+Anything new must work under Wine: do not call other Windows programs. `net.cpp` keeps its own time limit under Wine, because Wine can wait forever for a server that connects and then says nothing.
+
 ## Source layout
 
 | File | Contents |
 |---|---|
 | util, sqlite, database, fields_gen | strings/paths/JSON, SQLite wrapper, log + settings DB, QSO field table |
 | bands, adif | bands/modes/grids/great-circle maths, ADIF read/write/import/field mapping, POTA/SOTA export |
+| unzip | reads the FCC and ISED zip files (stored and deflated); Wine has no tar.exe |
 | net, qrz, datasources, backup | WinHTTP (no gzip on file downloads: data.fcc.gov refuses it), QRZ XML lookup + Logbook API, CTY/FCC/ISED offline data with download addresses changeable in Settings > Downloads, backups |
 | cat, radios_gen | rig control: Icom CI-V, Kenwood, Yaesu (new + 5-byte), flrig, rigctld; radio table |
 | ui | small Win32 toolkit: grid layout, themes, owner-drawn buttons, virtual ListView, background tasks |

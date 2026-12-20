@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Test of the Linux package on a GitHub computer. Pictures and logs go to out/.
+set -u
+mkdir -p out work; gh release download "$1" -R "$GITHUB_REPOSITORY" -p OpenLogBook-Linux.tar.gz -D work || exit 1
+tar -xzf work/OpenLogBook-Linux.tar.gz -C work; ls -la work/OpenLogBook; cd work/OpenLogBook; P=$PWD; cd - >/dev/null
+W="$HOME/.local/share/openlogbook/wine"
+sql() { sqlite3 "$P/data/$1" "$2"; }
+shot() { import -window root "out/$1.png"; echo "shot $1"; }
+wins() { xdotool search --onlyvisible --name . 2>/dev/null | while read -r w; do echo "   $(xdotool getwindowname "$w") $(xdotool getwindowgeometry "$w" | tr '\n' ' ')"; done | sort -u; }
+stop() { WINEPREFIX=$W wineserver -k; sleep 2; }
+command -v sqlite3 >/dev/null || sudo apt-get install -yq sqlite3 >/dev/null
+if [ "${2:-}" = nowine ]; then "$P/openlogbook.sh"; echo "exit $?"; "$P/openlogbook.sh" --help; "$P/openlogbook.sh" --ports; rm -rf work; exit 0; fi
+sudo tee /usr/local/bin/xdg-open >/dev/null <<'X'
+#!/bin/sh
+echo "$@" >> /tmp/opened.txt
+X
+sudo chmod 755 /usr/local/bin/xdg-open
+wine --version; fc-list : family | sort -u | head -40
+sudo modprobe cdc_acm 2>/dev/null; python3 linux/test/fakerig.py /dev/ttyUSB0 & sleep 2
+"$P/openlogbook.sh" --ports; "$P/openlogbook.sh" --menu; cat ~/.local/share/applications/openlogbook.desktop
+export DISPLAY=:9; Xvfb :9 -screen 0 1600x1000x24 >/dev/null 2>&1 & sleep 2; export DISPLAY=:9; openbox >/dev/null 2>&1 & sleep 1
+echo "== first start"; date; WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wine1.log 2>&1 &
+for i in $(seq 60); do sleep 2; xdotool search --onlyvisible --name OpenLogBook >/dev/null 2>&1 && break; done; date; shot 1-splash; sleep 12; shot 2-welcome; wins
+ls -la "$W/dosdevices"; grep -iA12 serialcomm "$W/system.reg"; cat "$W/openlogbook.reg"
+stop; ls -la "$P/data"
+sql config.db "INSERT OR REPLACE INTO settings VALUES('station_callsign','N0CALL'),('my_gridsquare','FN31pr'),('rig_type','cat'),('cat_model','Icom IC-7300MKII'),('cat_port','COM11'),('cat_baud','115200');"
+echo "== second start"; WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wine2.log 2>&1 &
+sleep 16; shot 3-main; wins
+click() { xdotool mousemove --sync "$1" "$2" click 1; sleep "${3:-1}"; }
+click 836 569 3; click 836 600 1   # No, on the question about downloading
+main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1)
+for i in $(seq 60); do sleep 5; [ "$(sql callbook.db "select count(*) from meta where key like '%_updated'")" = 4 ] && break; done
+sleep 8; shot 5-lists; sql callbook.db "select * from meta where key like '%count' or key like '%updated'"
+click 160 105; xdotool type --delay 80 W1AW; sleep 1; xdotool key Tab; sleep 4; shot 6-lookup
+xdotool key ctrl+Return; sleep 3; click 160 105; xdotool type --delay 80 'G4ABC/P'; xdotool key Tab; sleep 3; xdotool key ctrl+Return; sleep 3; shot 7-logged
+sql log.db "select * from qso" | head -5
+click 160 105; xdotool type VE3RAC; xdotool key Tab; sleep 2; click 488 490 4; xdotool key F6; sleep 6; shot 8-map; wins; click 1273 46 5; shot 8-online; xdotool search --name "OpenLogBook Map" windowactivate --sync; xdotool key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1; wins
+click 64 154; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 3; shot 9-tuned
+xdotool key F1; sleep 4; shot 10-guide; xdotool key Escape; sleep 1
+click 347 41 1; shot 11-menu; xdotool key Down Down Down Down Return; sleep 3; shot 12-settings; for t in 1 2 3 4; do xdotool key ctrl+Tab; sleep 1; shot 12-settings$t; done; xdotool key Escape; sleep 2
+click 123 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sleep 1
+click 300 572; click 1014 529 5; shot 14-qsl; wins; xdotool key Escape; sleep 1
+wineprobe() { WINEPREFIX=$W WINEDLLOVERRIDES="mscoree,mshtml=" WINEDEBUG=-all wine "$@"; }
+echo '<html>hi</html>' > "$P/data/t.html"; (cd "$P/data"; wineprobe start t.html; wineprobe start .); sleep 4; wins; shot 15-folder
+wineprobe reg query 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'
+echo "opened on Linux:"; cat /tmp/opened.txt
+xdotool windowactivate --sync "$main" 2>/dev/null; xdotool key alt+F4; sleep 6; shot 16-closed; pgrep -a openlogbook; ls "$P/data" "$P/data/backups" 2>/dev/null
+cat out/rig.log | head -20; sort out/wine2.log | uniq -c | sort -rn | head -30
+stop; exit 0

@@ -34,6 +34,17 @@ Go to **Settings > Backup** and pick a folder, best on another drive. **No autom
 ## 6. Bring in your old log (optional)
 Choose **File > Import ADIF file** to load a log from another program, or **File > Import QRZ Logbook** to download it from QRZ.
 
+# On Linux
+OpenLogBook runs on 64-bit Linux with **Wine**, a free add-on that runs Windows programs. The Linux download has the same program with a start script, `openlogbook.sh`, and its README.txt explains how to install Wine.
+
+Everything works as this guide describes, with these differences:
+
+- USB ports have their own COM numbers in **Settings > Rig control**: ttyUSB0 is **COM11**, ttyUSB1 is COM12 and so on; ttyACM0 is **COM21**, ttyACM1 is COM22 and so on. In a terminal, `./openlogbook.sh --ports` lists the ones connected now.
+- If the radio's port "is in use by another program" and it is not, Linux is refusing you the port. The same command shows what to do.
+- WSJT-X, flrig and rigctld for Linux connect in the same way as on Windows.
+
+Your log is in the data folder beside the program, as on Windows. You can copy that folder from one to the other.
+
 = Setting up
 # Settings
 Open the **Settings** menu and choose **All settings**, or go straight to a page by choosing its name. Press **Save** to keep your changes, or **Cancel** to drop them.

@@ -2,6 +2,9 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <future>
+#include <memory>
+#include <thread>
 #include <winhttp.h>
 
 Str user_agent() { return "OpenLogBook/1.0 (amateur radio logger)"; }
@@ -32,6 +35,19 @@ bool crack(const Str& url, UrlParts& p) {
 }
 Str last_err(const char* what) { return u::fmt("%s failed (error %lu)", what, GetLastError()); }
 
+bool under_wine() {
+    static const bool w = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+    return w;
+}
+// Connect, send, and wait for the first answer. Returns the Windows error, 0 if it went well.
+DWORD send_and_wait(HINTERNET req, const std::wstring& hdr, const Str& body) {
+    bool ok = WinHttpSendRequest(req, hdr.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdr.c_str(), hdr.empty() ? 0 : (DWORD)-1L,
+                                 body.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)body.data(), (DWORD)body.size(),
+                                 (DWORD)body.size(), 0) &&
+              WinHttpReceiveResponse(req, nullptr);
+    return ok ? 0 : GetLastError();
+}
+
 // Core request; sink receives body chunks. Returns status or 0 with err.
 int do_request(const Str& method, const Str& url, const Str& body, const StrVec& headers, int timeout_ms,
                const std::function<bool(const char*, size_t, int64_t)>& sink, Str& err, bool gzip = true) {
@@ -58,11 +74,20 @@ int do_request(const Str& method, const Str& url, const Str& body, const StrVec&
     }
     std::wstring hdr;
     for (auto& h : headers) hdr += u::W(h) + L"\r\n";
-    if (!WinHttpSendRequest(req, hdr.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdr.c_str(), hdr.empty() ? 0 : (DWORD)-1L,
-                            body.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)body.data(), (DWORD)body.size(),
-                            (DWORD)body.size(), 0) ||
-        !WinHttpReceiveResponse(req, nullptr)) {
-        DWORD e = GetLastError();
+    DWORD e;
+    if (under_wine()) {   // Wine can wait forever for a server that connects and then says nothing: keep the time here
+        struct Job { HINTERNET ses, con, req; std::wstring hdr; Str body; std::promise<DWORD> done; };
+        auto job = std::make_shared<Job>();
+        job->ses = ses; job->con = con; job->req = req; job->hdr = hdr; job->body = body;
+        auto done = job->done.get_future();
+        std::thread([job] { job->done.set_value(send_and_wait(job->req, job->hdr, job->body)); }).detach();
+        if (done.wait_for(std::chrono::milliseconds((int64_t)timeout_ms * 2)) == std::future_status::ready) e = done.get();
+        else {   // the thread still uses the handles, so they are left open
+            ses.h = con.h = req.h = nullptr;
+            e = ERROR_WINHTTP_TIMEOUT;
+        }
+    } else e = send_and_wait(req, hdr, body);
+    if (e) {
         err = e == ERROR_WINHTTP_TIMEOUT ? "Timed out" : e == ERROR_WINHTTP_NAME_NOT_RESOLVED ? "Cannot resolve " + u::N(p.host)
               : e == ERROR_WINHTTP_CANNOT_CONNECT ? "Cannot connect to " + u::N(p.host) : u::fmt("Network error %lu", e);
         return 0;

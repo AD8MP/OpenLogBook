@@ -1,0 +1,37 @@
+# Starts the Linux download (openlogbook.exe under Wine) on real Linux systems and takes pictures of it.
+# Run by hand from the Actions tab; it tests the OpenLogBook-Linux.tar.gz of the release you name.
+name: Linux test
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: "Release to test, such as v1.44.0", required: true}
+permissions: {contents: read}
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+jobs:
+  ubuntu:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-22.04, ubuntu-24.04]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash linux/test/run.sh "$TAG" nowine
+      - run: sudo timedatectl set-timezone America/New_York; sudo apt-get update -q && sudo apt-get install -yq wine xvfb openbox xdotool imagemagick x11-utils sqlite3
+      - run: bash linux/test/run.sh "$TAG"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: {name: "${{ matrix.os }}", path: out}
+  others:
+    strategy: {fail-fast: false, matrix: {image: ["debian:12", "debian:13", "fedora:latest", "archlinux:latest"]}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p work out; gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p OpenLogBook-Linux.tar.gz -D work
+      - run: docker run --rm -v "$PWD:/t" "${{ matrix.image }}" bash /t/linux/test/distro.sh
+      - run: |
+          echo "name=$(echo '${{ matrix.image }}' | tr : -)" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: {name: "${{ env.name }}", path: out}
