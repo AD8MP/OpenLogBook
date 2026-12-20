@@ -11,7 +11,7 @@ OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook loo
 On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The Winter Field Day window has the same choice in its own View menu.
 
 ## How to use this guide
-Pick a topic on the left. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. Click a group's name to jump to its first topic. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
+Pick a topic on the left. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. Click a group's name to jump to its first topic. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
 
 If you are new to OpenLogBook, read **Getting started** and then **Logging a contact**.
 
@@ -297,6 +297,23 @@ Choose **View > Log columns** to pick the columns the log list shows and their o
 ## Finding contacts
 Type in **Search log** to look through callsign, name, town, state, country, grid, band, mode, park, summit, comments and notes. For a date, type it without dashes: 20260704 for one day, or 202607 for the month.
 
+## Searching with % and ?
+Every search box takes these two characters: **Search log**, **Find** in the DX spotter and in this guide, the two text boxes on the map, and **Find** in the bulk update once you tick **% and ? match any**.
+
+- **%** stands for any text, also none. **?** stands for exactly one character.
+- With one of them in it, what you type must fit whole words. Put % at the end, the start or both to let the word go on there.
+
+@W1% | Words that start with W1: W1, W1AW, W1ABC/P
+@%son | Words that end with son: Johnson, Wilson
+@K8??? | K8 and exactly three more characters: K8ABC, but not K8AB or K8ABC/P
+@W?AW | W1AW, W4AW
+@%-12?? | US-1234, CA-1299
+@%/P | Every callsign that ends with /P
+@Acadia%Park | Acadia, later on Park, with anything between
+
+Without % and ?, text is found anywhere, also inside words. Upper and lower case make no difference.
+
+## Narrowing the list
 The list beside it narrows the log further: not uploaded to QRZ, confirmed, contacts with notes, and so on. **Today (UTC)** is the UTC date; **Today (local time)** is your own calendar day, midnight to midnight where you are.
 
 ## Choosing contacts
@@ -340,7 +357,7 @@ Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edi
 
 - **Replace with**: the field becomes the new text. Replacing with nothing empties the field.
 - **Add to the end**: the new text goes after what is there, with or without a space between.
-- **Find and replace**: type the text to **Find** and what to **Replace with**. Every copy of it in the field is changed, and only contacts holding it are touched. Tick **Match case** to find only that exact upper and lower case. Leave Replace with empty to remove the text. Leave **Find** empty to fill in only the contacts where the field is blank, for example to put your rig in every contact that has none. This can't be used on dates and times.
+- **Find and replace**: type the text to **Find** and what to **Replace with**. Every copy of it in the field is changed, and only contacts holding it are touched. Tick **Match case** to find only that exact upper and lower case. Tick **% and ? match any** to use them as in the search boxes: Find US-12?? changes every park number from US-1200 to US-1299. Without the tick they are ordinary characters. Leave Replace with empty to remove the text. Leave **Find** empty to fill in only the contacts where the field is blank, for example to put your rig in every contact that has none. This can't be used on dates and times.
 
 Dates must be YYYYMMDD and times HHMM or HHMMSS. Contacts already uploaded to QRZ are marked as changed. **Edit > Undo** takes the whole bulk update back in one step.
 
@@ -417,7 +434,7 @@ Press **F6** to map the station in the form, or use **Tools** to map highlighted
 @Other ticks | Paths, long path, borders, states, latitude and longitude, grid squares and callsigns. The path of a logged contact starts at the **My Grid** saved with it, so contacts made away from home start where you were. A small red square marks each such place. Contacts without a My Grid start at the grid square in Settings. A station worked from several places gets a path from each.
 
 ## Plotting the log
-On the right side, pick a band, mode, dates, country or QSL state and press **Plot contacts**. Markers can be colored by band, mode, year, QSL status or continent.
+On the right side, pick a band, mode, dates, country or QSL state and press **Plot contacts**. The country and text boxes take % and ? like **Search log**. Markers can be colored by band, mode, year, QSL status or continent.
 
 **Save image** stores the map as a picture. **Online map** opens a street map in your web browser and needs the internet.
 
@@ -487,7 +504,7 @@ Look at the boxes before you log, as you would with any spot: they say what othe
 - Tick or untick **DX**, **POTA**, **SOTA** and **Tiles**.
 - Choose a **Band** or a kind of **Mode**: Phone, CW or Digital.
 - **Max age** hides spots older than 5, 10, 15, 30 or 60 minutes. It starts at 10 minutes.
-- Type in **Find** to search by callsign, park, country, spotter or comment.
+- Type in **Find** to search by callsign, park, country, spotter or comment. % stands for any text and ? for one character: VE?% lists VE1, VE3 and so on.
 - Click a column heading to sort.
 
 New spots arrive once a minute, and spots older than an hour are removed. **Refresh** checks at once. The **Via** column, at the far right, tells where a spot came from.

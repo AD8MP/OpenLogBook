@@ -206,8 +206,15 @@ private:
 // ====================================================================== bulk update
 // Replaces every copy of `find` in `s` with `rep`. Without match_case, letters match either way (A-Z only).
 // A blank `find` fills an empty field with `rep` and leaves the rest alone.
-Str replace_text(const Str& s, const Str& find, const Str& rep, bool match_case) {
+// With `wild`, % and ? in `find` stand for any text and any one character (u::find_wild).
+Str replace_text(const Str& s, const Str& find, const Str& rep, bool match_case, bool wild) {
     if (find.empty()) return u::trim(s).empty() ? rep : s;
+    if (wild && u::has_wildcards(find)) {
+        Str o;
+        size_t p = 0, at, len;
+        for (; p < s.size() && u::find_wild(s, find, p, match_case, at, len); p = at + len) o += s.substr(p, at - p) + rep;
+        return o + s.substr(p);
+    }
     Str hay = match_case ? s : u::lower(s), key = match_case ? find : u::lower(find), out;
     size_t pos = 0;
     for (size_t at; (at = hay.find(key, pos)) != Str::npos; pos = at + key.size()) out += s.substr(pos, at - pos) + rep;
@@ -273,6 +280,8 @@ public:
         fg->add(find_, 0, 0, edit_w(30), edit_h(), EW);
         case_ = check("Match case", false, [this]() { preview(); });
         fg->add(case_, 0, 1, text_w("Match case") + S(26), edit_h(), W_);
+        wild_ = check("% and ? match any", false, [this]() { preview(); });
+        fg->add(wild_, 0, 2, text_w("% and ? match any") + S(26), edit_h(), W_);
         on_command(find_, [this](int code) { if (code == EN_CHANGE) preview(); });
         value_lab_ = lab(r, "New text");
         Grid* vg = root.add_grid(r++, 1, EW);
@@ -308,7 +317,7 @@ private:
     std::vector<std::pair<Str, Str>> fields_;   // shown name, column
     HWND from_, to_;
     std::unordered_map<long long, Str> dates_;    // qso_date of every contact, loaded when a date limit is first used
-    HWND which_, field_, replace_, append_, find_r_, find_lab_, find_, case_, value_lab_, value_, space_, note_, prev_, go_;
+    HWND which_, field_, replace_, append_, find_r_, find_lab_, find_, case_, wild_, value_lab_, value_, space_, note_, prev_, go_;
     Str cache_col_;                               // values of one column for every contact, for find counts
     std::unordered_map<long long, Str> cache_;
 
@@ -374,21 +383,22 @@ private:
         auto list = ids();
         if (mode() != FIND) return list;
         Str f = text(find_);
-        bool mc = checked(case_);
+        bool mc = checked(case_), wild = checked(wild_) && u::has_wildcards(f);
+        size_t at, len;
         Str key = mc ? f : u::lower(f);
         auto& vals = values(col());
         std::vector<long long> hit;
         for (auto id : list) {
             auto it = vals.find(id);
             Str v = it == vals.end() ? Str() : it->second;
-            if (f.empty() ? u::trim(v).empty() : (mc ? v : u::lower(v)).find(key) != Str::npos) hit.push_back(id);
+            if (f.empty() ? u::trim(v).empty() : wild ? !v.empty() && u::find_wild(v, f, 0, mc, at, len) : (mc ? v : u::lower(v)).find(key) != Str::npos) hit.push_back(id);
         }
         return hit;
     }
     Str result(const Str& old) {
         Str v = text(value_);
         switch (mode()) {
-        case FIND: return replace_text(old, text(find_), v, checked(case_));
+        case FIND: return replace_text(old, text(find_), v, checked(case_), checked(wild_));
         case APPEND: return old.empty() ? v : old + (checked(space_) && !v.empty() ? " " : "") + v;
         default: return v;
         }
@@ -399,6 +409,7 @@ private:
         enable(space_, m == APPEND);
         enable(find_, m == FIND);
         enable(case_, m == FIND);
+        enable(wild_, m == FIND);
         enable(find_lab_, m == FIND);
         set_text(value_lab_, m == FIND ? "Replace with" : "New text");
         set_text(note_, m == FIND ? "Every copy of the Find text is replaced; an empty Replace with removes it. An empty Find fills only "
@@ -416,7 +427,8 @@ private:
             auto list = targets();
             if (list.empty())
                 msg = text(find_).empty() ? "No chosen contact has an empty " + col_label() + "."
-                                          : "No chosen contact has \"" + text(find_) + "\" in " + col_label() + ".";
+                                          : "No chosen contact has \"" + text(find_) + "\" in " + col_label() + "." +
+                                                (u::has_wildcards(text(find_)) && !checked(wild_) ? " Tick \"% and ? match any\" to use them as wildcards." : "");
             else {
                 ok = true;
                 msg = u::commas((long long)list.size()) + " contact" + (list.size() == 1 ? "" : "s") + " will have " + col_label() +
@@ -455,7 +467,7 @@ private:
         Str label = (m == FIND ? "find and replace in " : "bulk update of ") + col_label() + " (" +
                     u::commas((long long)list.size()) + " contacts)";
         App* app = app_;
-        bool sp = checked(space_), mc = checked(case_);
+        bool sp = checked(space_), mc = checked(case_), wild = checked(wild_);
         HWND me = hwnd;
         enable(go_, false);
         set_text(prev_, "Updating...");
@@ -469,7 +481,7 @@ private:
         auto* dlg = new ProgressDialog(this, "Bulk update", false);
         static const std::set<Str> qrz_cols = {"qrzcom_qso_upload_status", "qrzcom_qso_upload_date", "qrz_logid"};
         run_bg<long long>(
-            [app, list, c, v, f, m, sp, mc, dlg]() -> long long {
+            [app, list, c, v, f, m, sp, mc, wild, dlg]() -> long long {
                 auto conn = app->log->new_connection();
                 long long n = 0;
                 Tx tx(*conn);
@@ -478,7 +490,7 @@ private:
                     auto q = conn->one("SELECT " + sql_quote_ident(c) + " AS v, qrzcom_qso_upload_status AS up FROM qso WHERE id=?", {list[i]});
                     if (!q) continue;
                     Str old = (*q)["v"], now;
-                    if (m == FIND) now = replace_text(old, f, v, mc);
+                    if (m == FIND) now = replace_text(old, f, v, mc, wild);
                     else if (m == APPEND) now = old.empty() ? v : old + (sp && !v.empty() ? " " : "") + v;
                     else now = v;
                     if (now == old) continue;

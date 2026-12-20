@@ -100,6 +100,43 @@ private:
     int cur_ = -1, sel_ = -1;   // the topic shown; its row in the list
 
     Str wanted() { return u::trim(text(find_)); }
+    static bool in_lines(const Str& t, const Str& f) {   // a % does not run on into the next paragraph
+        for (auto& l : u::split(t, '\n', true)) if (u::matches(l, f)) return true;
+        return false;
+    }
+    std::vector<CHARRANGE> found(const Str& f) {   // where the text shown matches
+        std::vector<CHARRANGE> v;
+        if (f.empty()) return v;
+        if (!u::has_wildcards(f)) {
+            std::wstring w = u::W(f);
+            FINDTEXTEXW ft{};
+            ft.chrg = {0, -1};
+            ft.lpstrText = w.c_str();
+            while (SendMessageW(text_, EM_FINDTEXTEXW, FR_DOWN, (LPARAM)&ft) >= 0) {
+                v.push_back(ft.chrgText);
+                ft.chrg.cpMin = ft.chrgText.cpMax;
+            }
+            return v;
+        }
+        if (u::split(f, '%', true).empty()) return v;   // only %: nothing to mark
+        GETTEXTLENGTHEX gl{GTL_NUMCHARS, 1200};
+        std::wstring all((size_t)SendMessageW(text_, EM_GETTEXTLENGTHEX, (WPARAM)&gl, 0) + 1, 0);
+        GETTEXTEX gt{};
+        gt.cb = (DWORD)(all.size() * sizeof(wchar_t));
+        gt.codepage = 1200;
+        all.resize((size_t)SendMessageW(text_, EM_GETTEXTEX, (WPARAM)&gt, (LPARAM)all.data()));
+        for (size_t a = 0; a <= all.size();) {   // paragraph by paragraph
+            size_t b = std::min(all.find(L'\r', a), all.size());
+            Str l = u::N(all.substr(a, b - a));
+            size_t at, len;
+            for (size_t p = 0; p < l.size() && u::find_wild(l, f, p, false, at, len); p = at + len) {
+                long from = (long)(a + u::W(l.substr(0, at)).size());
+                v.push_back({from, from + (long)u::W(l.substr(at, len)).size()});
+            }
+            a = b + 1;
+        }
+        return v;
+    }
     void fill() {   // only the topics containing the word; stay on the open one if it is among them
         Str f = wanted();
         shown_.clear();
@@ -109,14 +146,14 @@ private:
         int group = -1;                           // its heading is shown above the first topic found in it
         for (size_t i = 0; i < topics_.size(); i++) {
             if (topics_[i].group) { group = (int)i; continue; }
-            if (!f.empty() && !u::icontains(topics_[i].plain, f)) continue;
+            if (!f.empty() && !in_lines(topics_[i].plain, f)) continue;
             if (group >= 0) {
                 shown_.push_back(group);
                 SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W(u::upper(topics_[group].title)).c_str());
                 group = -1;
             }
             if (first < 0) first = (int)shown_.size();
-            if (named < 0 && !f.empty() && u::icontains(topics_[i].title, f)) named = (int)shown_.size();
+            if (named < 0 && !f.empty() && u::matches(topics_[i].title, f)) named = (int)shown_.size();
             if ((int)i == cur_) pick = (int)shown_.size();
             shown_.push_back(i);
             SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W("     " + topics_[i].title).c_str());
@@ -149,23 +186,16 @@ private:
         SendMessageW(text_, WM_SETREDRAW, FALSE, 0);
         set_rtf(topic_rtf(topics_[cur_]));
         long first = 0;
-        std::wstring f = u::W(wanted());
-        if (!f.empty()) {   // mark every match
-            FINDTEXTEXW ft{};
-            ft.chrg = {0, -1};
-            ft.lpstrText = f.c_str();
-            bool any = false;
-            while (SendMessageW(text_, EM_FINDTEXTEXW, FR_DOWN, (LPARAM)&ft) >= 0) {
-                SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&ft.chrgText);
-                CHARFORMAT2W cf{};
-                cf.cbSize = sizeof cf;
-                cf.dwMask = CFM_BACKCOLOR;
-                cf.crBackColor = RGB(0xff, 0xe6, 0x80);
-                SendMessageW(text_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
-                if (!any) { first = ft.chrgText.cpMin; any = true; }
-                ft.chrg.cpMin = ft.chrgText.cpMax;
-            }
+        auto marks = found(wanted());
+        for (auto& m : marks) {
+            SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&m);
+            CHARFORMAT2W cf{};
+            cf.cbSize = sizeof cf;
+            cf.dwMask = CFM_BACKCOLOR;
+            cf.crBackColor = RGB(0xff, 0xe6, 0x80);
+            SendMessageW(text_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
         }
+        if (!marks.empty()) first = marks[0].cpMin;
         CHARRANGE at{first, first};
         SendMessageW(text_, EM_EXSETSEL, 0, (LPARAM)&at);
         SendMessageW(text_, WM_SETREDRAW, TRUE, 0);

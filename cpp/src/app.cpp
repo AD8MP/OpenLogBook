@@ -589,6 +589,7 @@ void App::build_ui() {
     bar->add(sl, 0, 0, text_w("Search log:") + S(4), eh, W_);
     search_ = edit();
     bar->add(search_, 0, 1, edit_w(28), eh, W_);
+    SendMessageW(search_, EM_SETCUEBANNER, FALSE, (LPARAM)L"% any text   ? one character");
     filter_ = combo(LOG_FILTERS, false, "All QSOs", [this]() { refresh_log(); });
     bar->add(filter_, 0, 2, edit_w(24), eh, W_);
     int c = 3;

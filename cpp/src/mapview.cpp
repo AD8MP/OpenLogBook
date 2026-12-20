@@ -453,10 +453,11 @@ std::vector<Row> MapWindow::query() {
     if (!band.empty() && band != "All") { where.push_back("band=?"); params.push_back(band); }
     if (!df.empty()) { where.push_back("qso_date>=?"); params.push_back(u::replace_all(df, "-", "")); }
     if (!dt.empty()) { where.push_back("qso_date<=?"); params.push_back(u::replace_all(dt, "-", "")); }
-    if (!country.empty()) { where.push_back("country LIKE ?"); params.push_back("%" + country + "%"); }
+    if (!country.empty()) { where.push_back("country LIKE ? ESCAPE '\\'"); params.push_back(u::like_pattern(country)); }
     if (!text.empty()) {
-        where.push_back("(call LIKE ? OR name LIKE ? OR notes LIKE ? OR comment LIKE ? OR qth LIKE ?)");
-        for (int i = 0; i < 5; i++) params.push_back("%" + text + "%");
+        StrVec any;
+        for (Str c : {"call", "name", "notes", "comment", "qth"}) { any.push_back(c + " LIKE ? ESCAPE '\\'"); params.push_back(u::like_pattern(text)); }
+        where.push_back("(" + u::join(any, " OR ") + ")");
     }
     Str cf = "(qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' OR eqsl_qsl_rcvd='Y')";
     if (conf == "Confirmed only") where.push_back(cf);
@@ -465,6 +466,13 @@ std::vector<Row> MapWindow::query() {
     else if (conf == "Not uploaded to QRZ") where.push_back("COALESCE(qrzcom_qso_upload_status,'')<>'Y'");
     Str sql = "SELECT * FROM qso" + (where.empty() ? Str() : " WHERE " + u::join(where, " AND "));
     auto rows = app_->log->conn.query(sql, params);
+    if (u::has_wildcards(country + text))
+        rows.erase(std::remove_if(rows.begin(), rows.end(), [&](const Row& r) {
+            if (!country.empty() && !u::matches(u::get(r, "country"), country)) return true;
+            if (text.empty()) return false;
+            for (auto c : {"call", "name", "notes", "comment", "qth"}) if (u::matches(u::get(r, c), text)) return false;
+            return true;
+        }), rows.end());
     if (!mode.empty() && mode != "All") {
         std::vector<Row> out;
         for (auto& r : rows) if (adif_to_display_mode(u::get(r, "mode"), u::get(r, "submode")) == mode) out.push_back(r);

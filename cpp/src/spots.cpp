@@ -532,7 +532,7 @@ private:
         if (u::to_epoch(u::utc_now()) - s.time > max_age) return false;
         Str f = u::trim(text(find_));
         if (f.empty()) return true;
-        for (auto* v : {&s.call, &s.ref, &s.place, &s.country, &s.de, &s.comment, &s.name, &s.via}) if (u::icontains(*v, f)) return true;
+        for (auto* v : {&s.call, &s.ref, &s.place, &s.country, &s.de, &s.comment, &s.name, &s.via}) if (u::matches(*v, f)) return true;
         return false;
     }
     void fill() {

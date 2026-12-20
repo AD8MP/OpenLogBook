@@ -26,6 +26,12 @@ bool starts(const Str& s, const Str& p);
 bool ends(const Str& s, const Str& p);
 bool contains(const Str& s, const Str& p);
 bool icontains(const Str& s, const Str& p);
+// What every search box understands: plain text is found anywhere, upper or lower case. With % (zero or more characters)
+// or ? (one character) in it, the pattern fits whole words: W1% = words starting with W1, %son = ending with son.
+bool has_wildcards(const Str& p);
+bool find_wild(const Str& s, const Str& p, size_t from, bool match_case, size_t& at, size_t& len);   // the next match
+bool matches(const Str& s, const Str& p);
+Str like_pattern(const Str& p);          // for SQL "LIKE ? ESCAPE '\\'": finds all that matches() does; with wildcards also more
 Str replace_all(Str s, const Str& from, const Str& to);
 Str fmt(const char* f, ...);
 std::optional<double> to_double(const Str& s);

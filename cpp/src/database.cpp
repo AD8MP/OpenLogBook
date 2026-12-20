@@ -1,4 +1,5 @@
 #include "database.h"
+#include <algorithm>
 
 const StrVec& QSO_COLUMNS() {
     static StrVec v = [] { StrVec r; for (auto& f : QSO_FIELDS) r.push_back(f.col); return r; }();
@@ -134,13 +135,15 @@ std::vector<Row> LogDB::search(const Str& text, int limit, const Str& where_extr
     Params p;
     StrVec clauses;
     Str t = u::trim(text);
+    static const StrVec in = {"call", "name", "qth", "state", "country", "gridsquare", "comment", "notes", "band", "mode", "submode",
+                              "pota_ref", "sota_ref", "qso_date", "my_pota_ref", "my_sota_ref"};
+    // SQL finds the candidates (it may run on another computer's server); whole words are sorted out here
+    const bool wild = u::has_wildcards(t);
+    if (wild && columns != "*") sql = "SELECT " + columns + ", " + u::join(in, ", ") + " FROM qso";
     if (!t.empty()) {
-        Str like = "%" + t + "%";
-        clauses.push_back("(call LIKE ? OR name LIKE ? OR qth LIKE ? OR state LIKE ? OR country LIKE ? "
-                          "OR gridsquare LIKE ? OR comment LIKE ? OR notes LIKE ? OR band LIKE ? "
-                          "OR mode LIKE ? OR submode LIKE ? OR pota_ref LIKE ? OR sota_ref LIKE ? OR qso_date LIKE ? "
-                          "OR my_pota_ref LIKE ? OR my_sota_ref LIKE ?)");
-        for (int i = 0; i < 16; i++) p.push_back(like);
+        StrVec any;
+        for (auto& c : in) { any.push_back(c + " LIKE ? ESCAPE '\\'"); p.push_back(u::like_pattern(t)); }
+        clauses.push_back("(" + u::join(any, " OR ") + ")");
     }
     if (!where_extra.empty()) {
         clauses.push_back(where_extra);
@@ -148,8 +151,15 @@ std::vector<Row> LogDB::search(const Str& text, int limit, const Str& where_extr
     }
     if (!clauses.empty()) sql += " WHERE " + u::join(clauses, " AND ");
     sql += " ORDER BY qso_date DESC, time_on DESC, id DESC";
-    if (limit > 0) sql += " LIMIT " + std::to_string(limit);
-    return conn.query(sql, p);
+    if (limit > 0 && !wild) sql += " LIMIT " + std::to_string(limit);
+    auto rows = conn.query(sql, p);
+    if (wild) {
+        rows.erase(std::remove_if(rows.begin(), rows.end(), [&](const Row& r) {
+            return std::none_of(in.begin(), in.end(), [&](const Str& c) { return u::matches(u::get(r, c), t); });
+        }), rows.end());
+        if (limit > 0 && rows.size() > (size_t)limit) rows.resize(limit);
+    }
+    return rows;
 }
 std::vector<Row> LogDB::previous_qsos(const Str& call) {
     return conn.query("SELECT * FROM qso WHERE call=? ORDER BY qso_date DESC, time_on DESC", {u::upper(call)});

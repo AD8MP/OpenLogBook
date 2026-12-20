@@ -46,6 +46,71 @@ bool starts(const Str& s, const Str& p) { return s.size() >= p.size() && s.compa
 bool ends(const Str& s, const Str& p) { return s.size() >= p.size() && s.compare(s.size() - p.size(), p.size(), p) == 0; }
 bool contains(const Str& s, const Str& p) { return s.find(p) != Str::npos; }
 bool icontains(const Str& s, const Str& p) { return lower(s).find(lower(p)) != Str::npos; }
+bool has_wildcards(const Str& p) { return p.find_first_of("%?") != Str::npos; }
+// Words end at spaces, at , ; ( ) " and at a full stop or the like with a space behind it. US-1234, W1AW/P and 14.074 are one word.
+static bool word_gap(const Str& s, size_t i) {
+    if (i >= s.size()) return true;
+    unsigned char c = s[i];
+    if (c <= ' ' || strchr(",;()\"", c)) return true;
+    return strchr(".:!?", c) && (i + 1 >= s.size() || (unsigned char)s[i + 1] <= ' ');
+}
+static bool word_start(const Str& s, size_t i) { return i == 0 || word_gap(s, i - 1); }
+static size_t next_char(const Str& s, size_t i) {   // UTF-8
+    do i++; while (i < s.size() && ((unsigned char)s[i] & 0xC0) == 0x80);
+    return i;
+}
+static size_t fit(const Str& s, size_t i, const Str& part) {   // end of `part` (may hold ?) at i, or npos
+    for (char c : part) {
+        if (i >= s.size()) return Str::npos;
+        if (c == '?') i = next_char(s, i);
+        else if (s[i] == c) i++;
+        else return Str::npos;
+    }
+    return i;
+}
+bool find_wild(const Str& text, const Str& pattern, size_t from, bool match_case, size_t& at, size_t& len) {
+    const Str s = match_case ? text : lower(text), p = match_case ? pattern : lower(pattern);
+    StrVec parts = split(p, '%', true);
+    if (parts.empty()) {   // only %: everything
+        at = from; len = s.size() - std::min(from, s.size());
+        return from == 0;
+    }
+    const bool open_l = p.front() == '%', open_r = p.back() == '%';
+    for (size_t i = from; i < s.size(); i = next_char(s, i)) {
+        if (!open_l && !word_start(s, i)) continue;
+        size_t e = fit(s, i, parts[0]);
+        if (e == Str::npos) continue;
+        bool ok = parts.size() > 1 || open_r || word_gap(s, e);
+        for (size_t k = 1; k < parts.size(); k++) {   // each next part at the first place it fits
+            ok = false;
+            for (size_t j = e; j < s.size(); j = next_char(s, j)) {
+                size_t x = fit(s, j, parts[k]);
+                if (x == Str::npos || (k + 1 == parts.size() && !open_r && !word_gap(s, x))) continue;
+                e = x; ok = true;
+                break;
+            }
+            if (!ok) break;
+        }
+        if (!ok) continue;
+        if (open_l) while (i > from && !word_start(s, i)) i--;   // an outer % takes the rest of its word
+        if (open_r) while (!word_gap(s, e)) e++;
+        at = i; len = e - i;
+        return true;
+    }
+    return false;
+}
+bool matches(const Str& s, const Str& p) {
+    size_t at, len;
+    return has_wildcards(p) ? find_wild(s, p, 0, false, at, len) : icontains(s, p);
+}
+Str like_pattern(const Str& p) {
+    Str o = "%";
+    for (char c : p) {
+        if (c == '_' || c == '\\') o += '\\';
+        o += c == '?' ? '_' : c;
+    }
+    return o + "%";
+}
 Str replace_all(Str s, const Str& from, const Str& to) {
     if (from.empty()) return s;
     size_t pos = 0;
