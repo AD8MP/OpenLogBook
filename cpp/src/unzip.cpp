@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -61,7 +62,7 @@ std::vector<Entry> directory(std::ifstream& f) {
 // Where the unpacked bytes go: keeps the last 32 KB for back references, counts and checksums as it writes.
 class Sink {
 public:
-    Sink(std::ofstream& f, uint64_t limit) : f_(f), buf_(KEEP + ROOM), limit_(limit) {
+    Sink(std::ostream& f, uint64_t limit) : f_(f), buf_(KEEP + ROOM), limit_(limit) {
         for (uint32_t i = 0; i < 256; i++) {
             uint32_t c = i;
             for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
@@ -91,7 +92,7 @@ public:
     uint32_t crc() const { return ~crc_; }
 private:
     static constexpr size_t KEEP = 32768, ROOM = 1 << 20;
-    std::ofstream& f_;
+    std::ostream& f_;
     std::vector<uint8_t> buf_;
     size_t n_ = 0, done_ = 0;
     uint64_t total_ = 0, limit_;
@@ -102,7 +103,7 @@ private:
 // The packed bytes of one member, read in pieces and taken out bit by bit.
 class Bits {
 public:
-    Bits(std::ifstream& f, uint64_t left) : f_(f), buf_(1 << 18), left_(left) {}
+    Bits(std::istream& f, uint64_t left) : f_(f), buf_(1 << 18), left_(left) {}
     uint32_t peek(int n) { need(n); return (uint32_t)(hold_ & ((1ull << n) - 1)); }
     void drop(int n) { if (n > have_) bad("it ends too early"); hold_ >>= n; have_ -= n; }
     uint32_t get(int n) { uint32_t v = peek(n); drop(n); return v; }
@@ -120,7 +121,7 @@ private:
             have_ += 8;
         }
     }
-    std::ifstream& f_;
+    std::istream& f_;
     std::vector<uint8_t> buf_;
     uint64_t left_, hold_ = 0;
     size_t pos_ = 0, end_ = 0;
@@ -214,6 +215,16 @@ void inflate(Bits& in, Sink& out) {
     }
 }
 }  // namespace
+
+Str inflate_bytes(const Str& packed) {
+    std::istringstream src(packed);
+    std::ostringstream dst;
+    Sink out(dst, 1ull << 31);
+    Bits in(src, packed.size());
+    inflate(in, out);
+    out.flush();
+    return dst.str();
+}
 
 StrVec zip_names(const Str& zip) {
     auto f = open_zip(zip);

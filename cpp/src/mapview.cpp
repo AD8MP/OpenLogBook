@@ -1,4 +1,5 @@
 #include "mapview.h"
+#include "unzip.h"
 #include "app.h"
 #include "backup.h"
 #include "qrz.h"
@@ -82,7 +83,8 @@ static World& world() {
     static bool tried = false;
     if (tried) return w;
     tried = true;
-    Str text = load_resource(L"WORLDMAP");
+    Str text;   // built in packed (raw deflate of worldmap.json), or a worldmap.json beside the exe
+    try { text = inflate_bytes(load_resource(L"WORLDMAP")); } catch (std::exception&) {}
     if (text.empty()) u::read_file(u::path_join(u::app_dir(), "worldmap.json"), text);
     bool ok = false;
     Json j = Json::parse(text, &ok);

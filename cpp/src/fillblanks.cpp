@@ -322,12 +322,16 @@ private:
                            "changed. You can undo this with Edit > Undo."))
             return false;
         std::vector<long long> ids;
-        for (auto& kv : by_id) ids.push_back(kv.first);
+        StrVec cols;   // every field this may fill in
+        for (auto& kv : by_id) {
+            ids.push_back(kv.first);
+            for (auto& f : kv.second) if (std::find(cols.begin(), cols.end(), f.first) == cols.end()) cols.push_back(f.first);
+        }
         App* app = app_;
         HWND me = hwnd;
         ui::enable(go_, false);
         try {
-            undo::save(app->log->cfg->conn(), *app->log, "log", "fill blanks (" + plural(ids.size(), "contact") + ")", ids, false);
+            undo::save(app->log->cfg->conn(), *app->log, "log", "fill blanks (" + plural(ids.size(), "contact") + ")", ids, false, cols);
         } catch (std::exception& e) {
             warn(this, Str("The contacts could not be kept for Undo, so nothing was changed.\n\n") + e.what());
             return false;

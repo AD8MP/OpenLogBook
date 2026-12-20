@@ -3,7 +3,7 @@
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "openlogbook.manifest"
 SPLASH      RCDATA "../../icons/hamlog.png"
 GUIDE       RCDATA "guide.txt"
-WORLDMAP    RCDATA "../assets/worldmap.json"
+WORLDMAP    RCDATA "../assets/worldmap.deflate"
 MAP_NATURAL RCDATA "../assets/mapimages/natural.jpg"
 MAP_HYPSO   RCDATA "../assets/mapimages/hypsometric.jpg"
 MAP_GRAY    RCDATA "../assets/mapimages/relief_gray.jpg"
@@ -11,8 +11,8 @@ MAP_SAT     RCDATA "../assets/mapimages/satellite.jpg"
 MAP_NIGHT   RCDATA "../assets/mapimages/night_lights.jpg"
 
 1 VERSIONINFO
-FILEVERSION 1,46,0,0
-PRODUCTVERSION 1,46,0,0
+FILEVERSION 1,47,0,0
+PRODUCTVERSION 1,47,0,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -22,9 +22,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "AD8MP"
       VALUE "FileDescription", "OpenLogBook amateur radio logbook"
-      VALUE "FileVersion", "1.46.0"
+      VALUE "FileVersion", "1.47.0"
       VALUE "ProductName", "OpenLogBook"
-      VALUE "ProductVersion", "1.46.0"
+      VALUE "ProductVersion", "1.47.0"
       VALUE "OriginalFilename", "openlogbook.exe"
     END
   END

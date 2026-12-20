@@ -849,7 +849,7 @@ private:
         std::vector<long long> ids;
         for (auto i : which)
             for (auto& q : cards_[i]) ids.push_back(u::to_int(u::get(q, "id")).value_or(0));
-        undo::save(app_->log->cfg->conn(), *app_->log, "log", "mark QSL sent (" + std::to_string(ids.size()) + ")", ids, false);
+        undo::save(app_->log->cfg->conn(), *app_->log, "log", "mark QSL sent (" + std::to_string(ids.size()) + ")", ids, false, {"qsl_sent", "qslsdate"});
         app_->undo_changed();
         for (auto i : which)
             for (auto& q : cards_[i]) app_->log->update_qso(u::to_int(u::get(q, "id")).value_or(0), upd);

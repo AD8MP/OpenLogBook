@@ -19,7 +19,7 @@ cpp\build.bat
 The script:
 
 - Compiles everything in `src\`.
-- Embeds `res\openlogbook.rc`: icon, comctl32 v6 / DPI-aware / UTF-8 manifest, version info, and the map data from `assets\`.
+- Embeds `res\openlogbook.rc`: icon, comctl32 v6 / DPI-aware / UTF-8 manifest, version info, and the map data from `assets\` (`worldmap.deflate` is `worldmap.json` packed as raw deflate; a `worldmap.json` beside the exe is read instead if the built-in one is missing). The exe is linked with `-s -Wl,--gc-sections`.
 - Links a static exe and writes `..\openlogbook.exe`, plus `..\libsqlite3-0.dll`.
 
 To get one exe with no DLL, put the SQLite amalgamation (`sqlite3.c` and `sqlite3.h` from sqlite.org) in `third_party\`. The script then compiles SQLite into the exe instead.

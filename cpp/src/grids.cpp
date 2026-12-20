@@ -193,7 +193,8 @@ private:
         long long done = 0;
         std::vector<long long> ids;
         for (auto& kv : by_id) ids.push_back(kv.first);
-        undo::save(app_->log->cfg->conn(), *app_->log, "log", "grid update (" + std::to_string(ids.size()) + " contacts)", ids, false);
+        undo::save(app_->log->cfg->conn(), *app_->log, "log", "grid update (" + std::to_string(ids.size()) + " contacts)", ids, false,
+                   {"gridsquare", "my_gridsquare", "lat", "lon", "distance"});
         Tx tx(app_->log->conn);   // all or nothing
         for (auto& [id, list] : by_id) {
             auto q = app_->log->get_qso(id);

@@ -2116,7 +2116,7 @@ void App::mark(const Str& field, const Str& date_field) {
     if (ids.empty()) return;
     static const std::map<Str, Str> what = {{"qsl_sent", "paper QSL sent"}, {"qsl_rcvd", "paper QSL received"},
                                             {"lotw_qsl_rcvd", "LoTW confirmed"}, {"eqsl_qsl_rcvd", "eQSL confirmed"}};
-    undo::save(log->cfg->conn(), *log, "log", "mark " + u::get(what, field, field) + " (" + std::to_string(ids.size()) + ")", ids, false);
+    undo::save(log->cfg->conn(), *log, "log", "mark " + u::get(what, field, field) + " (" + std::to_string(ids.size()) + ")", ids, false, {field, date_field});
     undo_changed();
     for (auto id : ids) {
         Row upd = {{field, "Y"}};

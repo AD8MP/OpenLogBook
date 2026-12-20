@@ -1,4 +1,5 @@
 #include "undo.h"
+#include <algorithm>
 
 namespace undo {
 namespace {
@@ -18,6 +19,10 @@ void prune(Db& store, const Str& scope) {
         if (total <= KEEP_ROWS || steps <= 1) break;
         store.run("DELETE FROM undo WHERE n=(SELECT MIN(n) FROM undo)");
     }
+    // the room of forgotten steps is given back once it is over 4 MB and more than half the file
+    long long pages = u::to_int(store.scalar("PRAGMA page_count", {}, "0")).value_or(0);
+    long long freep = u::to_int(store.scalar("PRAGMA freelist_count", {}, "0")).value_or(0);
+    if (freep * 4096 > 4 << 20 && freep * 2 > pages) try { store.exec("VACUUM"); } catch (std::exception&) {}
 }
 }  // namespace
 
@@ -35,7 +40,36 @@ void save_rows(Db& store, const Str& scope, const Str& label, const std::vector<
     prune(store, scope);
 }
 
-void save(Db& store, LogDB& log, const Str& scope, const Str& label, const std::vector<long long>& ids, bool deleting) {
+void save(Db& store, LogDB& log, const Str& scope, const Str& label, const std::vector<long long>& ids, bool deleting,
+          StrVec cols) {
+    if (!cols.empty() && !deleting) {   // only the fields that change: {"cols": [...], "rows": [[id, value, ...], ...]}
+        for (Str c : {"updated", "qrzcom_qso_upload_status"}) cols.push_back(c);
+        StrVec keep;
+        for (auto& c : cols) if ((is_qso_column(c) || c == "updated") && std::find(keep.begin(), keep.end(), c) == keep.end()) keep.push_back(c);
+        if (ids.empty()) return;
+        Str sel = "id";
+        Json names = Json::array(), arr = Json::array();
+        for (auto& c : keep) { sel += "," + sql_quote_ident(c); names.push(Json(c)); }
+        for (size_t i = 0; i < ids.size(); i += 500) {
+            StrVec marks;
+            Params p;
+            for (size_t k = i; k < ids.size() && k < i + 500; k++) { marks.push_back("?"); p.push_back(ids[k]); }
+            for (auto& r : log.conn.query("SELECT " + sel + " FROM qso WHERE id IN (" + u::join(marks, ",") + ")", p)) {
+                Json one = Json::array();
+                one.push(Json(r["id"]));
+                for (auto& c : keep) one.push(Json(r[c]));
+                arr.push(one);
+            }
+        }
+        Json o = Json::object();
+        o["cols"] = names;
+        o["rows"] = arr;
+        ensure(store);
+        store.run("INSERT INTO undo (scope, at, label, kind, nrows, rows) VALUES (?,?,?,?,?,?)",
+                  {scope, u::utc_str("%Y-%m-%d %H:%M:%S"), label, Str("fields"), (long long)arr.a.size(), o.dump()});
+        prune(store, scope);
+        return;
+    }
     std::vector<Row> rows;
     rows.reserve(ids.size());
     for (size_t i = 0; i < ids.size(); i += 500) {   // in blocks: one query per 500 contacts
@@ -57,6 +91,26 @@ Str undo_last(Db& store, LogDB& log, const Str& scope, std::vector<long long>* i
     auto step = store.one("SELECT n, label, kind, rows FROM undo WHERE scope=? ORDER BY n DESC LIMIT 1", {scope});
     if (!step) return "";
     bool ok = true;
+    if ((*step)["kind"] == "fields") {   // some fields of contacts: put back as they were
+        Json o = Json::parse((*step)["rows"], &ok);
+        if (!ok || o["cols"].t != Json::Array || o["rows"].t != Json::Array) throw DbError("The undo information is damaged.");
+        Str sets;
+        for (auto& c : o["cols"].a) sets += (sets.empty() ? "" : ",") + sql_quote_ident(c.str()) + "=?";
+        Tx tx(log.conn);
+        for (auto& r : o["rows"].a) {
+            if (r.a.size() != o["cols"].a.size() + 1) continue;
+            long long id = u::to_int(r.a[0].str()).value_or(0);
+            if (!id || !log.conn.one("SELECT id FROM qso WHERE id=?", {id})) continue;   // deleted since
+            Params p;
+            for (size_t i = 1; i < r.a.size(); i++) p.push_back(r.a[i].str());
+            p.push_back(id);
+            log.conn.run("UPDATE qso SET " + sets + " WHERE id=?", p);
+            if (ids) ids->push_back(id);
+        }
+        tx.commit();
+        store.run("DELETE FROM undo WHERE n=?", {u::to_int((*step)["n"]).value_or(0)});
+        return (*step)["label"];
+    }
     Json arr = Json::parse((*step)["rows"], &ok);
     if (!ok || arr.t != Json::Array) throw DbError("The undo information is damaged.");
     static const StrVec extra = {"created", "updated"};

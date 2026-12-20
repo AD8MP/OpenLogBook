@@ -74,7 +74,8 @@ void LogDB::init() {
     conn.exec("CREATE TABLE IF NOT EXISTS qso (\n id INTEGER PRIMARY KEY AUTOINCREMENT,\n " + u::join(cols, ",\n ") +
               ",\n created TEXT DEFAULT '',\n updated TEXT DEFAULT ''\n);\n"
               "CREATE INDEX IF NOT EXISTS idx_qso_call ON qso(call);\n"
-              "CREATE INDEX IF NOT EXISTS idx_qso_date ON qso(qso_date, time_on);");
+              "CREATE INDEX IF NOT EXISTS idx_qso_date ON qso(qso_date, time_on);\n"
+              "CREATE INDEX IF NOT EXISTS idx_qso_dxcc ON qso(dxcc, band, mode, submode);");   // new country / band / mode
     std::set<Str> existing;
     for (auto& r : conn.query("PRAGMA table_info(qso)")) existing.insert(r["name"]);
     for (auto& c : QSO_COLUMNS())
@@ -168,10 +169,13 @@ long long LogDB::count() { return std::stoll(conn.scalar("SELECT COUNT(*) FROM q
 WorkedStatus LogDB::worked_status(const Str& dxcc, const Str& band, const Str& mode) {
     WorkedStatus r;
     if (dxcc.empty()) return r;
-    auto rows = conn.query("SELECT band, mode, submode FROM qso WHERE dxcc=?", {dxcc});
-    if (rows.empty()) { r.new_dxcc = true; return r; }
-    if (!band.empty()) { r.new_band = true; for (auto& x : rows) if (x["band"] == band) { r.new_band = false; break; } }
-    if (!mode.empty()) { r.new_mode = true; for (auto& x : rows) if (x["mode"] == mode || x["submode"] == mode) { r.new_mode = false; break; } }
+    // answered from the index, instead of every contact with that country coming back here
+    auto n = conn.one("SELECT EXISTS(SELECT 1 FROM qso WHERE dxcc=?) AS n, EXISTS(SELECT 1 FROM qso WHERE dxcc=? AND band=?) AS b, "
+                      "EXISTS(SELECT 1 FROM qso WHERE dxcc=? AND (mode=? OR submode=?)) AS m", {dxcc, dxcc, band, dxcc, mode, mode});
+    auto num = [&](const char* k) { return n ? u::to_int(u::get(*n, k)).value_or(0) : 0; };
+    if (!num("n")) { r.new_dxcc = true; return r; }
+    r.new_band = !band.empty() && !num("b");
+    r.new_mode = !mode.empty() && !num("m");
     return r;
 }
 

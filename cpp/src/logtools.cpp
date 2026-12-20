@@ -472,7 +472,7 @@ private:
         enable(go_, false);
         set_text(prev_, "Updating...");
         try {
-            undo::save(app->log->cfg->conn(), *app->log, "log", label, list, false);
+            undo::save(app->log->cfg->conn(), *app->log, "log", label, list, false, {c});
         } catch (std::exception& e) {
             warn(this, Str("The contacts could not be kept for Undo, so nothing was changed.\n\n") + e.what());
             preview();

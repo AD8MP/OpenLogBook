@@ -1,6 +1,6 @@
 #pragma once
 // ARRL / RAC section map and section checklist for the Winter Field Day and ARRL Field Day windows.
-// Shapes come from the state/province outlines in assets/worldmap.json; states that hold several sections are divided
+// Shapes come from the state/province outlines in assets/worldmap.json (built in packed, as worldmap.deflate); states that hold several sections are divided
 // along approximate lines (the map has no county borders).
 #include "ui.h"
 #include <functional>

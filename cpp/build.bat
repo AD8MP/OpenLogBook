@@ -9,7 +9,7 @@ where g++ >nul 2>nul || (echo g++ not found - install MinGW-w64 ^(winget install
 if not exist build mkdir build
 rem HAMLOG_OUT: write the exe somewhere else (e.g. while openlogbook.exe is running)
 if defined HAMLOG_OUT (set "OUT=%HAMLOG_OUT%") else (set OUT=..\openlogbook.exe)
-set CXXFLAGS=-std=c++17 -O2 -Wall -Wextra -Wno-missing-field-initializers -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
+set CXXFLAGS=-std=c++17 -O2 -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 set SRCS=util sqlite database fields_gen bands adif net cat radios_gen unzip datasources qrz backup ui mapview splash app dialogs qsl spots clusters spotpost lan lan_ui wfd sectmap grids guide undo logtools fillblanks wsjtx propwin timestats hears main
 set OBJS=
 for %%f in (%SRCS%) do (
@@ -41,6 +41,7 @@ if not exist build\nomanifest\default-manifest.o (
   gcc -c build\nomanifest\empty.c -o build\nomanifest\default-manifest.o || exit /b 1
 )
 echo Linking %OUT%
-g++ -Bbuild\nomanifest\ -municode -mwindows -static -o %OUT% %OBJS% build\openlogbook_res.o %SQLITE% ^
+rem -s and --gc-sections: no debug symbols and no unused code in the exe (a third smaller)
+g++ -Bbuild\nomanifest\ -municode -mwindows -static -s -Wl,--gc-sections -o %OUT% %OBJS% build\openlogbook_res.o %SQLITE% ^
   -lgdiplus -lwinhttp -lcomctl32 -lws2_32 -lsetupapi -lshlwapi -luxtheme -lole32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -ladvapi32 || exit /b 1
 echo Built %OUT%
