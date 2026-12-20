@@ -473,6 +473,14 @@ OpenLogBook remembers the choice for next time.
 ## Using a spot
 **Click a station once.** OpenLogBook clears the form, fills in the callsign, frequency, mode and park or summit, looks the station up, and tunes your radio if it is connected. With the keyboard, use the arrow keys and press **Enter**.
 
+**One station, several programs.** When you click a POTA, SOTA or Tiles spot, OpenLogBook also looks for that station's other spots, and fills in all of them: the parks in **Their POTA**, the summit in **Their SOTA**, and the tile in **Comment**. So a station in a park and on a summit at once is logged for both, whichever spot you click.
+
+- Spots from the last hour count, also when the boxes, **Band**, **Mode** or **Max age** hide them. W1ABC and W1ABC/P count as the same station.
+- References from before the station moved to another park or summit are left out, and so are those reported QRT.
+- The **Grid** is the tile's or summit's, if there is one, because it is more exact than the park's.
+
+Look at the boxes before you log, as you would with any spot: they say what others reported.
+
 **Anything you had not logged yet is cleared**, so log the current contact first.
 
 ## Finding the right ones

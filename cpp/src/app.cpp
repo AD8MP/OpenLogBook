@@ -1402,6 +1402,22 @@ std::set<Str> App::carry_fields() {
     }
     return std::set<Str>(DEFAULT_CARRY.begin(), DEFAULT_CARRY.end());
 }
+// A Comment carried forward goes without what the program wrote in it for the last station: its tile, and from a saved
+// contact also its parks and summits ("POTA US-1234 Name; SOTA W8M/UP-001 Name").
+static Str comment_to_carry(const Str& c, bool saved) {
+    static const std::regex tile("^Tiles on the Air [A-Z]{2}[0-9]{2}"), place("^(POTA [A-Z0-9]{1,4}-[0-9]{4,5}|SOTA [A-Z0-9]{1,8}/[A-Z]{2}-[0-9]{3}|WWFF [A-Z0-9]{1,4}FF-[0-9]{4})( |,|$)");
+    Str out, rest = c;
+    bool cut = false;
+    for (;;) {
+        size_t i = rest.find("; ");
+        Str part = rest.substr(0, i);
+        if (std::regex_search(part, tile) || (saved && std::regex_search(part, place))) cut = true;
+        else out += (out.empty() ? "" : "; ") + part;
+        if (i == Str::npos) break;
+        rest = rest.substr(i + 2);
+    }
+    return cut ? out : c;
+}
 void App::carry_from_log() {
     auto carry = carry_fields();
     for (auto k : {"call", "date", "time_on", "time_off", "freq", "band", "mode"}) carry.erase(k);
@@ -1411,13 +1427,14 @@ void App::carry_from_log() {
     for (auto& k : carry) {
         if (k == "notes") set("notes", u::get(*row, "notes"));
         else if (fld.count(k) && !u::get(*row, k).empty()) {
-            set(k, (*row)[k]);
+            set(k, k == "comment" ? comment_to_carry((*row)[k], true) : (*row)[k]);
             if (in(LOOKUP_FILL, k)) autofill_[k] = (*row)[k];
         }
     }
 }
 void App::clear_form() {
     strip_place_note();   // a Comment carried forward goes without the last station's park
+    { Str c = get("comment"), k = comment_to_carry(c, false); if (k != c) set("comment", k); }
     auto keep = carry_fields();
     keep.erase("call");
     std::map<Str, Str> carried;
@@ -2930,11 +2947,25 @@ void App::use_spot(const Spot& s) {
         set("mode", s.mode);
         mode_changed();
     }
-    if (s.type == "POTA") set("pota_ref", s.ref);
-    if (s.type == "SOTA") set("sota_ref", s.ref);
-    if (u::starts(get("comment"), "Tiles on the Air ")) set("comment", "");   // carried forward from the last tile
-    if (s.type == "Tiles" && !s.ref.empty()) set("comment", "Tiles on the Air " + s.ref);
-    if (!s.grid.empty()) set("gridsquare", s.grid);   // where the station is now, not its home
+    // the clicked spot, and what the same station is spotted for besides: a park on a summit, a tile in a park
+    auto on = spot_also(s);
+    on.insert(on.begin(), {s.type, s.ref, s.grid});
+    Str grid, grid_from;
+    for (auto& r : on) {
+        if (r.type == "POTA") set("pota_ref", r.refs);
+        if (r.type == "SOTA") set("sota_ref", r.refs);
+        if (r.type == "Tiles" && !r.refs.empty()) {
+            Str c = u::trim(get("comment"));
+            set("comment", (c.empty() ? c : c + "; ") + "Tiles on the Air " + r.refs);
+        }
+        // where the station is now, not its home: a tile or summit says it better than a whole park
+        auto rank = [](const Str& t) { return t == "Tiles" ? 3 : t == "SOTA" ? 2 : 1; };
+        if (!r.grid.empty() && (grid.empty() || rank(r.type) > rank(grid_from))) { grid = r.grid; grid_from = r.type; }
+    }
+    if (!grid.empty()) {
+        set("gridsquare", grid);
+        if (grid_from != "POTA") their_park_ = first_park("pota_ref");   // so the park's grid does not replace it
+    }
     update_dupe();
     do_lookup(true);
     std::shared_ptr<Rig> rig;

@@ -2,11 +2,13 @@
 #pragma once
 #include "ui.h"
 
+struct SpotRef { Str type, refs, grid; };   // POTA, SOTA or Tiles; the references with commas; where that is
 struct Spot {
     Str call, name, country, grid;   // the station heard
     Str de, comment;
     Str type;                        // POTA, SOTA, Tiles or DX
     Str ref, place;                  // park(s) / summit / tile, and its name
+    std::vector<SpotRef> refs;       // every POTA, SOTA and Tiles reference the report names, not only the type it is listed under
     Str raw_mode, mode;              // as reported / as on the New contact form ("" = not known)
     double mhz = 0;                  // 0 = not reported
     double lat = 0, lon = 0;
@@ -31,5 +33,8 @@ struct SpotView {
 };
 SpotView* new_spot_window(App* app);
 SpotView* new_spot_dock(App* app, ui::Grid* g);
+// What else the station is on the air for, from its other spots in the last hour: the references of the other two of
+// POTA, SOTA and Tiles. Hidden spots count too. Empty for a plain DX spot.
+std::vector<SpotRef> spot_also(const Spot& s);
 std::vector<Spot> spots_shown();   // the spots in the spotter's list now (empty if the spotter is off)
 void open_spot_map(App* app);   // the spots in the spotter's list on a world map (App::spot_map)   // fills g from row 1; deleting it removes the controls

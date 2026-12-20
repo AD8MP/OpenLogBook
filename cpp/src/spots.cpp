@@ -54,6 +54,12 @@ static Str one_line(Str s) {
     for (char& c : s) if ((unsigned char)c < 32) c = ' ';
     return u::trim(s);
 }
+static Str clean_grid(Str g) {   // "" unless it is a real grid square of 4 or 6 characters
+    g = g.substr(0, 6);
+    if (g.size() < 4) return "";
+    g = u::upper(g.substr(0, 4)) + u::lower(g.substr(4));
+    return grid_to_latlon(g) ? g : "";
+}
 bool parse_spots(const Str& text, std::vector<Spot>& out) {
     bool ok = false;
     Json j = Json::parse(text, &ok);
@@ -86,28 +92,92 @@ bool parse_spots(const Str& text, std::vector<Spot>& out) {
                 Str a = r["activity"].str();
                 if (a == "POTA" || a == "SOTA" || a == "Tiles") { s.type = a; break; }
             }
-        if (s.type != "DX") {
+        for (Str t : {"POTA", "SOTA", "Tiles"}) {
             StrVec refs, names;
+            Str grid;
             for (auto& r : x["activity_refs"].a) {
-                if (r["activity"].str() != s.type) continue;
+                if (r["activity"].str() != t) continue;
                 Str id = u::upper(one_line(r["id"].str())), nm = one_line(r["name"].str());
-                if (id.empty()) continue;
+                if (id.empty() || std::find(refs.begin(), refs.end(), id) != refs.end()) continue;
                 refs.push_back(id);
                 if (!nm.empty() && nm != id) names.push_back(nm);
-                if (s.grid.empty()) s.grid = one_line(r["grid"].str());
+                if (grid.empty()) grid = one_line(r["grid"].str());
             }
-            s.ref = u::join(refs, ",");
-            s.place = u::join(names, ", ");
-            if (s.grid.empty()) s.grid = one_line(x["dx_grid"].str());
-            s.grid = s.grid.substr(0, 6);
-            if (s.grid.size() >= 4) {
-                s.grid = u::upper(s.grid.substr(0, 4)) + u::lower(s.grid.substr(4));
-                if (!grid_to_latlon(s.grid)) s.grid.clear();
-            } else s.grid.clear();
+            if (t == s.type) {
+                s.ref = u::join(refs, ",");
+                s.place = u::join(names, ", ");
+                if (grid.empty()) grid = one_line(x["dx_grid"].str());
+                s.grid = grid = clean_grid(grid);
+            }
+            if (!refs.empty()) s.refs.push_back({t, u::join(refs, ","), clean_grid(grid)});
         }
         out.push_back(s);
     }
     return true;
+}
+
+// ------------------------------------------------------------------ one station, several programs
+// The newest POTA, SOTA and Tiles references heard for each station (W1ABC and W1ABC/P are the same one), kept apart
+// from the list, which hides and replaces spots.
+struct Heard {
+    Str refs, grid;
+    int64_t time = 0;    // newest report
+    int64_t moved = 0;   // when it changed to the references it has now; 0 = it has had them all along
+    bool gone = false;   // reported QRT
+};
+static std::map<Str, std::map<Str, Heard>> g_heard;   // base call -> type -> references
+static bool share_ref(const Str& a, const Str& b) {
+    for (auto& x : u::split(a, ',', true)) for (auto& y : u::split(b, ',', true)) if (x == y) return true;
+    return false;
+}
+static void note_refs(const Spot& s) {
+    for (auto& r : s.refs) {
+        Heard& h = g_heard[base_call(s.call)][r.type];
+        if (s.time < h.time) continue;
+        h.time = s.time;
+        h.gone = s.qrt;
+        if (s.qrt && !h.refs.empty()) continue;
+        if (!h.refs.empty() && !share_ref(h.refs, r.refs)) h.moved = s.time;
+        h.refs = r.refs;
+        if (!r.grid.empty() || h.moved == s.time) h.grid = r.grid;
+    }
+}
+static void forget_refs(int64_t before) {
+    for (auto it = g_heard.begin(); it != g_heard.end();) {
+        for (auto t = it->second.begin(); t != it->second.end();) t = t->second.time < before ? it->second.erase(t) : std::next(t);
+        it = it->second.empty() ? g_heard.erase(it) : std::next(it);
+    }
+}
+std::vector<SpotRef> spot_also(const Spot& s) {
+    std::vector<SpotRef> out;
+    if (s.type == "DX") return out;
+    auto st = g_heard.find(base_call(s.call));
+    const Heard* own = nullptr;
+    if (st != g_heard.end()) {
+        auto o = st->second.find(s.type);
+        if (o != st->second.end()) own = &o->second;
+    }
+    bool old = own && !share_ref(own->refs, s.ref);   // it has gone to another park since this spot
+    auto here = grid_to_latlon(s.grid);
+    for (Str t : {"POTA", "SOTA", "Tiles"}) {
+        if (t == s.type) continue;
+        SpotRef r;
+        for (auto& x : s.refs) if (x.type == t) r = x;   // named in this very spot
+        if (st != g_heard.end() && !old) {
+            auto i = st->second.find(t);
+            if (i != st->second.end()) {
+                const Heard& h = i->second;
+                if (h.gone) r = SpotRef();
+                else if (h.moved <= s.time && (!own || h.time >= own->moved)) {   // not from before or after a move
+                    auto there = grid_to_latlon(h.grid);
+                    bool apart = here && there && path_info(here->lat, here->lon, there->lat, there->lon).dist_km > 200;   // one call, two stations
+                    if (!apart) r = {t, h.refs, h.grid};
+                }
+            }
+        }
+        if (!r.refs.empty()) out.push_back(r);
+    }
+    return out;
 }
 
 // ------------------------------------------------------------------ spot map
@@ -361,6 +431,8 @@ private:
     }
     static Str key_of(const Spot& s) { return s.call + "|" + s.type + "|" + freq_to_band(s.mhz) + "|" + s.mode; }
     void from_cluster(Spot s) {
+        if (s.type != "DX" && !s.ref.empty()) s.refs = {{s.type, s.ref, ""}};
+        note_refs(s);
         bool known = false;
         same_station(s, [&](Spot& e) {   // keep the fuller entry, refresh its time
             known = true;
@@ -371,7 +443,7 @@ private:
                 e.qrt = s.qrt;
                 if (!s.comment.empty()) e.comment = s.comment;
             }
-            if (e.type == "DX" && s.type != "DX") { e.type = s.type; e.ref = s.ref; }
+            if (e.type == "DX" && s.type != "DX") { e.type = s.type; e.ref = s.ref; e.refs = s.refs; }
             return false;
         });
         if (known) return;
@@ -385,6 +457,7 @@ private:
     }
     void from_spothole(Spot s) {
         s.via = "Spothole";
+        note_refs(s);
         same_station(s, [&](Spot& e) {   // a cluster was first: this report has the name and park as well
             if (u::contains(e.via, "Spothole")) return false;
             s.via += ", " + e.via;
@@ -413,7 +486,7 @@ private:
         busy_ = true;
         last_try_ = now;
         ui::enable(refresh_, false);
-        Str url = FEED;
+        Str url = u::env("HAMLOG_SPOT_URL").empty() ? Str(FEED) : u::env("HAMLOG_SPOT_URL");   // a local server in tests
         if (newest_ > 0) url += u::fmt("&received_since=%.6f", newest_);
         else url += u::fmt("&max_age=%d", MAX_AGE_S);
         using R = std::pair<Str, std::vector<Spot>>;   // error, spots
@@ -429,7 +502,8 @@ private:
             [this, alive](R r) { if (*alive) got(r.first, r.second); },
             [this, alive](const Str& e) { if (*alive) got(e, {}); });
     }
-    void got(const Str& err, const std::vector<Spot>& in) {
+    void got(const Str& err, std::vector<Spot> in) {
+        std::stable_sort(in.begin(), in.end(), [](const Spot& a, const Spot& b) { return a.time < b.time; });   // as they happened
         busy_ = false;
         error_ = err;
         next_ = u::mono_seconds() + (err.empty() ? POLL_S : 2 * POLL_S);
@@ -469,6 +543,7 @@ private:
             if (now - it->second.time > MAX_AGE_S) it = spots_.erase(it);
             else ++it;
         }
+        forget_refs(now - MAX_AGE_S);
         // keep the highlighted station highlighted
         Str sel_call, sel_type;
         auto sel = list_.selected();
