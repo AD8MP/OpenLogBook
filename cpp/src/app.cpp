@@ -148,6 +148,7 @@ enum MenuId {
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
+    M_CARDS, M_CARDS_DIR, M_EQSL_DL,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
@@ -232,11 +233,13 @@ void App::build_menu() {
     add(f, M_EXP_POTA, "Export POTA activation logs (pota.app upload)...");
     add(f, M_EXP_SOTA, "Export SOTA log (ADIF / CSV V2)...");
     sep(f);
-    add(f, M_BACKUP_NOW, "Back up now (to backup folder)");
-    add(f, M_BACKUP_AS, "Save a backup copy as...");
-    add(f, M_RESTORE, "Restore log from backup...");
-    add(f, M_BACKUP_SET, "Backup settings...");
-    add(f, M_DATA_FOLDER, "Open data folder");
+    HMENU bk = CreatePopupMenu();
+    add(bk, M_BACKUP_NOW, "Back up now (to backup folder)");
+    add(bk, M_BACKUP_AS, "Save a backup copy as...");
+    add(bk, M_RESTORE, "Restore log from backup...");
+    add(bk, M_BACKUP_SET, "Backup settings...");
+    add(bk, M_DATA_FOLDER, "Open data folder");
+    AppendMenuW(f, MF_POPUP, (UINT_PTR)bk, L"Backup");
     sep(f);
     add(f, M_EXIT, "Exit");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)f, L"File");
@@ -262,36 +265,45 @@ void App::build_menu() {
         for (auto& c : ui::color_schemes()) add(sch, M_SCHEME + i++, c.first);
     }
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)sch, L"Color scheme");
-    sep(vw);
-    add(vw, M_TIME_STATS, "Contacts by time of day...");
-    sep(vw);
-    add(vw, M_SOLAR, "Solar flux && band conditions...");
-    add(vw, M_BANDPLAN, "Band plan...");
-    add(vw, M_HEARS, "Who hears me (PSKReporter / RBN map)...");
-    sep(vw);
     add(vw, M_SMALL, "Small screen (1366 x 768)");
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)vw, L"View");
-    HMENU t = CreatePopupMenu();
-    add(t, M_MAP_CUR, "Map current contact\tF6");
-    add(t, M_MAP_SEL, "Map selected QSOs");
-    add(t, M_MAP_ALL, "Map entire log");
-    add(t, M_MAP_ALLP, "Map entire log with paths");
-    add(t, M_MAP_SHOWN, "Map log's current search/filter");
-    add(t, M_MAP_PLOT, "Plot contacts on map (filters && styles)...");
-    sep(t);
-    add(t, M_CALC, "Distance / bearing calculator...");
-    add(t, M_STATS, "Statistics && awards...");
-    add(t, M_QSL, "QSL card from selected contacts...");
-    add(t, M_RF_EXPOSURE, "RF Exposure...");
+    sep(vw);
     HMENU sp = CreatePopupMenu();
     add(sp, M_SPOTS_OFF, "Off");
     add(sp, M_SPOTS_DOCK, "In the New Contact block");
     add(sp, M_SPOTS_WIN, "In its own window");
     AppendMenuW(sp, MF_SEPARATOR, 0, nullptr);
     add(sp, M_SPOT_MAP, "Map of spots...");
-    AppendMenuW(t, MF_POPUP, (UINT_PTR)sp, L"DX spots");
-    sep(t);
-    add(t, M_GRIDS, "Update grids from POTA parks...");
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)sp, L"DX spots");
+    add(vw, M_SOLAR, "Solar flux && band conditions...");
+    add(vw, M_BANDPLAN, "Band plan...");
+    add(vw, M_HEARS, "Who hears me (PSKReporter / RBN map)...");
+    sep(vw);
+    add(vw, M_CARDS, "eQSL Viewer (My QSL Cards)...");
+    HMENU rp = CreatePopupMenu();
+    add(rp, M_STATS, "Statistics && awards...");
+    add(rp, M_TIME_STATS, "Contacts by time of day...");
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)rp, L"Reports");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)vw, L"View");
+    HMENU mp = CreatePopupMenu();
+    add(mp, M_MAP_CUR, "Map current contact\tF6");
+    add(mp, M_MAP_SEL, "Map selected QSOs");
+    add(mp, M_MAP_ALL, "Map entire log");
+    add(mp, M_MAP_ALLP, "Map entire log with paths");
+    add(mp, M_MAP_SHOWN, "Map log's current search/filter");
+    add(mp, M_MAP_PLOT, "Plot contacts on map (filters && styles)...");
+    sep(mp);
+    add(mp, M_SPOT_MAP, "Map of spots...");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)mp, L"Map");
+    HMENU qs = CreatePopupMenu();
+    add(qs, M_QSL, "QSL card from selected contacts...");
+    sep(qs);
+    add(qs, M_CARDS, "eQSL Viewer (My QSL Cards)...");
+    add(qs, M_EQSL_DL, "Download new cards from eQSL.cc...");
+    add(qs, M_CARDS_DIR, "Open the My QSL Cards folder");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)qs, L"QSL");
+    HMENU t = CreatePopupMenu();
+    add(t, M_CALC, "Distance / bearing calculator...");
+    add(t, M_RF_EXPOSURE, "RF Exposure...");
     add(t, M_WSJTX, "WSJT-X / JTDX link (log their contacts)");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)t, L"Tools");
     HMENU q = CreatePopupMenu();
@@ -313,6 +325,8 @@ void App::build_menu() {
     add(d, M_DATA_PARKS, "Update POTA park list");
     add(d, M_DATA_FCCZIP, "Import FCC l_amat.zip from disk...");
     add(d, M_FCC_WEEKLY, "Update ALL offline data every Monday");
+    sep(d);
+    add(d, M_GRIDS, "Update grids from POTA parks...");
     sep(d);
     add(d, M_DATA_STATUS, "Offline database status");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)d, L"Data");
@@ -419,6 +433,9 @@ void App::build_menu() {
         }
     }
     on_menu(M_QSL, [this]() { open_qsl_card(this, selected_ids()); });
+    on_menu(M_CARDS, [this]() { open_card_viewer(this); });
+    on_menu(M_CARDS_DIR, [this]() { open_cards_folder(this); });
+    on_menu(M_EQSL_DL, [this]() { download_eqsl(this, this); });
     on_menu(M_SPOTS_OFF, [this]() { set_spot_view("off"); });
     on_menu(M_SPOTS_DOCK, [this]() { set_spot_view("dock"); });
     on_menu(M_SPOTS_WIN, [this]() { set_spot_view("window"); });

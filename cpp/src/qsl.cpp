@@ -330,6 +330,10 @@ void qsl_paint(HDC dc, RECT a, const QslCard& c, const Str& style, void* pic) {
 }
 bool qsl_copy(HWND owner, const QslCard& c, const Str& style, void* pic) {
     auto b = render(c, style, pic, QSL_W);
+    return b && copy_bitmap(owner, b.get());
+}
+bool copy_bitmap(HWND owner, void* bitmap) {
+    auto* b = (Bitmap*)bitmap;
     if (!b) return false;
     const int w = (int)b->GetWidth(), h = (int)b->GetHeight(), stride = (w * 3 + 3) & ~3;
     // a bottom-up 24-bit DIB for every program
@@ -344,7 +348,7 @@ bool qsl_copy(HWND owner, const QslCard& c, const Str& style, void* pic) {
         bi->biPlanes = 1;
         bi->biBitCount = 24;
         bi->biCompression = BI_RGB;
-        bi->biXPelsPerMeter = bi->biYPelsPerMeter = 11811;   // 300 dpi
+        bi->biXPelsPerMeter = bi->biYPelsPerMeter = (LONG)(b->GetHorizontalResolution() / 0.0254 + 0.5);
         BYTE* dst = (BYTE*)(bi + 1);
         Rect all(0, 0, w, h);
         BitmapData bd;

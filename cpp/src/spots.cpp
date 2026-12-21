@@ -326,7 +326,7 @@ public:
         if (g_live == this) {
             g_live = nullptr;
             if (MapWindow* mw = app_->spot_map) {
-                mw->update_points(g_map_points, "The DX spotter is off, so this map is not updating. Turn it on in Tools > DX spots.", true);
+                mw->update_points(g_map_points, "The DX spotter is off, so this map is not updating. Turn it on in View > DX spots.", true);
                 mw->set_title("OpenLogBook - DX spot map (not updating)");
             }
         }
@@ -565,15 +565,21 @@ private:
         }
         forget_refs(now - MAX_AGE_S);
         // keep the highlighted station highlighted
-        Str sel_call, sel_type;
+        Str sel_call;
         auto sel = list_.selected();
         if (!sel.empty()) {
             const Spot& s = shown_[(size_t)list_.id(sel[0])];
-            sel_call = s.call; sel_type = s.type;
+            sel_call = s.call;
         }
         shown_.clear();
         for (auto& kv : spots_) if (wanted(kv.second)) shown_.push_back(kv.second);
         std::stable_sort(shown_.begin(), shown_.end(), [](const Spot& a, const Spot& b) { return a.time > b.time; });
+        {   // each callsign once: its newest spot, whatever kind it is (POTA, SOTA, Tiles or DX)
+            std::set<Str> seen;
+            std::vector<Spot> one;
+            for (auto& s : shown_) if (seen.insert(u::upper(s.call)).second) one.push_back(std::move(s));
+            shown_ = std::move(one);
+        }
         g_shown = shown_;
         auto home = grid_to_latlon(app_->my_grid());
         Str units = u::get(app_->settings, "units", "mi");
@@ -590,7 +596,7 @@ private:
             if (compact_) rows.push_back({s.call, khz, mode, s.type, s.ref, age, dist, s.country, place, band, utc, s.de, s.comment, s.via});
             else rows.push_back({utc, age, s.type, s.call, khz, band, mode, s.ref, place, s.country, dist, s.de, s.comment, s.via});
             ids.push_back((long long)i);
-            if (keep.empty() && !sel_call.empty() && s.call == sel_call && s.type == sel_type) keep.insert((long long)i);
+            if (keep.empty() && !sel_call.empty() && s.call == sel_call) keep.insert((long long)i);
         }
         list_.set_rows(std::move(rows), std::move(ids));
         list_.select_ids(keep);
@@ -671,7 +677,7 @@ StrVec spot_together(const Spot& s) {
 std::vector<Spot> spots_shown() { return g_live ? g_shown : std::vector<Spot>(); }
 SpotView* new_spot_dock(App* app, Grid* g) { return new SpotDock(app, g); }
 
-// The map of the spots in the list, in its own window; opened from the spotter's Map button or Tools > DX spots.
+// The map of the spots in the list, in its own window; opened from the spotter's Map button or Map > Map of spots.
 void open_spot_map(App* app) {
     if (!app->spot_map) {
         auto* mw = new MapWindow(app, true);
@@ -682,7 +688,7 @@ void open_spot_map(App* app) {
         mw->on_pick = [app](int i) { if (i >= 0 && i < (int)g_map_spots.size()) app->use_spot(g_map_spots[(size_t)i]); };
         mw->on_gone = [app]() { app->spot_map = nullptr; };
         if (g_live) g_live->feed_map();
-        else mw->update_points({}, "The DX spotter is off. Turn it on in Tools > DX spots.");
+        else mw->update_points({}, "The DX spotter is off. Turn it on in View > DX spots.");
     }
     app->spot_map->raise();
 }

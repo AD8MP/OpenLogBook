@@ -512,10 +512,15 @@ private:
         row(p, 10, "Logbook API key", "qrz_logbook_key", false, 34, "QRZ.com > Logbook > Settings");
         live_ = check("Upload each new QSO to QRZ Logbook as it is logged", u::get(s_, "qrz_upload_live") == "1");
         p->add(live_, 11, 1, text_w("Upload each new QSO to QRZ Logbook as it is logged") + S(26), edit_h(), W_, 2);
+        HWND t4 = label("eQSL.cc (download the cards in your inbox: QSL > eQSL Viewer)", f_bold);
+        p->add(t4, 12, 0, text_w("eQSL.cc (download the cards in your inbox: QSL > eQSL Viewer)", f_bold), line_h(f_bold) + S(4), W_, 3, 1,
+               {0, S(10), 0, 0});
+        row(p, 13, "eQSL username", "eqsl_user");
+        row(p, 14, "eQSL password", "eqsl_password", true);
         HWND n = label("Credentials are stored on this computer in data\\config.db (not encrypted).", f_small);
         color(n, GREY);
-        p->add(n, 12, 0, S(500), line_h(f_small) + S(4), W_, 3, 1, {0, S(10), 0, 0});
-        p->row_weight(13, 1);
+        p->add(n, 15, 0, S(500), line_h(f_small) + S(4), W_, 3, 1, {0, S(10), 0, 0});
+        p->row_weight(16, 1);
     }
     // ---------------------------------------------------------------- rig page
     static const std::vector<std::pair<Str, Str>>& IFACES() {

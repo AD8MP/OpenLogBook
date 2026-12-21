@@ -76,3 +76,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.52.0 | 2026-12-21 | Feature | RF Exposure: T2LT antennas 20m-70cm; station Latitude, longitude in Settings > Station replaces the online address lookup (grid square if empty) |
 | 1.53.0 | 2026-12-21 | Feature | QSL card: Copy image to the clipboard; logos from the Logos folder side by side in the bottom left corner, three sizes |
 | 1.54.0 | 2026-12-21 | Feature | Clicking a spot puts every station spotted on the same frequency at the same park, summit, tile or WWFF area in Callsign, separated by commas; WWFF area from the spot fills Their WWFF |
+| 1.55.0 | 2026-12-21 | Feature | eQSL Viewer: My QSL Cards as a scrolling grid in four sizes, find, card window (previous/next, zoom, copy, print), linked to the log with Mark QSL / eQSL received, download from the eQSL.cc inbox; new QSL and Map menus, View > Reports, File > Backup; spot list shows each callsign once (newest) |

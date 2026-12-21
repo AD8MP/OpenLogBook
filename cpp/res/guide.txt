@@ -263,7 +263,7 @@ Enter the reference in the **My** box. It stays there for each following contact
 @File > Export SOTA log | Choose activator, chaser or all, the file format and the dates. The CSV format is the one for the SOTA database website.
 
 ## Correcting grids in older contacts
-**Tools > Update grids from POTA parks** compares the grids in your log with the parks listed in each contact.
+**Data > Update grids from POTA parks** compares the grids in your log with the parks listed in each contact.
 
 1. OpenLogBook gets the park list if it has no recent copy, then shows every grid that differs, with the old grid, the new one and how far it moves.
 2. Use the ticks at the top to choose contacts' grids, your own grids, or only missing grids.
@@ -413,6 +413,31 @@ Programs often shown on QSL cards, listed first when you add them: POTA, SOTA, W
 
 When there are several cards, the **All cards** tick decides whether **Print** and **Mark QSL sent** apply to all of them or only to the one shown.
 
+# eQSL Viewer
+**View > eQSL Viewer** (also in the **QSL** menu) shows the QSL cards you have received as a grid of pictures. They come from the **My QSL Cards** folder beside openlogbook.exe. **QSL > Open the My QSL Cards folder** opens it, and makes it the first time. Put the pictures of your cards there: JPEG, PNG, GIF, BMP or TIFF. To use another folder, choose **File > Change folder...** in the viewer; it is remembered.
+
+## The grid
+- Scroll with the mouse wheel, the scroll bar or Page Up / Page Down.
+- **View > Card size** makes the cards Small, Medium, Large or Extra large. Ctrl + mouse wheel does the same.
+- **View > Order** puts the newest cards first, the oldest first, or sorts them by callsign.
+- **Find** shows only the cards whose callsign or file name has what you type.
+- Under each card is the callsign, date, band and mode, read from the file name, and the contact in your log it matches.
+
+## Naming the files
+The viewer reads the callsign, date (20261220, 2026-12-20 or 261220), time (1518 or 15-18), band (20m) and mode (CW, or 20MFT8 together) from the file name, in any order, separated by _ or spaces. Your own callsign (from Settings > Station) and eQSL record numbers are passed over. For example **W1AW_20261220_1518_20m_CW.jpg** or **W1AW 2026-12-20.png**. A callsign with a / is written with a - instead (**KP4-W1AW**). Cards downloaded from eQSL.cc are named this way. Without a date, a card matches your newest contact with that callsign.
+
+## One card
+Double-click a card (or press Enter) to open it in its own window.
+@Left / Right, Page Up / Down, mouse wheel | The previous or next card in the grid
+@Click | Switch between fitting the window and actual size (also in the View menu)
+@Ctrl+C | Copy the card to the clipboard
+@Ctrl+P | Print it, at its own size (or 5.5 inches wide)
+@File > Open in the picture program | Opens it in your usual picture program
+@Log > Mark QSL card received | Records the card as received (with today's date) for the contact shown under it. Use **Mark eQSL received** for an eQSL. Edit > Undo takes it back.
+
+## Downloading from eQSL.cc
+Enter your eQSL.cc username and password in **Settings > QRZ / HamQTH**. Then choose **QSL > Download new cards from eQSL.cc** (or **File > Download** in the viewer). OpenLogBook gets the list of cards in your eQSL inbox and downloads the ones not yet in the folder. eQSL.cc asks programs to fetch at most 4 card pictures a minute, so 40 new cards take about 10 minutes; you can keep working, and **Cancel** stops it. Afterwards it offers to mark the matching contacts in your log eQSL received. The next download asks only for cards that came in since.
+
 # Import and export
 ## Importing a log
 Choose **File > Import ADIF file** and pick an .adi or .adif file from any logging program. A window shows any fields OpenLogBook does not know by name, and you can choose where to copy them, or just press **Import**.
@@ -420,7 +445,7 @@ Choose **File > Import ADIF file** and pick an .adi or .adif file from any loggi
 - Contacts already in your log are skipped.
 - Their empty boxes can be filled in from the file. Nothing you already have is replaced.
 
-It is wise to choose **File > Back up now** before a large import.
+It is wise to choose **File > Backup > Back up now** before a large import.
 
 ## Exporting
 @Export ADIF - entire log | The file other logging programs and websites accept.
@@ -428,10 +453,10 @@ It is wise to choose **File > Back up now** before a large import.
 @Export ADIF - selected | Only the highlighted contacts.
 @Export CSV | The entire log for a spreadsheet such as Excel.
 
-OpenLogBook does not send contacts to LoTW or eQSL by itself. Export an ADIF file and load it into their programs or websites.
+OpenLogBook does not send contacts to LoTW or eQSL by itself (it can download your eQSL cards: see **eQSL Viewer**). Export an ADIF file and load it into their programs or websites.
 
 # Maps
-Press **F6** to map the station in the form, or use **Tools** to map highlighted contacts, the whole log, or what your search shows. The map is built in and works without the internet.
+Press **F6** to map the station in the form, or use the **Map** menu to map highlighted contacts, the whole log, or what your search shows. The map is built in and works without the internet.
 
 ## Moving around
 - Roll the mouse wheel to zoom, and drag to move.
@@ -456,7 +481,7 @@ On the right side, pick a band, mode, dates, country or QSL state and press **Pl
 **Tools > Distance / bearing calculator** works out the distance and heading between two places. Each place can be a grid square, a callsign, or a latitude and longitude such as 42.5,-82.9. **Show on map** draws the path.
 
 ## Statistics and awards
-**Tools > Statistics & awards** adds up your log:
+**View > Reports > Statistics & awards** adds up your log:
 
 @Summary | Totals for every award below, continents, grids and your longest contact.
 @Band / Mode | How many contacts on each band in each mode.
@@ -474,7 +499,7 @@ On the right side, pick a band, mode, dates, country or QSL state and press **Pl
 A contact counts as confirmed when a paper QSL, LoTW or eQSL confirmation is marked on it. These are your own totals. The award sponsors decide what counts officially.
 
 ## Contacts by time of day
-**View > Contacts by time of day** shows how many contacts you made in each hour of the day. The hours run across. Under **Show**, choose **Hours by band**, **Hours by month** or **Hours by weekday** for the rows. Darker blue means more contacts.
+**View > Reports > Contacts by time of day** shows how many contacts you made in each hour of the day. The hours run across. Under **Show**, choose **Hours by band**, **Hours by month** or **Hours by weekday** for the rows. Darker blue means more contacts.
 
 - Narrow the count with the dates, band, mode, continent and country. **Phone (any)** takes SSB, USB, LSB, AM and FM together; **Data (any)** takes FT8, RTTY, PSK and the like.
 - **Home / portable** counts only contacts made from home, or only those made from a park or summit: **My POTA**, **My SOTA** or **My WWFF** holds a real reference.
@@ -492,11 +517,13 @@ The counts show when you were on the air and made contacts, not how good each ba
 DX spots show who is on the air now: DX cluster reports, POTA, SOTA and Tiles on the Air. This needs the internet.
 
 ## Showing the spots
-Choose **Tools > DX spots**:
+Choose **View > DX spots**:
 
 @Off | No spots.
 @In the New Contact block | The list takes the right half of the form.
 @In its own window | A separate window you can put on another screen.
+
+Each callsign is listed once, with its newest spot.
 
 OpenLogBook remembers the choice for next time.
 
@@ -525,7 +552,7 @@ Look at the boxes before you log, as you would with any spot: they say what othe
 New spots arrive once a minute, and spots older than an hour are removed. **Refresh** checks at once. The **Via** column, at the far right, tells where a spot came from.
 
 ## The spot map
-Press **Map** below **Refresh**, or choose **Tools > DX spots > Map of spots**, to see the stations in the list on a world map in a window of its own. The map shows the same stations as the list, so the type boxes, **Band**, **Mode**, **Max age** and **Find** change both. New spots appear as they come in.
+Press **Map** below **Refresh**, or choose **Map > Map of spots**, to see the stations in the list on a world map in a window of its own. The map shows the same stations as the list, so the type boxes, **Band**, **Mode**, **Max age** and **Find** change both. New spots appear as they come in.
 
 @Blue | DX cluster
 @Green | POTA
@@ -769,7 +796,7 @@ Each backup has up to three files: the log (.db), your settings (.cfg), and an A
 
 **The .cfg file contains your QRZ password and API key, and they are not encrypted.** Do not share it, and keep that in mind if you choose a cloud folder.
 
-## From the File menu
+## From the File > Backup menu
 @Back up now | Makes a backup in your backup folder.
 @Save a backup copy as | Saves the log wherever you choose.
 @Restore log from backup | Replaces the log with a backup. Your present log is saved first in the data folder, so you can go back. Your settings stay as they are.
@@ -777,7 +804,7 @@ Each backup has up to three files: the log (.db), your settings (.cfg), and an A
 
 # Your files and privacy
 ## Where your log is kept
-Everything is in the **data** folder beside openlogbook.exe. **File > Open data folder** shows it.
+Everything is in the **data** folder beside openlogbook.exe. **File > Backup > Open data folder** shows it.
 
 @log.db | Your contacts
 @config.db | Your settings, including the QRZ password and API key. These are **not encrypted**.
@@ -799,6 +826,7 @@ OpenLogBook works offline. When you use these features, it contacts:
 @DX clusters | The ones you turn on see your callsign while connected; also the spots you send
 @Spothole | DX spots, and the names of summits and WWFF areas
 @Map server | When you open the online map
+@eQSL.cc | QSL > Download new cards from eQSL.cc: your eQSL username and password, to fetch the cards in your inbox
 @Esri and USGS | Tools > RF Exposure: the places of your antennas (or your station position), for their aerial photos
 @FCC, ISED, country-files.com, pota.app | Every Monday for the offline lists (if that is on), and when you update them yourself
 
@@ -828,4 +856,4 @@ The form follows the radio. To enter an older contact made elsewhere, set **Inte
 Check your internet connection, that the types you want are ticked, and that **Band**, **Mode** and **Find** are not hiding them.
 
 ## I deleted or changed something by mistake
-Use **Edit > Undo** (Ctrl+Z); it remembers the last 50 deletes and changes. For older mistakes, use **File > Restore log from backup** and pick a backup from before the mistake. Contacts logged after that backup will not be in it.
+Use **Edit > Undo** (Ctrl+Z); it remembers the last 50 deletes and changes. For older mistakes, use **File > Backup > Restore log from backup** and pick a backup from before the mistake. Contacts logged after that backup will not be in it.

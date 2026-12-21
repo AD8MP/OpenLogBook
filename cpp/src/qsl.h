@@ -32,6 +32,7 @@ bool qsl_save(const QslCard& c, const Str& style, void* picture, const Str& path
 void qsl_paint(HDC dc, RECT area, const QslCard& c, const Str& style, void* picture);
 // The card on the clipboard at 300 dpi, as a bitmap and as PNG. False if the clipboard could not be opened.
 bool qsl_copy(HWND owner, const QslCard& c, const Str& style, void* picture);
+bool copy_bitmap(HWND owner, void* gdiplus_bitmap);   // any picture on the clipboard, as a bitmap and as PNG
 // The Logos folder beside openlogbook.exe, and its pictures: {name (the file name without extension), path},
 // the well-known programs first.
 Str qsl_logo_dir();

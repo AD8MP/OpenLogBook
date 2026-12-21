@@ -1,4 +1,4 @@
-// Tools > Update grids from POTA parks: compare every contact's grids with its parks, review, then update.
+// Data > Update grids from POTA parks: compare every contact's grids with its parks, review, then update.
 #include "app.h"
 #include "undo.h"
 #include "backup.h"
