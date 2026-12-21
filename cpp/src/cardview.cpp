@@ -820,3 +820,127 @@ void download_eqsl(App* app, ui::Window* parent) {
         },
         [parent, dlg](const Str& e) { dlg->finish(); ui::error(parent, "eQSL.cc: " + e); });
 }
+
+// ------------------------------------------------------------------ upload to eQSL.cc
+namespace {
+Str adif_tag(const Str& name, const Str& v) { return v.empty() ? Str() : "<" + name + ":" + std::to_string(v.size()) + ">" + v + " "; }
+Str eqsl_record(const Row& q, const Str& nickname) {
+    Str t = u::get(q, "time_on");
+    Str r = adif_tag("CALL", u::upper(u::get(q, "call"))) + adif_tag("QSO_DATE", u::get(q, "qso_date")) +
+            adif_tag("TIME_ON", t.substr(0, std::min<size_t>(4, t.size()))) + adif_tag("BAND", u::lower(u::get(q, "band"))) +
+            adif_tag("MODE", u::upper(u::get(q, "mode"))) + adif_tag("SUBMODE", u::upper(u::get(q, "submode"))) +
+            adif_tag("RST_SENT", u::get(q, "rst_sent").substr(0, 8)) + adif_tag("PROP_MODE", u::upper(u::get(q, "prop_mode"))) +
+            adif_tag("SAT_NAME", u::get(q, "sat_name").substr(0, 15)) + adif_tag("APP_EQSL_QTH_NICKNAME", nickname);
+    return r + "<EOR>\n";
+}
+struct Sent { int added = 0, total = 0, dupes = 0; Str fatal; StrVec warnings; };
+// One upload of several records. The answer says how many were added, and has a line for each one turned away.
+Sent post_eqsl(const Str& user, const Str& pass, const Str& records) {
+    Sent s;
+    Str adif = "OpenLogBook upload to eQSL.cc\n" + adif_tag("ADIF_VER", "3.1.4") + adif_tag("PROGRAMID", APP_NAME) +
+               adif_tag("PROGRAMVERSION", APP_VERSION) + adif_tag("EQSL_USER", user) + adif_tag("EQSL_PSWD", pass) + "<EOH>\n" + records;
+    const Str b = "----OpenLogBook" + std::to_string(GetTickCount64());
+    Str body = "--" + b + "\r\nContent-Disposition: form-data; name=\"Filename\"; filename=\"upload.adi\"\r\n"
+               "Content-Type: application/octet-stream\r\n\r\n" + adif + "\r\n--" + b + "--\r\n";
+    auto r = http_request("POST", eqsl_base() + "/qslcard/ImportADIF.cfm", body, {"Content-Type: multipart/form-data; boundary=" + b}, 120000);
+    if (!r.ok()) { s.fatal = r.error.empty() ? "eQSL.cc answered " + std::to_string(r.status) : r.error; return s; }
+    Str text = r.body;
+    for (Str tag : {"<br>", "<BR>", "<br/>", "<BR/>", "<br />", "</p>", "</P>"}) text = u::replace_all(text, tag, "\n");
+    for (auto& line : u::split(text, '\n')) {
+        Str l = strip_tags(line);
+        if (l.empty()) continue;
+        int a = 0, t = 0;
+        if (sscanf(l.c_str(), "Result: %d out of %d records added", &a, &t) == 2) { s.added += a; s.total += t; }
+        else if (u::starts(l, "Error:") && s.fatal.empty()) s.fatal = l;
+        else if (u::starts(l, "Warning:")) {
+            if (u::icontains(l, "Duplicate")) s.dupes++;
+            else s.warnings.push_back(l);
+        }
+    }
+    if (s.fatal.empty() && s.total == 0) s.fatal = "eQSL.cc sent no result" + (strip_tags(text).empty() ? Str() : ": " + strip_tags(text).substr(0, 200));
+    return s;
+}
+}  // namespace
+
+// Uploads contacts to eQSL.cc 50 at a time and marks them eQSL sent. A batch that does not go in whole is sent again one
+// contact at a time, so only the ones eQSL.cc turned away stay unmarked.
+void upload_eqsl(App* app, const Str& which) {
+    if (app->log->remote()) { ui::info(app, "This computer uses the log on another computer. Upload to eQSL.cc from that computer."); return; }
+    Str user = u::trim(u::get(app->settings, "eqsl_user")), pass = u::get(app->settings, "eqsl_password");
+    if (user.empty() || pass.empty()) {
+        if (ui::ask(app, "Enter your eQSL.cc username and password in Settings > QRZ / HamQTH (eQSL.cc section) first.\n\nOpen Settings now?"))
+            app->open_settings(1);
+        return;
+    }
+    std::vector<long long> ids;
+    if (which == "selected") {
+        ids = app->selected_ids();
+        if (ids.empty()) { ui::info(app, "Highlight one or more contacts in the log first."); return; }
+    } else {
+        for (auto& r : app->log->conn.query("SELECT id FROM qso WHERE COALESCE(eqsl_qsl_sent,'')<>'Y' ORDER BY qso_date, time_on"))
+            ids.push_back(u::to_int(r["id"]).value_or(0));
+        if (ids.empty()) { ui::info(app, "Every contact in the log has been sent to eQSL.cc."); return; }
+    }
+    if (!ui::ask(app, "Upload " + u::commas((long long)ids.size()) + (ids.size() == 1 ? " contact" : " contacts") + " to eQSL.cc as " + user +
+                          "?\n\neQSL.cc sends an eQSL card to each station for you.")) return;
+    Str nick = u::trim(u::get(app->settings, "eqsl_qth"));
+    auto* dlg = new ui::ProgressDialog(app, "Uploading to eQSL.cc");
+    struct R { int added = 0, dupes = 0, bad = 0; StrVec errors; Str fatal; };
+    LogDB* lg = app->log.get();
+    ui::run_bg<R>(
+        [dlg, ids, user, pass, nick, lg]() {
+            auto conn = lg->new_connection();
+            R r;
+            auto mark = [&](long long id) { conn->run("UPDATE qso SET eqsl_qsl_sent='Y' WHERE id=?", {id}); };
+            const size_t N = 50;
+            for (size_t i = 0; i < ids.size() && !dlg->cancel && r.fatal.empty(); i += N) {
+                std::vector<std::pair<long long, Row>> batch;
+                for (size_t k = i; k < std::min(ids.size(), i + N); k++)
+                    if (auto q = conn->one("SELECT * FROM qso WHERE id=?", {ids[k]})) batch.push_back({ids[k], *q});
+                if (batch.empty()) continue;
+                size_t done = i, total = ids.size();
+                ui::post([dlg, done, total]() {
+                    dlg->set_progress((int64_t)done, (int64_t)total);
+                    dlg->set_status("Sending " + u::commas((long long)done + 1) + " to " + u::commas((long long)std::min(total, done + 50)) +
+                                    " of " + u::commas((long long)total));
+                });
+                Str recs;
+                for (auto& [id, q] : batch) recs += eqsl_record(q, nick);
+                Sent s = post_eqsl(user, pass, recs);
+                if (!s.fatal.empty() && s.total == 0) { r.fatal = s.fatal; break; }
+                if (s.fatal.empty() && s.warnings.empty() && s.added + s.dupes >= (int)batch.size()) {
+                    for (auto& [id, q] : batch) mark(id);
+                    r.added += s.added;
+                    r.dupes += s.dupes;
+                    continue;
+                }
+                // some were turned away: which ones? The counts come from the batch: the ones it added come back now as
+                // duplicates.
+                r.added += s.added;
+                r.dupes += s.dupes;
+                for (auto& [id, q] : batch) {
+                    if (dlg->cancel) break;
+                    Sent one = post_eqsl(user, pass, eqsl_record(q, nick));
+                    if (one.added > 0 || one.dupes > 0) mark(id);
+                    else {
+                        r.bad++;
+                        Str why = !one.warnings.empty() ? one.warnings[0] : !one.fatal.empty() ? one.fatal : Str("not added");
+                        r.errors.push_back(u::get(q, "call") + " " + u::get(q, "qso_date") + ": " + why);
+                        if (!one.fatal.empty() && u::icontains(one.fatal, "eQSL_Pswd") && !u::icontains(one.fatal, "for date")) { r.fatal = one.fatal; break; }
+                    }
+                }
+            }
+            return r;
+        },
+        [app, dlg](R r) {
+            dlg->finish();
+            app->refresh_log();
+            Str msg = "Added to eQSL.cc: " + u::commas((long long)r.added) + "\nAlready there: " + u::commas((long long)r.dupes) +
+                      "\nNot added: " + u::commas((long long)r.bad);
+            if (!r.fatal.empty()) msg = "eQSL.cc stopped the upload: " + r.fatal + "\n\n" + msg;
+            for (size_t i = 0; i < r.errors.size() && i < 12; i++) msg += (i ? "\n" : "\n\n") + r.errors[i];
+            if (r.errors.size() > 12) msg += "\n... and " + u::commas((long long)r.errors.size() - 12) + " more";
+            ui::info(app, msg, "eQSL.cc upload");
+        },
+        [app, dlg](const Str& e) { dlg->finish(); ui::error(app, "eQSL.cc: " + e); });
+}

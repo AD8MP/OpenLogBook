@@ -290,6 +290,7 @@ void open_hears(App* app);
 void open_card_viewer(App* app);                             // cardview.cpp: View > eQSL Viewer (My QSL Cards)
 void open_cards_folder(App* app);
 void download_eqsl(App* app, ui::Window* parent);             // the eQSL.cc inbox into My QSL Cards
+void upload_eqsl(App* app, const Str& which);                 // "selected" or "pending": the log to eQSL.cc
 Str cards_dir(App* app);
 void open_rf_exposure(App* app);                            // rfexposure.cpp: Tools > RF Exposure                                  // hears.cpp: who hears me map (PSKReporter, RBN)
 struct FieldMapResult { std::map<Str, Str> mapping; bool skip = true, fill = true; };

@@ -148,7 +148,7 @@ enum MenuId {
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
-    M_CARDS, M_CARDS_DIR, M_EQSL_DL,
+    M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
@@ -314,8 +314,12 @@ void App::build_menu() {
     add(q, M_QRZ_IMPORT, "Import / sync from QRZ Logbook...");
     add(q, M_QRZ_TEST, "Test QRZ connections");
     sep(q);
-    add(q, M_QRZ_SET, "QRZ settings...");
-    AppendMenuW(m, MF_POPUP, (UINT_PTR)q, L"QRZ");
+    add(q, M_EQSL_UP_SEL, "Upload selected QSOs to eQSL.cc");
+    add(q, M_EQSL_UP_PENDING, "Upload all not-yet-uploaded QSOs to eQSL.cc");
+    add(q, M_EQSL_DL, "Download new cards from eQSL.cc...");
+    sep(q);
+    add(q, M_QRZ_SET, "QRZ and eQSL.cc settings...");
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)q, L"Online Logs");
     HMENU d = CreatePopupMenu();
     add(d, M_DATA_ALL, "Update ALL offline data");
     sep(d);
@@ -436,6 +440,8 @@ void App::build_menu() {
     on_menu(M_CARDS, [this]() { open_card_viewer(this); });
     on_menu(M_CARDS_DIR, [this]() { open_cards_folder(this); });
     on_menu(M_EQSL_DL, [this]() { download_eqsl(this, this); });
+    on_menu(M_EQSL_UP_SEL, [this]() { upload_eqsl(this, "selected"); });
+    on_menu(M_EQSL_UP_PENDING, [this]() { upload_eqsl(this, "pending"); });
     on_menu(M_SPOTS_OFF, [this]() { set_spot_view("off"); });
     on_menu(M_SPOTS_DOCK, [this]() { set_spot_view("dock"); });
     on_menu(M_SPOTS_WIN, [this]() { set_spot_view("window"); });
@@ -2444,7 +2450,7 @@ void App::upload_one(long long id) {
 void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids) {
     if (log->remote()) {
         ui::info(this, "This computer uses the log on " + lan::client_server() + ". QRZ uploads are done there: the server uploads "
-                       "contacts logged here when its \"Upload to QRZ Logbook on save\" box is ticked, and its QRZ menu uploads the rest.");
+                       "contacts logged here when its \"Upload to QRZ Logbook on save\" box is ticked, and its Online Logs menu uploads the rest.");
         return;
     }
     Str key = u::get(settings, "qrz_logbook_key");
