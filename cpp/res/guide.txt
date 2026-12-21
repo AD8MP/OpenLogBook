@@ -387,12 +387,13 @@ Dates must be YYYYMMDD and times HHMM or HHMMSS. Contacts already uploaded to QR
 - The databases show who holds a callsign today. For very old contacts, look over the names before filling them in.
 - Contacts already uploaded to QRZ are marked as changed.
 # QSL cards
-Highlight one or more contacts in the log and press **QSL card**. OpenLogBook makes one card for each station, with up to 5 contacts on a card. Any more go on a second card. **Previous** and **Next** move between them.
+Highlight one or more contacts in the log and press **QSL card** (or choose **QSL > Create QSL Cards**). OpenLogBook makes one card for each station, with up to 5 contacts on a card. Any more go on a second card. **Previous** and **Next** move between them.
 
 ## What is on the card
 @Their address | Looked up on QRZ if you have an account set up. You can type over it. **Get from QRZ** looks it up again.
 @Your details | Come from **Settings > Station**. Press **My station** to change them.
 @Message, Signature, QSL request | Type what you like. They are kept for next time.
+@Thanks for a park or summit | With **Thank them for the park, summit, WWFF area or tile** ticked, a line goes above your message when the contact was at one: "Thanks for the contact from POTA US-1234 and SOTA W8M/UP-001!". When you were activating, it says "Thanks for contacting me at POTA US-5678!". The places come from the contacts' POTA, SOTA and WWFF boxes and the tile in Comment.
 @Color | The color style of the card.
 @Background | **Choose picture** puts a photo behind the card. The **Show picture** slider fades it, from 0 % (hidden) to 100 % (full strength).
 @Logos | **Logos...** lists the pictures in the **Logos** folder beside openlogbook.exe. Tick the ones to show; they go side by side in the bottom left corner. **Size** makes them 0.4, 0.55 or 0.75 inch tall; they shrink when a card with many contacts has less room.

@@ -295,7 +295,7 @@ void App::build_menu() {
     add(mp, M_SPOT_MAP, "Map of spots...");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)mp, L"Map");
     HMENU qs = CreatePopupMenu();
-    add(qs, M_QSL, "QSL card from selected contacts...");
+    add(qs, M_QSL, "Create QSL Cards...");
     sep(qs);
     add(qs, M_CARDS, "eQSL Viewer (My QSL Cards)...");
     add(qs, M_EQSL_DL, "Download new cards from eQSL.cc...");

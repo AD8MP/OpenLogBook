@@ -2,6 +2,7 @@
 #include "qsl.h"
 #include "app.h"
 #include "undo.h"
+#include <regex>
 #include <objidl.h>
 #include <commdlg.h>
 #include <shlwapi.h>
@@ -609,6 +610,9 @@ public:
         fg->add(fade_, 0, 0, S(160), button_h(), EW);
         fade_lbl_ = label("", nullptr, SS_CENTERIMAGE | SS_RIGHT);
         fg->add(fade_lbl_, 0, 1, text_w("100 %") + S(6), button_h(), E_);
+        const Str tt = "Thank them for the park, summit, WWFF area or tile";
+        thanks_ = check(tt, u::get(s, "qsl_thanks", "1") == "1", [this]() { redraw(); });
+        f->add(thanks_, 4, 3, text_w(tt) + S(26), edit_h(), W_, 1, 1, pd);
         for (HWND h : {msg_, sig_}) on_command(h, [this](int code) { if (code == EN_CHANGE) redraw(); });
         on_command(to_box_, [this](int code) {
             if (code != EN_CHANGE || filling_) return;
@@ -667,7 +671,7 @@ private:
     void* picture_ = nullptr;            // reduced copy for the preview
     Str picture_path_;
     HWND canvas_ = nullptr, title_, prev_, next_, to_box_, msg_, sig_, req_, style_, nopic_, status_, qrz_btn_, all_ = nullptr;
-    HWND fade_ = nullptr, fade_lbl_, logos_btn_ = nullptr;
+    HWND fade_ = nullptr, fade_lbl_, logos_btn_ = nullptr, thanks_ = nullptr;
     StrVec logos_;                                    // chosen logo names, in the order of the Logos folder
     int logo_size_ = 1;                               // small, medium, large
     std::vector<std::pair<Str, Str>> logo_files_;     // what the Logos folder has: {name, path}
@@ -758,6 +762,10 @@ private:
         if (!parks.empty()) st.push_back("From " + u::join(parks, ", "));
         c.station = u::join(st, "   \xC2\xB7   ");
         c.message = u::trim(u::replace_all(text(msg_), "\r", ""));
+        if (thanks_ && checked(thanks_)) {
+            Str t = thanks_line(g);
+            if (!t.empty()) c.message = c.message.empty() ? t : t + "\n" + c.message;
+        }
         c.signature = u::trim(text(sig_));
         c.show = shown();
         Str rq = combo_text(req_);
@@ -768,6 +776,42 @@ private:
         return c;
     }
     void redraw() { InvalidateRect(canvas_, nullptr, FALSE); }
+    // "Thanks for the contact from POTA US-1234 and WWFF KFF-1234!" when they were at a park, summit, WWFF area or tile;
+    // "Thanks for contacting me at POTA US-5678!" when I was. Each place once, at most 4 named.
+    static Str thanks_line(const std::vector<Row>& g) {
+        StrVec theirs, mine;
+        auto add = [](StrVec& v, const Str& prog, const Str& refs) {
+            for (auto& x : u::split(refs, ',')) {
+                Str ref = u::upper(u::trim(x));
+                if (ref.empty()) continue;
+                Str s = prog + " " + ref;
+                if (std::find(v.begin(), v.end(), s) == v.end()) v.push_back(s);
+            }
+        };
+        static const std::regex tile("Tiles on the Air ([A-Z]{2}[0-9]{2}[A-Za-z0-9]*)");
+        for (auto& q : g) {
+            add(theirs, "POTA", u::get(q, "pota_ref"));
+            add(theirs, "SOTA", u::get(q, "sota_ref"));
+            add(theirs, "WWFF", u::get(q, "wwff_ref"));
+            std::smatch m;
+            Str cm = u::get(q, "comment");
+            if (std::regex_search(cm, m, tile)) add(theirs, "Tiles on the Air", m[1].str());
+            add(mine, "POTA", u::get(q, "my_pota_ref"));
+            add(mine, "SOTA", u::get(q, "my_sota_ref"));
+            add(mine, "WWFF", u::get(q, "my_wwff_ref"));
+        }
+        auto list = [](StrVec v) {
+            if (v.size() > 4) { v.resize(4); v.back() += " and more"; }
+            if (v.size() == 1) return v[0];
+            Str last = v.back();
+            v.pop_back();
+            return u::join(v, ", ") + " and " + last;
+        };
+        StrVec out;
+        if (!theirs.empty()) out.push_back("Thanks for the contact from " + list(theirs) + "!");
+        if (!mine.empty()) out.push_back("Thanks for contacting me at " + list(mine) + "!");
+        return u::join(out, "\n");
+    }
     void go(int d) {
         long n = (long)cards_.size(), i = std::max(0L, std::min(n - 1, (long)cur_ + d));
         cur_ = (size_t)i;
@@ -1045,7 +1089,7 @@ private:
         Settings v = {{"qsl_message", u::trim(u::replace_all(text(msg_), "\r", ""))}, {"qsl_signature", u::trim(text(sig_))},
                       {"qsl_request", combo_text(req_)}, {"qsl_style", combo_text(style_)}, {"qsl_picture", picture_path_},
                       {"qsl_show", std::to_string(shown())}, {"qsl_logos", u::join(logos_, "|")},
-                      {"qsl_logo_size", std::to_string(logo_size_)}};
+                      {"qsl_logo_size", std::to_string(logo_size_)}, {"qsl_thanks", checked(thanks_) ? "1" : "0"}};
         for (auto& [k, x] : v) app_->settings[k] = x;
         app_->log->set_settings(v);
     }
