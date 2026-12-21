@@ -121,6 +121,26 @@ std::optional<LatLon> grid_to_latlon(const Str& grid) {
     }
     return LatLon{lat + lat_size / 2, lon + lon_size / 2};
 }
+std::optional<LatLon> parse_latlon(const Str& text) {
+    double v[2];
+    int n = 0;
+    const char* p = text.c_str();
+    while (*p && n < 2) {
+        while (*p && !(isdigit((unsigned char)*p) || *p == '-' || *p == '+' || *p == '.')) p++;
+        if (!*p) break;
+        char* end = nullptr;
+        double x = std::strtod(p, &end);
+        if (end == p) { p++; continue; }
+        p = end;
+        while (*p == ' ' || (unsigned char)*p >= 0x80) p++;   // spaces or a degree sign (UTF-8) before the letter
+        char c = (char)toupper((unsigned char)*p);
+        if (c == 'S' || c == 'W') { x = -std::fabs(x); p++; }
+        else if (c == 'N' || c == 'E') p++;
+        v[n++] = x;
+    }
+    if (n != 2 || std::fabs(v[0]) > 90 || std::fabs(v[1]) > 180 || (v[0] == 0 && v[1] == 0)) return std::nullopt;
+    return LatLon{v[0], v[1]};
+}
 Str latlon_to_grid(double lat, double lon, int precision) {
     lat += 90.0; lon += 180.0;
     if (!(lat >= 0 && lat <= 180 && lon >= 0 && lon <= 360)) return "";

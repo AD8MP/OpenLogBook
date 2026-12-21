@@ -455,16 +455,17 @@ private:
         sz->add(zp, 0, 2, edit_w(10), edit_h(), W_);
         row(p, 7, "My county", "my_cnty");
         row(p, 8, "My grid square", "my_gridsquare", false, 34, "e.g. FN31pr - used for distance/bearing");
-        row(p, 9, "My rig", "my_rig");
-        row(p, 10, "My antenna", "my_antenna");
-        row(p, 11, "Default power (W)", "tx_pwr");
-        add_label(this, p, 12, 0, "Distance units");
+        row(p, 9, "Latitude, longitude", "station_latlon", false, 34, "e.g. 41.714981, -72.727245 (right-click your house in a map)");
+        row(p, 10, "My rig", "my_rig");
+        row(p, 11, "My antenna", "my_antenna");
+        row(p, 12, "Default power (W)", "tx_pwr");
+        add_label(this, p, 13, 0, "Distance units");
         HWND un = combo({"mi", "km"}, false, u::get(s_, "units", "mi"));
         v_["units"] = un;
-        p->add(un, 12, 1, edit_w(6) + S(18), edit_h(), W_, 1, 1, {0, S(4), 0, S(4)});
+        p->add(un, 13, 1, edit_w(6) + S(18), edit_h(), W_, 1, 1, {0, S(4), 0, S(4)});
         auto_ = check("Look up callsigns automatically while typing", u::get(s_, "auto_lookup") == "1");
-        p->add(auto_, 13, 1, text_w("Look up callsigns automatically while typing") + S(26), edit_h(), W_, 1, 1, {0, S(6), 0, S(6)});
-        p->row_weight(14, 1);
+        p->add(auto_, 14, 1, text_w("Look up callsigns automatically while typing") + S(26), edit_h(), W_, 1, 1, {0, S(6), 0, S(6)});
+        p->row_weight(15, 1);
     }
     // My own name and address from QRZ.com (else the offline callbook). Nothing is stored until Save.
     void fill_station() {
@@ -1181,6 +1182,15 @@ private:
         nw.erase("last_backup");
         nw["spot_call"] = u::upper(nw["spot_call"]);
         nw["op_initials"] = u::upper(u::trim(nw["op_initials"]));
+        if (!nw["station_latlon"].empty()) {
+            auto ll = parse_latlon(nw["station_latlon"]);
+            if (!ll) {
+                pages_.select(0);
+                warn(this, "Latitude, longitude: enter two numbers, for example 41.714981, -72.727245\n(south and west are negative).");
+                return;
+            }
+            nw["station_latlon"] = u::fmt("%.6f, %.6f", ll->lat, ll->lon);
+        }
         for (char ch : nw["op_initials"])
             if (!isalnum((unsigned char)ch) || nw["op_initials"].size() > 6) {
                 warn(this, "Operator initials: up to 6 letters or digits, for example DMP.");

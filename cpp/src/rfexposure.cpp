@@ -120,6 +120,17 @@ const CatAnt CATALOG[] = {
     // publishes a gain; these are the usual modeled figures for a vertical of that height on each band.
     {"Rybakov 806 (25 ft vertical, 4:1 unun)", "Vertical, non-resonant, 4:1 unun and tuner",
      "80m=-3.0,60m=-1.5,40m=0,30m=1.0,20m=2.15,17m=2.5,15m=3.0,12m=3.0,10m=3.0,6m=2.15", 25},
+    // T2LT (tuned transmission line trap): a vertical half-wave dipole made of the coax itself, the lower half its
+    // braid, with a coax choke below. One band each; the length is the whole dipole.
+    {"T2LT vertical dipole, 20m", "Vertical dipole, coax-fed T2LT", "20m=2.15", 33},
+    {"T2LT vertical dipole, 17m", "Vertical dipole, coax-fed T2LT", "17m=2.15", 26},
+    {"T2LT vertical dipole, 15m", "Vertical dipole, coax-fed T2LT", "15m=2.15", 22},
+    {"T2LT vertical dipole, 12m", "Vertical dipole, coax-fed T2LT", "12m=2.15", 19},
+    {"T2LT vertical dipole, 10m", "Vertical dipole, coax-fed T2LT", "10m=2.15", 16.5},
+    {"T2LT vertical dipole, 6m", "Vertical dipole, coax-fed T2LT", "6m=2.15", 9.5},
+    {"T2LT vertical dipole, 2m", "Vertical dipole, coax-fed T2LT", "2m=2.15", 3.3},
+    {"T2LT vertical dipole, 1.25m", "Vertical dipole, coax-fed T2LT", "1.25m=2.15", 2.1},
+    {"T2LT vertical dipole, 70cm", "Vertical dipole, coax-fed T2LT", "70cm=2.15", 1.1},
     {"Rybakov (33 ft vertical, 4:1 unun)", "Vertical, non-resonant, 4:1 unun and tuner",
      "160m=-4.0,80m=-1.5,60m=-0.5,40m=1.0,30m=2.15,20m=2.5,17m=3.0,15m=2.5,12m=2.5,10m=3.0,6m=2.15", 33},
     // portable and mobile
@@ -536,48 +547,6 @@ Photo fetch_photo(double lat, double lon, double feet, int px, const Str& prefer
     }
     throw std::runtime_error("No aerial photo: " + err);
 }
-// The station address from Settings > Station: the US Census geocoder for US addresses, then OpenStreetMap's
-// Nominatim (worldwide, one search per click, as its usage policy asks).
-std::optional<LatLon> census_geocode(const Str& address, Str& err) {
-    auto r = http_get("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=" + u::url_encode(address) +
-                          "&benchmark=Public_AR_Current&format=json", 30000);
-    if (!r.ok()) { err = r.error.empty() ? "the address lookup answered " + std::to_string(r.status) : r.error; return std::nullopt; }
-    bool ok = false;
-    Json j = Json::parse(r.body, &ok);
-    const Json& m = j["result"]["addressMatches"];
-    if (!ok || m.size() == 0) { err = "the address was not found"; return std::nullopt; }
-    LatLon ll;
-    ll.lat = m.a[0]["coordinates"]["y"].num();
-    ll.lon = m.a[0]["coordinates"]["x"].num();
-    return ll;
-}
-std::optional<LatLon> osm_geocode(const Str& address, Str& err) {
-    auto r = http_get("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + u::url_encode(address), 30000);
-    if (!r.ok()) { err = r.error.empty() ? "the address lookup answered " + std::to_string(r.status) : r.error; return std::nullopt; }
-    bool ok = false;
-    Json j = Json::parse(r.body, &ok);
-    if (!ok || j.size() == 0) { err = "the address was not found"; return std::nullopt; }
-    LatLon ll;
-    ll.lat = std::atof(j.a[0]["lat"].str().c_str());
-    ll.lon = std::atof(j.a[0]["lon"].str().c_str());
-    if (ll.lat == 0 && ll.lon == 0) { err = "the address was not found"; return std::nullopt; }
-    return ll;
-}
-bool us_country(const Str& c) {
-    return c.empty() || c == "United States" || c == "Alaska" || c == "Hawaii" || c == "Puerto Rico" || c == "US Virgin Islands" || c == "Guam";
-}
-std::optional<LatLon> geocode(const Str& address, const Str& country, Str& err) {
-    if (us_country(country))
-        if (auto ll = census_geocode(address, err)) return ll;
-    Str e2;
-    if (!country.empty()) {   // with the callsign's country first, then alone (a station away from home)
-        if (auto ll = osm_geocode(address + ", " + country, e2)) return ll;
-        Sleep(1100);          // Nominatim: at most one search a second
-    }
-    if (auto ll = osm_geocode(address, e2)) return ll;
-    if (err.empty()) err = e2;
-    return std::nullopt;
-}
 Str station_address(const Settings& s) {
     StrVec p;
     for (auto k : {"my_street", "my_city"}) if (!u::trim(u::get(s, k)).empty()) p.push_back(u::trim(u::get(s, k)));
@@ -609,9 +578,9 @@ public:
         b->col_weight(3, 1);
         b->add(button("Closer", [this]() { zoom(0.5); }), 0, 0, button_w("Closer"), button_h(), W_);
         b->add(button("Farther", [this]() { zoom(2); }), 0, 1, button_w("Farther"), button_h(), W_);
-        b->add(button("Find my address again", [this]() { find_address(); }), 0, 2, button_w("Find my address again"), button_h(), W_);
+        b->add(button("Back to my station", [this]() { find_station(); }), 0, 2, button_w("Back to my station"), button_h(), W_);
         status_ = label("", f_small);
-        b->add(status_, 0, 3, S(200), line_h(f_small), EW);
+        b->add(status_, 0, 3, S(200), line_h(f_small) * 2, EW);   // two lines: the grid note wraps
         b->add(button("Use this spot", [this]() {
                    if (have_spot_) close(1);
                    else set_text(status_, "Click the photo where the antenna is first.");
@@ -622,7 +591,7 @@ public:
             const Ant* o = nullptr;
             for (auto& x : others) if (x.placed) { o = &x; break; }
             if (o) { cy_ = o->lat; cx_ = o->lon; load(); }
-            else find_address();
+            else find_station();
         }
     }
     double lat = 0, lon = 0;
@@ -632,48 +601,30 @@ private:
     HWND status_ = nullptr;
     std::unique_ptr<Bitmap> photo_;
     double cy_ = 0, cx_ = 0, feet_ = 300, shown_feet_ = 300, shown_y_ = 0, shown_x_ = 0;
-    Str prefer_, credit_;
+    Str prefer_, credit_, note_;
     bool have_spot_ = false, busy_ = false;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 public:
     ~PlaceWin() override { *alive_ = false; }
 private:
-    void find_address() {
-        Str addr = station_address(app_->settings);
-        if (u::trim(u::get(app_->settings, "my_street")).empty()) {
-            auto g = grid_to_latlon(app_->my_grid());
-            if (!g) { set_text(status_, "Enter your street address (or grid) in Settings > Station first."); return; }
-            cy_ = g->lat; cx_ = g->lon; feet_ = 2000;
-            set_text(status_, "No street address in Settings > Station: showing your grid square. Zoom in with Closer.");
+    // Where the station is: Settings > Station's latitude and longitude, else its grid square. Nothing is looked up online.
+    void find_station() {
+        if (auto ll = parse_latlon(u::get(app_->settings, "station_latlon"))) {
+            cy_ = ll->lat; cx_ = ll->lon; feet_ = 300;
+            note_.clear();
             load();
             return;
         }
-        Str country;
-        if (app_->resolver)
-            if (auto c = app_->resolver->resolve(u::upper(u::trim(u::get(app_->settings, "station_callsign"))))) country = c->country;
-        set_text(status_, "Finding " + addr + "...");
-        auto alive = alive_;
-        run_bg<std::pair<bool, LatLon>>(
-            [addr, country]() {
-                Str err;
-                auto ll = geocode(addr, country, err);
-                if (!ll) throw std::runtime_error(err);
-                return std::make_pair(true, *ll);
-            },
-            [this, alive](std::pair<bool, LatLon> r) {
-                if (!*alive) return;
-                cy_ = r.second.lat; cx_ = r.second.lon; feet_ = 300;
-                load();
-            },
-            [this, alive](const Str& e) {
-                if (!*alive) return;
-                auto g = grid_to_latlon(app_->my_grid());
-                set_text(status_, "Your address could not be found (" + e + ")" + (g ? ": showing your grid square." : "."));
-                if (g) { cy_ = g->lat; cx_ = g->lon; feet_ = 2000; load(); }
-            });
+        Str grid = u::trim(u::get(app_->settings, "my_gridsquare"));
+        auto g = grid_to_latlon(grid);
+        if (!g) { set_text(status_, "Enter your latitude and longitude (or grid square) in Settings > Station first."); return; }
+        cy_ = g->lat; cx_ = g->lon;
+        feet_ = grid.size() >= 8 ? 1500 : grid.size() >= 6 ? 15000 : 20000;
+        note_ = "Middle of grid " + u::upper(grid) + ": click near your station, then Closer.";
+        load();
     }
     void zoom(double k) {
-        if (have_spot_) { cy_ = lat; cx_ = lon; }
+        if (have_spot_) { cy_ = lat; cx_ = lon; note_.clear(); }
         feet_ = std::clamp(feet_ * k, 75.0, 20000.0);
         load();
     }
@@ -691,7 +642,7 @@ private:
                         photo_ = decode_jpeg(ph.jpeg);
                         credit_ = ph.source;
                         shown_y_ = y; shown_x_ = x; shown_feet_ = f;
-                        set_text(status_, u::fmt("%s ft across.", u::commas((long long)f).c_str()));
+                        set_text(status_, u::fmt("%s ft across. ", u::commas((long long)f).c_str()) + note_);
                         box_.redraw();
                     },
                     [this, alive](const Str& e) {
@@ -1414,6 +1365,7 @@ private:
         kv("Licensee", u::get(s, "my_name"));
         kv("Callsign", call);
         kv("Station address", station_address(s));
+        if (auto ll = parse_latlon(u::get(s, "station_latlon"))) kv("Station position", u::fmt("%.6f, %.6f (latitude, longitude)", ll->lat, ll->lon));
         kv("Grid square", u::get(s, "my_gridsquare"));
         kv("Date of evaluation", u::utc_str("%Y-%m-%d"));
         kv("Antennas evaluated", std::to_string(used.size()));

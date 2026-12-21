@@ -73,3 +73,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.49.1 | 2026-12-20 | Fix | Their and My WWFF boxes also type in capitals only |
 | 1.50.0 | 2026-12-21 | Feature | Tools > RF Exposure: station evaluation like the ARRL calculator, 80+ antennas, FCC report PDF with formulas and aerial-photo maps |
 | 1.51.0 | 2026-12-21 | Feature | RF Exposure: Rybakov antennas, Esri World Imagery photos worldwide (USGS still a choice), worldwide address lookup |
+| 1.52.0 | 2026-12-21 | Feature | RF Exposure: T2LT antennas 20m-70cm; station Latitude, longitude in Settings > Station replaces the online address lookup (grid square if empty) |

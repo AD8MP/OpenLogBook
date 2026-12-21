@@ -19,6 +19,8 @@ Str rig_mode_to_display(const Str& rig_mode);
 // ---------- geo ----------
 struct LatLon { double lat = 0, lon = 0; };
 std::optional<LatLon> grid_to_latlon(const Str& grid);
+// "41.714981, -72.727245" as copied from a map; N/S/E/W letters may follow the numbers instead of signs.
+std::optional<LatLon> parse_latlon(const Str& text);
 Str latlon_to_grid(double lat, double lon, int precision = 6);
 void distance_bearing(double lat1, double lon1, double lat2, double lon2, double& dist_km, double& brg);
 constexpr double EARTH_RADIUS_KM = 6371.0;
