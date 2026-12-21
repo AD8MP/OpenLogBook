@@ -116,6 +116,12 @@ const CatAnt CATALOG[] = {
     {"GAP Titan DX", "Vertical, 80-10 m", "all=2.15:80m,40m,20m,17m,15m,12m,10m", 25},
     {"SteppIR BigIR vertical", "Vertical, motor-tuned", "all=2.15:80m,60m,40m,30m,20m,17m,15m,12m,10m,6m", 32},
     {"Comet CHA-250B", "Vertical, broadband", "all=0:80m,60m,40m,30m,20m,17m,15m,12m,10m,6m", 23},
+    // Rybakov: a non-resonant vertical fed through a 4:1 unun at its base, with radials, used with a tuner. No maker
+    // publishes a gain; these are the usual modeled figures for a vertical of that height on each band.
+    {"Rybakov 806 (25 ft vertical, 4:1 unun)", "Vertical, non-resonant, 4:1 unun and tuner",
+     "80m=-3.0,60m=-1.5,40m=0,30m=1.0,20m=2.15,17m=2.5,15m=3.0,12m=3.0,10m=3.0,6m=2.15", 25},
+    {"Rybakov (33 ft vertical, 4:1 unun)", "Vertical, non-resonant, 4:1 unun and tuner",
+     "160m=-4.0,80m=-1.5,60m=-0.5,40m=1.0,30m=2.15,20m=2.5,17m=3.0,15m=2.5,12m=2.5,10m=3.0,6m=2.15", 33},
     // portable and mobile
     {"Hamstick (mobile, single band)", "Mobile whip, loaded", "all=0:80m,60m,40m,30m,20m,17m,15m,12m,10m,6m", 7},
     {"Screwdriver mobile (Tarheel, Scorpion)", "Mobile whip, motor-tuned", "all=0:80m,60m,40m,30m,20m,17m,15m,12m,10m,6m", 9},
@@ -375,6 +381,7 @@ Str fnum(double v) {   // 3 significant figures, commas past 1,000
     if (v >= 100) return u::fmt("%.0f", v);
     if (v >= 10) return u::fmt("%.1f", v);
     if (v >= 1) return u::fmt("%.2f", v);
+    if (v == 0) return "0";
     return u::fmt("%.3f", v);
 }
 Str verdict(const Result& r) {
@@ -395,8 +402,35 @@ void from_merc(double x, double y, double& lat, double& lon) {
     lon = x / EARTH_R * 180 / PI;
     lat = (2 * std::atan(std::exp(y / EARTH_R)) - PI / 2) * 180 / PI;
 }
-// A square USGS aerial photo `feet` across, centred on lat/lon; JPEG bytes, or throws.
-Str fetch_photo(double lat, double lon, double feet, int px) {
+std::unique_ptr<Bitmap> decode_jpeg(const Str& bytes) {
+    IStream* s = SHCreateMemStream((const BYTE*)bytes.data(), (UINT)bytes.size());
+    if (!s) return nullptr;
+    std::unique_ptr<Bitmap> b(Bitmap::FromStream(s));
+    s->Release();
+    if (!b || b->GetLastStatus() != Ok) return nullptr;
+    return b;
+}
+// Aerial photos, square and `feet` across, centred on lat/lon, as JPEG bytes: Esri World Imagery (worldwide, about
+// 0.3 m) built from its map tiles, or the USGS NAIP photo (USA only, public domain). The one asked for is tried
+// first, then the other.
+struct Photo { Str jpeg, source; };
+const char* ESRI_CREDIT = "Esri World Imagery (Esri, Maxar, Earthstar Geographics, and the GIS User Community)";
+const char* USGS_CREDIT = "U.S. Geological Survey, The National Map (NAIP imagery), public domain";
+// A photo of one flat colour: the service has no imagery there (USGS sends black outside the USA).
+bool blank_photo(const Str& jpeg) {
+    auto bm = decode_jpeg(jpeg);
+    if (!bm) return true;
+    int w = (int)bm->GetWidth(), h = (int)bm->GetHeight(), lo = 255, hi = 0;
+    for (int y = 1; y < 20; y++)
+        for (int x = 1; x < 20; x++) {
+            Color c;
+            bm->GetPixel(x * w / 20, y * h / 20, &c);
+            int l = (c.GetR() * 3 + c.GetG() * 6 + c.GetB()) / 10;
+            lo = std::min(lo, l); hi = std::max(hi, l);
+        }
+    return hi - lo < 10;
+}
+Str usgs_photo(double lat, double lon, double feet, int px) {
     double x, y;
     to_merc(lat, lon, x, y);
     double h = feet * 0.3048 / 2 / std::cos(lat * PI / 180);
@@ -407,13 +441,104 @@ Str fetch_photo(double lat, double lon, double feet, int px) {
     Str err;
     for (auto* f : urls) {
         auto r = http_get(u::fmt(f, bbox.c_str(), px, px), 45000);
-        if (r.ok() && r.body.size() > 1000 && (unsigned char)r.body[0] == 0xFF && (unsigned char)r.body[1] == 0xD8) return r.body;
-        err = r.error.empty() ? "the photo service answered " + std::to_string(r.status) : r.error;
+        if (r.ok() && r.body.size() > 1000 && (unsigned char)r.body[0] == 0xFF && (unsigned char)r.body[1] == 0xD8) {
+            if (!blank_photo(r.body)) return r.body;
+            err = "USGS has no photo here (USA only)";
+            continue;
+        }
+        err = r.error.empty() ? "the USGS photo service answered " + std::to_string(r.status) : r.error;
+    }
+    throw std::runtime_error(err);
+}
+bool jpeg_clsid(CLSID& out) {
+    UINT n = 0, sz = 0;
+    GetImageEncodersSize(&n, &sz);
+    if (!sz) return false;
+    std::vector<BYTE> buf(sz);
+    auto* enc = (ImageCodecInfo*)buf.data();
+    GetImageEncoders(n, sz, enc);
+    for (UINT i = 0; i < n; i++)
+        if (wcscmp(enc[i].MimeType, L"image/jpeg") == 0) { out = enc[i].Clsid; return true; }
+    return false;
+}
+Str esri_photo(double lat, double lon, double feet, int px) {
+    const double world = 2 * 3.14159265358979 * EARTH_R;
+    double cx, cy;
+    to_merc(lat, lon, cx, cy);
+    double half = feet * 0.3048 / 2 / std::cos(lat * PI / 180), W = 2 * half;
+    for (int z = 19; z >= 3; z--) {
+        double tile = world / (1 << z);   // metres per tile
+        int x0 = (int)std::floor((cx - half + world / 2) / tile), x1 = (int)std::floor((cx + half + world / 2) / tile);
+        int y0 = (int)std::floor((world / 2 - (cy + half)) / tile), y1 = (int)std::floor((world / 2 - (cy - half)) / tile);
+        if (x1 - x0 >= 6 || y1 - y0 >= 6) continue;   // too many tiles: a level with bigger ones
+        Bitmap out(px, px, PixelFormat24bppRGB);
+        int total = 0, missing = 0;
+        {
+            Graphics g(&out);
+            g.Clear(Color(255, 0xd0, 0xd0, 0xd0));
+            g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+            g.SetPixelOffsetMode(PixelOffsetModeHalf);
+            ImageAttributes ia;
+            ia.SetWrapMode(WrapModeTileFlipXY);
+            for (int ty = y0; ty <= y1; ty++)
+                for (int tx = x0; tx <= x1; tx++) {
+                    auto r = http_get(u::fmt("https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/%d/%d/%d", z, ty, tx), 30000);
+                    if (!r.ok()) throw std::runtime_error(r.error.empty() ? "the Esri photo service answered " + std::to_string(r.status) : r.error);
+                    total++;
+                    if (r.body.size() < 3000) { missing++; continue; }   // "Map data not yet available" at this zoom
+                    auto t = decode_jpeg(r.body);
+                    if (!t) { missing++; continue; }
+                    double left = ((tx * tile - world / 2) - (cx - half)) / W * px;
+                    double top = ((cy + half) - (world / 2 - ty * tile)) / W * px;
+                    double size = tile / W * px;
+                    g.DrawImage(t.get(), RectF((REAL)left, (REAL)top, (REAL)size, (REAL)size), 0, 0, (REAL)t->GetWidth(), (REAL)t->GetHeight(), UnitPixel, &ia);
+                }
+        }
+        if (missing * 2 > total) continue;   // not this close here: one level out
+        CLSID clsid;
+        if (!jpeg_clsid(clsid)) throw std::runtime_error("no JPEG encoder");
+        IStream* st = nullptr;
+        if (CreateStreamOnHGlobal(nullptr, TRUE, &st) != S_OK) throw std::runtime_error("out of memory");
+        EncoderParameters ep;
+        ULONG q = 88;
+        ep.Count = 1;
+        ep.Parameter[0].Guid = EncoderQuality;
+        ep.Parameter[0].Type = EncoderParameterValueTypeLong;
+        ep.Parameter[0].NumberOfValues = 1;
+        ep.Parameter[0].Value = &q;
+        Str jpg;
+        if (out.Save(st, &clsid, &ep) == Ok) {
+            STATSTG ss{};
+            st->Stat(&ss, STATFLAG_NONAME);
+            jpg.resize((size_t)ss.cbSize.QuadPart);
+            LARGE_INTEGER zero{};
+            st->Seek(zero, STREAM_SEEK_SET, nullptr);
+            ULONG got = 0;
+            st->Read(&jpg[0], (ULONG)jpg.size(), &got);
+            jpg.resize(got);
+        }
+        st->Release();
+        if (jpg.size() > 1000) return jpg;
+        throw std::runtime_error("the Esri photo could not be made");
+    }
+    throw std::runtime_error("Esri has no photo here");
+}
+Photo fetch_photo(double lat, double lon, double feet, int px, const Str& prefer) {
+    bool esri_first = prefer != "usgs";
+    Str err;
+    for (int i = 0; i < 2; i++) {
+        bool esri = (i == 0) == esri_first;
+        try {
+            return esri ? Photo{esri_photo(lat, lon, feet, px), ESRI_CREDIT} : Photo{usgs_photo(lat, lon, feet, px), USGS_CREDIT};
+        } catch (std::exception& e) {
+            if (err.empty()) err = e.what();
+        }
     }
     throw std::runtime_error("No aerial photo: " + err);
 }
-// The station address from Settings > Station, found with the US Census geocoder.
-std::optional<LatLon> geocode(const Str& address, Str& err) {
+// The station address from Settings > Station: the US Census geocoder for US addresses, then OpenStreetMap's
+// Nominatim (worldwide, one search per click, as its usage policy asks).
+std::optional<LatLon> census_geocode(const Str& address, Str& err) {
     auto r = http_get("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=" + u::url_encode(address) +
                           "&benchmark=Public_AR_Current&format=json", 30000);
     if (!r.ok()) { err = r.error.empty() ? "the address lookup answered " + std::to_string(r.status) : r.error; return std::nullopt; }
@@ -426,13 +551,32 @@ std::optional<LatLon> geocode(const Str& address, Str& err) {
     ll.lon = m.a[0]["coordinates"]["x"].num();
     return ll;
 }
-std::unique_ptr<Bitmap> decode_jpeg(const Str& bytes) {
-    IStream* s = SHCreateMemStream((const BYTE*)bytes.data(), (UINT)bytes.size());
-    if (!s) return nullptr;
-    std::unique_ptr<Bitmap> b(Bitmap::FromStream(s));
-    s->Release();
-    if (!b || b->GetLastStatus() != Ok) return nullptr;
-    return b;
+std::optional<LatLon> osm_geocode(const Str& address, Str& err) {
+    auto r = http_get("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=" + u::url_encode(address), 30000);
+    if (!r.ok()) { err = r.error.empty() ? "the address lookup answered " + std::to_string(r.status) : r.error; return std::nullopt; }
+    bool ok = false;
+    Json j = Json::parse(r.body, &ok);
+    if (!ok || j.size() == 0) { err = "the address was not found"; return std::nullopt; }
+    LatLon ll;
+    ll.lat = std::atof(j.a[0]["lat"].str().c_str());
+    ll.lon = std::atof(j.a[0]["lon"].str().c_str());
+    if (ll.lat == 0 && ll.lon == 0) { err = "the address was not found"; return std::nullopt; }
+    return ll;
+}
+bool us_country(const Str& c) {
+    return c.empty() || c == "United States" || c == "Alaska" || c == "Hawaii" || c == "Puerto Rico" || c == "US Virgin Islands" || c == "Guam";
+}
+std::optional<LatLon> geocode(const Str& address, const Str& country, Str& err) {
+    if (us_country(country))
+        if (auto ll = census_geocode(address, err)) return ll;
+    Str e2;
+    if (!country.empty()) {   // with the callsign's country first, then alone (a station away from home)
+        if (auto ll = osm_geocode(address + ", " + country, e2)) return ll;
+        Sleep(1100);          // Nominatim: at most one search a second
+    }
+    if (auto ll = osm_geocode(address, e2)) return ll;
+    if (err.empty()) err = e2;
+    return std::nullopt;
 }
 Str station_address(const Settings& s) {
     StrVec p;
@@ -446,6 +590,7 @@ Str station_address(const Settings& s) {
 class PlaceWin : public Window {
 public:
     PlaceWin(Window* owner, App* app, const Ant& a, const std::vector<Ant>& others) : app_(app) {
+        prefer_ = u::get(app->settings, "rf_photo", "esri");
         create("Antenna location: " + (a.name.empty() ? Str("antenna") : a.name), 820, 760, owner, true, true, 560, 520);
         root.margin = S(10);
         root.vgap = S(6);
@@ -487,6 +632,7 @@ private:
     HWND status_ = nullptr;
     std::unique_ptr<Bitmap> photo_;
     double cy_ = 0, cx_ = 0, feet_ = 300, shown_feet_ = 300, shown_y_ = 0, shown_x_ = 0;
+    Str prefer_, credit_;
     bool have_spot_ = false, busy_ = false;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 public:
@@ -502,12 +648,15 @@ private:
             load();
             return;
         }
+        Str country;
+        if (app_->resolver)
+            if (auto c = app_->resolver->resolve(u::upper(u::trim(u::get(app_->settings, "station_callsign"))))) country = c->country;
         set_text(status_, "Finding " + addr + "...");
         auto alive = alive_;
         run_bg<std::pair<bool, LatLon>>(
-            [addr]() {
+            [addr, country]() {
                 Str err;
-                auto ll = geocode(addr, err);
+                auto ll = geocode(addr, country, err);
                 if (!ll) throw std::runtime_error(err);
                 return std::make_pair(true, *ll);
             },
@@ -533,14 +682,16 @@ private:
         busy_ = true;
         set_text(status_, "Getting the aerial photo...");
         double y = cy_, x = cx_, f = feet_;
+        Str pref = prefer_;
         auto alive = alive_;
-        run_bg<Str>([y, x, f]() { return fetch_photo(y, x, f, 900); },
-                    [this, alive, y, x, f](Str jpg) {
+        run_bg<Photo>([y, x, f, pref]() { return fetch_photo(y, x, f, 900, pref); },
+                    [this, alive, y, x, f](Photo ph) {
                         if (!*alive) return;
                         busy_ = false;
-                        photo_ = decode_jpeg(jpg);
+                        photo_ = decode_jpeg(ph.jpeg);
+                        credit_ = ph.source;
                         shown_y_ = y; shown_x_ = x; shown_feet_ = f;
-                        set_text(status_, u::fmt("%s ft across. Aerial photo: USGS National Map.", u::commas((long long)f).c_str()));
+                        set_text(status_, u::fmt("%s ft across.", u::commas((long long)f).c_str()));
                         box_.redraw();
                     },
                     [this, alive](const Str& e) {
@@ -573,6 +724,16 @@ private:
         g.DrawLine(&p, bx, by, (REAL)(bx + bar * px_ft), by);
         Font f(L"Segoe UI", 9);
         g.DrawString(u::W(u::commas((long long)bar) + " ft").c_str(), -1, &f, PointF((REAL)(bx + bar * px_ft + 4), by - 9), &black);
+        {   // the photo's credit, as its maker asks
+            Font cf(L"Segoe UI", 7.5f);
+            std::wstring cr = u::W("Photo: " + credit_);
+            RectF box;
+            g.MeasureString(cr.c_str(), -1, &cf, PointF(0, 0), &box);
+            float cx = a.X + a.Width - box.Width - 4, cy = a.Y + a.Height - box.Height - 2;
+            SolidBrush back(Color(190, 255, 255, 255));
+            g.FillRectangle(&back, cx - 2, cy, box.Width + 4, box.Height);
+            g.DrawString(cr.c_str(), -1, &cf, PointF(cx, cy), &black);
+        }
         if (!have_spot_) return;
         double x0, y0, x1, y1;
         to_merc(shown_y_, shown_x_, x0, y0);
@@ -965,7 +1126,10 @@ public:
         num_edit(watts_, [this](double v) { if (band_ok()) cur_band().watts = v; });
         num_edit(gain_, [this](double v) { if (band_ok()) cur_band().gain = v; });
 
-        HMENU bar = CreateMenu(), fm = CreatePopupMenu(), am = CreatePopupMenu(), hm = CreatePopupMenu();
+        HMENU bar = CreateMenu(), fm = CreatePopupMenu(), am = CreatePopupMenu(), pm = CreatePopupMenu(), hm = CreatePopupMenu();
+        AppendMenuW(pm, MF_STRING, 231, L"Esri World Imagery (sharper, worldwide)");
+        AppendMenuW(pm, MF_STRING, 232, L"USGS aerial photo (USA only, public domain)");
+        photo_menu_ = pm;
         AppendMenuW(fm, MF_STRING, 201, L"Make FCC report (PDF)...\tCtrl+P");
         AppendMenuW(fm, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(fm, MF_STRING, 202, L"Close");
@@ -980,6 +1144,7 @@ public:
         AppendMenuW(hm, MF_STRING, 222, L"ARRL RF exposure page (web)");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)fm, L"File");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)am, L"Antenna");
+        AppendMenuW(bar, MF_POPUP, (UINT_PTR)pm, L"Photo source");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)hm, L"Help");
         SetMenu(hwnd, bar);
         on_menu(201, [this]() { report(); });
@@ -1012,6 +1177,9 @@ public:
             changed();
         });
         on_menu(221, []() { open_guide(); });
+        on_menu(231, [this]() { set_photo("esri"); });
+        on_menu(232, [this]() { set_photo("usgs"); });
+        set_photo(u::get(app_->settings, "rf_photo", "esri"));
         on_menu(222, []() { ShellExecuteW(nullptr, L"open", L"https://www.arrl.org/rf-exposure", nullptr, nullptr, SW_SHOWNORMAL); });
         on_destroy = [this]() { save_now(); *alive_ = false; g_win = nullptr; };
         destroy_later();
@@ -1030,6 +1198,13 @@ private:
     bool loading_ = false;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     ListView ants_lv_, bands_lv_;
+    HMENU photo_menu_ = nullptr;
+    void set_photo(const Str& s) {   // the other is still used when this one has no photo
+        CheckMenuRadioItem(photo_menu_, 231, 232, s == "usgs" ? 232 : 231, MF_BYCOMMAND);
+        if (s == u::get(app_->settings, "rf_photo", "esri")) return;
+        app_->settings["rf_photo"] = s;
+        app_->log->set_settings({{"rf_photo", s}});
+    }
     HWND name_ = nullptr, model_ = nullptr, type_ = nullptr, height_ = nullptr, length_ = nullptr, coax_ = nullptr, coax_ft_ = nullptr;
     HWND ground_ = nullptr, public_ = nullptr, house_ = nullptr, spot_ = nullptr, status_ = nullptr;
     HWND use_ = nullptr, band_lbl_ = nullptr, mhz_ = nullptr, watts_ = nullptr, mode_ = nullptr, tx_ = nullptr, rx_ = nullptr, gain_ = nullptr;
@@ -1193,17 +1368,18 @@ private:
         auto* pd = new ProgressDialog(this, "RF exposure report", false);
         pd->set_status("Getting the aerial photos...");
         auto alive = alive_;
-        run_bg<std::vector<Str>>(
-            [jobs]() {
-                std::vector<Str> out;
+        Str pref = u::get(app_->settings, "rf_photo", "esri");
+        run_bg<std::vector<Photo>>(
+            [jobs, pref]() {
+                std::vector<Photo> out;
                 for (auto& j : jobs) {
-                    Str p;
-                    if (j.feet > 0) try { p = fetch_photo(j.lat, j.lon, j.feet, 1000); } catch (...) {}
+                    Photo p;
+                    if (j.feet > 0) try { p = fetch_photo(j.lat, j.lon, j.feet, 1000, pref); } catch (...) {}
                     out.push_back(p);
                 }
                 return out;
             },
-            [this, alive, pd, used, path](std::vector<Str> photos) {
+            [this, alive, pd, used, path](std::vector<Photo> photos) {
                 pd->finish();
                 if (!*alive) return;
                 write_pdf(path, used, photos);
@@ -1213,7 +1389,7 @@ private:
                 if (*alive) error(this, e);
             });
     }
-    void write_pdf(const Str& path, const std::vector<int>& used, const std::vector<Str>& photos) {
+    void write_pdf(const Str& path, const std::vector<int>& used, const std::vector<Photo>& photos) {
         const Settings& s = app_->settings;
         Str call = u::upper(u::trim(u::get(s, "station_callsign")));
         Pdf p;
@@ -1356,7 +1532,7 @@ private:
                 p.text(Pdf::M, p.y + 11, "Map of the antenna location (" + u::commas((long long)std::lround(feet)) + " ft across, north up)", 11, HB);
                 p.y += 18;
                 double mx = Pdf::M, my = p.y;
-                int img = photos[k].empty() ? -1 : p.add_image(photos[k]);
+                int img = photos[k].jpeg.empty() ? -1 : p.add_image(photos[k].jpeg);
                 if (img >= 0) p.image(img, mx, my, side, side);
                 else {
                     p.color(0.93, 0.93, 0.93, true);
@@ -1416,7 +1592,7 @@ private:
                 else if (worst_c * k_pt < 6) { p.text(lx, ly + 9, "The controlled circle is too", 8.5); p.text(lx, ly + 20, "small to see at this scale.", 8.5); ly += 26; }
                 if (worst_u * 2 > feet) { p.text(lx, ly + 9, "The uncontrolled circle", 8.5); p.text(lx, ly + 20, "reaches past the map.", 8.5); ly += 26; }
                 p.y = my + side + 6;
-                p.para("Aerial photo: U.S. Geological Survey, The National Map (NAIP imagery), public domain. Circles are the largest "
+                p.para("Aerial photo: " + (photos[k].source.empty() ? Str("not available") : photos[k].source) + ". Circles are the largest "
                        "distances over the bands above. Height is not counted: the distances are measured from the antenna in any direction.", 8);
             }
 
