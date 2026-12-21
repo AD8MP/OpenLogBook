@@ -158,6 +158,9 @@ Deleting a contact in OpenLogBook does not delete it on QRZ.
 
 For a very quick contact, type the callsign and press **Enter**. OpenLogBook looks the station up and then logs it.
 
+## Capital letters
+Callsign, State/Prov, Mode, Exch Sent, Exch Rcvd, Op, Their and My POTA, Their and My SOTA, and IOTA type in capital letters only, and are saved in capitals.
+
 ## Several callsigns at once
 When several stations answer together, type all their callsigns in **Callsign** with commas between them: W1AW,K8ABC,N8XYZ. Press **Enter** or **Log QSO** once, and each becomes its own contact.
 

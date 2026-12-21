@@ -535,6 +535,13 @@ void App::build_ui() {
     SendMessageW(fld["n3fjp_initials"], EM_LIMITTEXT, 6, 0);
     park_box_ = group(" Parks / Summits (POTA \xC2\xB7 SOTA \xC2\xB7 WWFF) ");
     for (auto k : {"pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref", "wwff_ref", "my_wwff_ref"}) ent(k, "");
+    // typed in capitals only (Callsign and Op are made that way above)
+    for (auto k : {"state", "mode", "stx_string", "srx_string", "pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref", "iota"}) {
+        HWND h = fld[k];
+        COMBOBOXINFO ci{sizeof ci};
+        if (GetComboBoxInfo(h, &ci) && ci.hwndItem) h = ci.hwndItem;   // Mode: the box you type in
+        SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) | ES_UPPERCASE);
+    }
     act_lbl_ = label("", f_small, SS_ENDELLIPSIS);
     lab("notes", "Notes (private)");
     fld["notes"] = memo("", false, f_normal);
@@ -1830,6 +1837,7 @@ std::optional<Row> App::form_qso(Str& err, const Str& one) {
                    "my_pota_ref", "my_sota_ref", "my_wwff_ref", "prop_mode", "sat_name"})
         q[k] = g(k);
     q["n3fjp_initials"] = u::upper(g("n3fjp_initials"));
+    for (auto k : {"state", "stx_string", "srx_string", "iota"}) q[k] = u::upper(q[k]);   // also when filled in, not typed
     for (auto k : {"pota_ref", "sota_ref", "wwff_ref", "my_pota_ref", "my_sota_ref", "my_wwff_ref"}) q[k] = refs_norm(q[k]);
     fill_sig_fields(q);
     q["gridsquare"] = g("gridsquare");
