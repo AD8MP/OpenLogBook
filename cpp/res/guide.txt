@@ -161,7 +161,8 @@ For a very quick contact, type the callsign and press **Enter**. OpenLogBook loo
 ## Several callsigns at once
 When several stations answer together, type all their callsigns in **Callsign** with commas between them: W1AW,K8ABC,N8XYZ. Press **Enter** or **Log QSO** once, and each becomes its own contact.
 
-- **Station Information** lists the callsigns, with their country and whether you worked them before.
+- **Station Information** shows each callsign in turn with its details: name, address, country, license, grid, distance and beam heading, whether it is a new country, band or mode, and whether you worked it before or it is a dupe today. Each station is looked up when you pause typing (or when you press **Lookup (F5)**, if automatic lookup is off), and its details appear as soon as they arrive. Scroll the box to see them all.
+- When you log them, the lookups already made are used again, so each station is looked up only once.
 - Each one is looked up and gets its own name, town, state, country and grid.
 - All of them get the same time, frequency, band, mode, signal reports, power, contest boxes, comment, notes, and POTA, SOTA and WWFF references, theirs and yours.
 - A park in **Their POTA** sets the same grid for all of them. Anything else you type yourself, such as a name or a state, also goes to all of them.

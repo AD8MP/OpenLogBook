@@ -68,3 +68,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.45.0 | 2026-12-20 | Feature | Clicking a POTA, SOTA or Tiles spot also fills in what the same station is spotted for in the other two |
 | 1.46.0 | 2026-12-20 | Feature | % (any text) and ? (one character) in every search box |
 | 1.47.0 | 2026-12-20 | Feature | Smaller program (15.6 to about 10.5 MB), Undo takes far less room, faster new-country check |
+| 1.48.0 | 2026-12-20 | Feature | Several callsigns: Station Information shows each one's full details, and scrolls |

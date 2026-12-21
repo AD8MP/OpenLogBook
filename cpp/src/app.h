@@ -176,11 +176,17 @@ private:
     void show_quick(const Str& call, const std::optional<CountryHit>& ent);
     bool current_location(double& lat, double& lon, Str& quality);
     void render_info();
+    void station_text(HWND t, const Row& res, const Str& call, bool one);   // one: the station in the form, else one of several
     void update_dupe();
     std::optional<Row> form_qso(Str& err, const Str& one = "");   // one: this callsign, not the Callsign box
     // "W1AW,K8ABC" in the Callsign box: each is looked up and logged as its own contact
     bool several_calls();
     void show_calls();
+    void render_calls();   // Station Information for several callsigns: each one's details as its lookup comes in
+    void lookup_calls();
+    std::map<Str, Row> calls_res_;   // their lookups, kept while they are typed and reused when they are logged
+    std::set<Str> calls_busy_;
+    int calls_timer_ = 0;
     void save_several();
     void log_several(long long token, const Row& res);
     long long add_contact(Row& q, bool warn = true);             // into the log, with the LAN and QRZ upload; 0 = kept for the server

@@ -1487,7 +1487,11 @@ void App::do_lookup(bool force) {
     if (lookup_timer_) { kill_timer(lookup_timer_); lookup_timer_ = 0; }
     Str call = u::upper(u::trim(get("call")));
     if (call.size() < 3) return;
-    if (several_calls()) { show_calls(); return; }   // looked up one by one when logged
+    if (several_calls()) {   // each looked up in turn, shown as it comes
+        show_calls();
+        if (force) lookup_calls();
+        return;
+    }
     if (!force && lookup_result_ && u::get(*lookup_result_, "call") == call) return;
     int seq = ++lookup_seq_;
     Str my_grid = this->my_grid();
@@ -1549,7 +1553,7 @@ void rich_add(HWND h, const Str& text, Fmt f = {}) {
     SendMessageW(h, EM_REPLACESEL, FALSE, (LPARAM)w.c_str());
 }
 const Fmt F_CALL{true, RGB(0x1a, 0x3d, 0x7c), 15}, F_BOLD{true, RGB(0x20, 0x20, 0x20), 10},
-    F_NEW{true, RGB(0xc0, 0, 0), 10}, F_DIM{false, RGB(0x77, 0x77, 0x77), 10}, F_NORM{};
+    F_NEW{true, RGB(0xc0, 0, 0), 10}, F_DIM{false, RGB(0x77, 0x77, 0x77), 10}, F_NORM{}, F_CALL2{true, RGB(0x1a, 0x3d, 0x7c), 12};
 }  // namespace
 
 void App::clear_info() {
@@ -1578,13 +1582,10 @@ bool App::current_location(double& lat, double& lon, Str& quality) {
     if (auto ll = grid_to_latlon(grid)) { lat = ll->lat; lon = ll->lon; quality = "grid"; return true; }
     return false;
 }
-void App::render_info() {
-    Row res = lookup_result_ ? *lookup_result_ : Row{};
-    Str call = res.count("call") ? res["call"] : get("call");
-    HWND t = info_;
-    SendMessageW(t, WM_SETREDRAW, FALSE, 0);
-    rich_clear(t);
-    rich_add(t, call + "\n", F_CALL);
+// What is known about one station: name, address, place, distance, whether it is new and whether it was worked before.
+void App::station_text(HWND t, const Row& res_in, const Str& call, bool one) {
+    Row res = res_in;
+    rich_add(t, call + "\n", one ? F_CALL : F_CALL2);
     Str name = u::get(res, "fullname");
     if (name.empty()) name = u::get(res, "name");
     if (!name.empty()) rich_add(t, name + "\n", F_BOLD);
@@ -1603,9 +1604,14 @@ void App::render_info() {
         u::DT lt = u::from_epoch(u::to_epoch(u::utc_now()) + (int64_t)std::lround(*g * 3600));
         rich_add(t, "Local time: ~" + u::strftime_dt(lt, "%H:%M") + " (UTC" + fmt_g(*g) + ", std)\n", F_DIM);
     }
-    double la, lo;
+    double la = 0, lo = 0;
     Str q;
-    bool have = current_location(la, lo, q);
+    bool have = false;
+    if (one) have = current_location(la, lo, q);
+    else if (auto g = grid_to_latlon(u::get(res, "gridsquare"))) { la = g->lat; lo = g->lon; q = "grid"; have = true; }
+    else if (auto a = u::to_double(u::get(res, "lat")), o = u::to_double(u::get(res, "lon")); a && o) {
+        la = *a; lo = *o; q = u::get(res, "loc_quality"); have = true;
+    }
     auto my = grid_to_latlon(my_grid());
     Str units = u::get(settings, "units", "mi");
     if (have && my) {
@@ -1617,7 +1623,6 @@ void App::render_info() {
     } else if (!my) {
         rich_add(t, "Set your grid in Settings for distance/bearing\n", F_DIM);
     }
-    auto prev = log->previous_qsos(call);
     ModePair mp = mode_to_adif(get("mode"));
     WorkedStatus ws = log->worked_status(u::get(res, "dxcc"), get("band"), mp.submode.empty() ? mp.mode : mp.submode);
     if (ws.new_dxcc) rich_add(t, "*** NEW DXCC ENTITY! ***\n", F_NEW);
@@ -1627,15 +1632,28 @@ void App::render_info() {
         if (ws.new_mode) flags.push_back("new mode");
         if (!flags.empty()) rich_add(t, "New for this country: " + u::join(flags, ", ") + "\n", F_NEW);
     }
-    if (!prev.empty())
-        rich_add(t, "Worked before: " + std::to_string(prev.size()) + " QSO(s), last " + fmt_date(u::get(prev[0], "qso_date")) +
-                        "\n", F_BOLD);
+    Str date = parse_date(get("date"));
+    if (date.empty()) date = u::utc_str("%Y%m%d");
+    auto wb = log->conn.one("SELECT COUNT(*) AS n, MAX(qso_date) AS last, COALESCE(SUM(band=? AND mode=? AND qso_date=?),0) AS d FROM qso WHERE call=?",
+                            {get("band"), mp.mode, date, call});
+    long long worked = wb ? u::to_int(u::get(*wb, "n")).value_or(0) : 0;
+    if (worked) rich_add(t, "Worked before: " + std::to_string(worked) + " QSO(s), last " + fmt_date(u::get(*wb, "last")) + "\n", F_BOLD);
+    if (!one && wb && u::to_int(u::get(*wb, "d")).value_or(0) > 0) rich_add(t, "DUPE today on this band and mode\n", F_NEW);
     StrVec srcs;
     for (auto& s : u::split(u::get(res, "sources"), ',', true)) if (s != "cty") srcs.push_back(s);
     rich_add(t, "Source: " + (srcs.empty() ? Str("prefix data only") : u::join(srcs, ", ")) + "\n", F_DIM);
+}
+void App::render_info() {
+    Row res = lookup_result_ ? *lookup_result_ : Row{};
+    Str call = res.count("call") ? res["call"] : get("call");
+    HWND t = info_;
+    SendMessageW(t, WM_SETREDRAW, FALSE, 0);
+    rich_clear(t);
+    station_text(t, res, call, true);
     SendMessageW(t, EM_SETSEL, 0, 0);
     SendMessageW(t, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(t, nullptr, TRUE);
+    auto prev = log->previous_qsos(call);
     std::vector<StrVec> rows;
     prev_info_.clear();
     for (size_t i = 0; i < prev.size() && i < 200; i++) {
@@ -1689,25 +1707,37 @@ void App::show_calls() {
     auto filled = autofill_;
     autofill_.clear();
     for (auto& [k, v] : filled) if (!v.empty() && get(k) == v) set(k, "");   // that station's name, town and so on
+    render_calls();
+    if (calls_timer_) kill_timer(calls_timer_);
+    calls_timer_ = 0;
+    if (u::get(settings, "auto_lookup", "1") == "1")   // once typing pauses
+        calls_timer_ = after(900, [this]() { calls_timer_ = 0; lookup_calls(); });
+}
+void App::render_calls() {
     StrVec calls = split_calls(get("call"));
     Str date = parse_date(get("date")), band = get("band");
     if (date.empty()) date = u::utc_str("%Y%m%d");
     ModePair mp = mode_to_adif(get("mode"));
     SendMessageW(info_, WM_SETREDRAW, FALSE, 0);
     rich_clear(info_);
-    rich_add(info_, std::to_string(calls.size()) + (calls.size() == 1 ? " callsign\n" : " callsigns\n"), F_CALL);
-    rich_add(info_, "Each is looked up and logged as its own contact.\n", F_DIM);
+    rich_add(info_, std::to_string(calls.size()) + (calls.size() == 1 ? " callsign" : " callsigns") +
+                        " - each is looked up and logged as its own contact. Scroll for all of them.\n", F_DIM);
     StrVec dup;
     for (auto& c : calls) {
-        std::optional<CountryHit> ent;
-        if (c.size() >= 2) ent = resolver->resolve(c);
+        rich_add(info_, "\n");
         auto r = log->conn.one("SELECT COUNT(*) AS n, SUM(band=? AND mode=? AND qso_date=?) AS d FROM qso WHERE call=?", {band, mp.mode, date, c});
         long long n = r ? u::to_int(u::get(*r, "n")).value_or(0) : 0;
         bool d = r && u::to_int(u::get(*r, "d")).value_or(0) > 0;
-        rich_add(info_, c, F_BOLD);
-        rich_add(info_, (ent ? "  " + ent->country : Str()) + (n && !d ? "  worked " + std::to_string(n) + "x" : Str()));
-        if (d) { rich_add(info_, "  DUPE today", F_NEW); dup.push_back(c); }
-        rich_add(info_, "\n");
+        if (d) dup.push_back(c);
+        auto known = calls_res_.find(c);
+        if (known != calls_res_.end()) { station_text(info_, known->second, c, false); continue; }
+        std::optional<CountryHit> ent;   // not looked up yet: what the prefix says
+        if (c.size() >= 2) ent = resolver->resolve(c);
+        rich_add(info_, c + "\n", F_CALL2);
+        if (ent) rich_add(info_, ent->country + "  (DXCC " + ent->dxcc + ", " + ent->cont + ")\n");
+        if (n) rich_add(info_, "Worked before: " + std::to_string(n) + " QSO(s)\n", F_BOLD);
+        if (d) rich_add(info_, "DUPE today on this band and mode\n", F_NEW);
+        if (calls_busy_.count(c)) rich_add(info_, "Looking up...\n", F_DIM);
     }
     SendMessageW(info_, EM_SETSEL, 0, 0);
     SendMessageW(info_, WM_SETREDRAW, TRUE, 0);
@@ -1715,6 +1745,33 @@ void App::show_calls() {
     prev_info_.clear();
     prev_.set_rows({});
     ui::set_text(dupe_, dup.empty() ? "" : docked_ ? "DUPE today" : "DUPE today: " + u::join(dup, ", "));
+}
+// Looks up, one after the other, the typed callsigns not looked up yet; each answer shows as soon as it comes.
+void App::lookup_calls() {
+    StrVec todo;
+    for (auto& c : split_calls(get("call")))
+        if (c.size() >= 3 && !calls_res_.count(c) && !calls_busy_.count(c)) { todo.push_back(c); calls_busy_.insert(c); }
+    if (todo.empty()) return;
+    render_calls();   // shows "Looking up..." under each
+    if (calls_res_.size() > 200) calls_res_.clear();
+    auto lk = lookup;
+    auto qz = qrz;   // keep alive
+    Str grid = my_grid();
+    std::thread([this, lk, qz, grid, todo]() {
+        for (auto& c : todo) {
+            Row res;
+            try {
+                StrVec e;
+                res = lk->lookup(c, grid, e);
+            } catch (...) {}
+            ui::post([this, c = c, res]() {
+                calls_busy_.erase(c);
+                if (res.empty()) return;
+                calls_res_[c] = res;
+                if (several_calls() && in(split_calls(get("call")), c)) render_calls();
+            });
+        }
+    }).detach();
 }
 std::optional<Row> App::form_qso(Str& err, const Str& one) {
     auto g = [this](const Str& k) { return u::trim(get(k)); };
@@ -1893,12 +1950,15 @@ void App::save_several() {
     Str grid = my_grid();
     auto lk = lookup;
     auto qz = qrz;   // keep alive
+    auto known = calls_res_;   // looked up already while they were typed
     clear_form();
     status("Looking up and logging " + u::join(calls, ", ") + "...");
-    std::thread([this, lk, qz, grid, jobs]() {
+    std::thread([this, lk, qz, grid, jobs, known]() {
         for (auto& [token, c] : jobs) {
             Row res;
-            try {
+            auto k = known.find(c);
+            if (k != known.end()) res = k->second;
+            else try {
                 StrVec e;
                 res = lk->lookup(c, grid, e);
             } catch (...) {}   // logged without details
