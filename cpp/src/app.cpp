@@ -536,7 +536,8 @@ void App::build_ui() {
     park_box_ = group(" Parks / Summits (POTA \xC2\xB7 SOTA \xC2\xB7 WWFF) ");
     for (auto k : {"pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref", "wwff_ref", "my_wwff_ref"}) ent(k, "");
     // typed in capitals only (Callsign and Op are made that way above)
-    for (auto k : {"state", "mode", "stx_string", "srx_string", "pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref", "iota"}) {
+    for (auto k : {"state", "mode", "stx_string", "srx_string", "pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref",
+                   "wwff_ref", "my_wwff_ref", "iota"}) {
         HWND h = fld[k];
         COMBOBOXINFO ci{sizeof ci};
         if (GetComboBoxInfo(h, &ci) && ci.hwndItem) h = ci.hwndItem;   // Mode: the box you type in

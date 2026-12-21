@@ -70,3 +70,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.47.0 | 2026-12-20 | Feature | Smaller program (15.6 to about 10.5 MB), Undo takes far less room, faster new-country check |
 | 1.48.0 | 2026-12-20 | Feature | Several callsigns: Station Information shows each one's full details, and scrolls |
 | 1.49.0 | 2026-12-20 | Feature | Callsign, State/Prov, Mode, exchanges, Op, POTA, SOTA and IOTA boxes type in capitals only |
+| 1.49.1 | 2026-12-20 | Fix | Their and My WWFF boxes also type in capitals only |
