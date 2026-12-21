@@ -286,7 +286,8 @@ extern const char* DEFAULT_LOG_COLUMNS;
 void open_solar(App* app);                                  // propwin.cpp: solar flux and band conditions
 void open_time_stats(App* app);                             // timestats.cpp: contacts by time of day
 void open_bandplan(App* app);                               // propwin.cpp: graphical band plan
-void open_hears(App* app);                                  // hears.cpp: who hears me map (PSKReporter, RBN)
+void open_hears(App* app);
+void open_rf_exposure(App* app);                            // rfexposure.cpp: Tools > RF Exposure                                  // hears.cpp: who hears me map (PSKReporter, RBN)
 struct FieldMapResult { std::map<Str, Str> mapping; bool skip = true, fill = true; };
 std::optional<FieldMapResult> run_field_map(App* app, const Str& fname, int nrec, const std::vector<UnknownField>& unknown,
                                             const std::map<Str, Str>& saved);

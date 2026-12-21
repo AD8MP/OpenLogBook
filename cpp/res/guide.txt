@@ -598,6 +598,42 @@ A high solar flux (over 150) opens the upper HF bands; a K index over 4 means a 
 
 Call CQ for a while, then look at the map. Each source can be turned off in the **Show** menu.
 
+# RF exposure
+**Tools > RF Exposure** does the FCC station evaluation (47 CFR 1.1307, 1.1310 and 97.13): how far people must stay from each antenna. It works the same way as the ARRL RF Exposure Calculator (FCC OET Bulletin 65), and the answers match it.
+
+## Your antennas
+Each antenna of the station is a line in **Antennas at this station**. Use the **Antenna** menu to add, copy or remove one.
+
+@Antenna model | Pick from the list of over 80 antennas: dipoles, end-feds, loops, verticals, mobile whips, Yagis, hex beams, quads and VHF/UHF antennas. It fills in the type, the size and the gain on each band. Every value can be changed for your own antenna.
+@Height and longest size | For the report. The longest size also sets the map: 200 ft across, or 10% more than the antenna when it is longer.
+@Feed line | Its type and length. The loss is taken off the power. **None** counts every watt (the worst case).
+@Include ground reflection | Leave it on unless the antenna is well above where people can be. It allows for the signal reflected by the ground (OET 65).
+@Closest the public can get | In feet from the antenna: the nearest place a neighbor or passer-by can be. Needed for the result.
+@Closest you or your household can get | In feet. Your household counts as controlled when they know about the exposure.
+@Place on aerial photo | Shows a USGS aerial photo of your Settings > Station address. Click where the antenna is, then **Use this spot**. **Closer** and **Farther** change the view.
+
+## Bands
+The table lists the bands of the antenna. Click a band to change it in the boxes below the table; double-click it to tick or untick **Use**. Only bands in use go in the report.
+
+@Frequency | The frequency in the band that needs the largest distance: the top of the band below 300 MHz, the bottom above.
+@Transmitter power | Watts out of the radio.
+@Mode | The share of the time a mode puts out full power: SSB 20% (50% with heavy processing), CW 40%, FM, AM, RTTY and digital modes such as FT8 100%.
+@Transmit and receive | How many minutes you transmit, then listen, over and over. The average is taken over 6 minutes for you (controlled) and 30 minutes for the public (uncontrolled).
+@Gain | dBi, from the model. Change it if your antenna's maker gives another figure.
+
+Each band shows the distance needed for you and your household (**Ctrl ft**) and for the public (**Public ft**), and **Complies** in green or **TOO CLOSE** in red. **Antenna > Set every band's power and mode like the highlighted band** copies one band's settings to the others.
+
+## The FCC report
+**File > Make FCC report (PDF)** (Ctrl+P) writes one PDF for the whole station:
+
+- your name, callsign, address and grid, from Settings > Station
+- the FCC limits and the formulas, written out with letters
+- for each antenna: its details, a table of every band, and a map of its spot with circles at the distances needed
+- each band worked out with the numbers filled in, and the exemption check of 47 CFR 1.1307(b)(3)
+- a statement to sign and date
+
+Keep it with your station records; it is not sent to the FCC. Evaluate again when you change the station. The method does not apply to antennas less than 20 cm (8 in.) from a person, such as a handheld radio.
+
 = Events and teamwork
 # Winter Field Day
 Choose **Contest > Winter Field Day** for a logging window made for the event, following the Winter Field Day rules (winterfieldday.org). Each year's event has its own log, separate from your main log.
@@ -749,6 +785,7 @@ OpenLogBook works offline. When you use these features, it contacts:
 @DX clusters | The ones you turn on see your callsign while connected; also the spots you send
 @Spothole | DX spots, and the names of summits and WWFF areas
 @Map server | When you open the online map
+@USGS and US Census | Tools > RF Exposure: your station address, to find it, and the aerial photos of your antennas
 @FCC, ISED, country-files.com, pota.app | Every Monday for the offline lists (if that is on), and when you update them yourself
 
 Your log itself is only sent when you upload it to QRZ.

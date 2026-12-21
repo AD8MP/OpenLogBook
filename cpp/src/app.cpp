@@ -147,7 +147,7 @@ enum MenuId {
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
-    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_DATA_PARKS, M_FILL,
+    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
@@ -282,6 +282,7 @@ void App::build_menu() {
     add(t, M_CALC, "Distance / bearing calculator...");
     add(t, M_STATS, "Statistics && awards...");
     add(t, M_QSL, "QSL card from selected contacts...");
+    add(t, M_RF_EXPOSURE, "RF Exposure...");
     HMENU sp = CreatePopupMenu();
     add(sp, M_SPOTS_OFF, "Off");
     add(sp, M_SPOTS_DOCK, "In the New Contact block");
@@ -450,6 +451,7 @@ void App::build_menu() {
     on_menu(M_SOLAR, [this]() { open_solar(this); });
     on_menu(M_BANDPLAN, [this]() { open_bandplan(this); });
     on_menu(M_TIME_STATS, [this]() { open_time_stats(this); });
+    on_menu(M_RF_EXPOSURE, [this]() { open_rf_exposure(this); });
     on_menu(M_HEARS, [this]() { open_hears(this); });
     on_menu(M_SMALL, [this]() { set_small(!small_); });
     on_menu(M_ABOUT, [this]() {
