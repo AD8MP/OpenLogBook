@@ -3009,7 +3009,11 @@ void App::use_spot(const Spot& s) {
     for (auto k : {"pota_ref", "sota_ref", "wwff_ref", "gridsquare"}) { set(k, ""); autofill_.erase(k); }
     their_park_.clear();
     park_grid_.clear();
-    set("call", s.call);
+    {   // several stations at one park or summit on one frequency: all of them, so each is logged
+        StrVec calls{s.call};
+        for (auto& c : spot_together(s)) calls.push_back(c);
+        set("call", u::join(calls, ", "));
+    }
     if (s.mhz > 0) {
         double f = spot_dial_freq(s.mhz, s.mode);
         set("freq", spot_freq_text(f));
@@ -3022,10 +3026,12 @@ void App::use_spot(const Spot& s) {
     // the clicked spot, and what the same station is spotted for besides: a park on a summit, a tile in a park
     auto on = spot_also(s);
     on.insert(on.begin(), {s.type, s.ref, s.grid});
+    for (auto& r : s.refs) if (r.type == "WWFF") on.push_back(r);
     Str grid, grid_from;
     for (auto& r : on) {
         if (r.type == "POTA") set("pota_ref", r.refs);
         if (r.type == "SOTA") set("sota_ref", r.refs);
+        if (r.type == "WWFF") set("wwff_ref", r.refs);
         if (r.type == "Tiles" && !r.refs.empty()) {
             Str c = u::trim(get("comment"));
             set("comment", (c.empty() ? c : c + "; ") + "Tiles on the Air " + r.refs);

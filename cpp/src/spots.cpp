@@ -92,7 +92,7 @@ bool parse_spots(const Str& text, std::vector<Spot>& out) {
                 Str a = r["activity"].str();
                 if (a == "POTA" || a == "SOTA" || a == "Tiles") { s.type = a; break; }
             }
-        for (Str t : {"POTA", "SOTA", "Tiles"}) {
+        for (Str t : {"POTA", "SOTA", "Tiles", "WWFF"}) {   // WWFF is never the spot's type, but is kept with it
             StrVec refs, names;
             Str grid;
             for (auto& r : x["activity_refs"].a) {
@@ -336,6 +336,26 @@ public:
         for (HWND h : ctl_) if (IsWindow(h)) DestroyWindow(h);
     }
     void focus() { SetFocus(list_.hwnd); }
+    StrVec together(const Spot& s) const {
+        std::vector<std::pair<int64_t, Str>> found;
+        Str me = base_call(s.call), band = freq_to_band(s.mhz);
+        for (auto& [k, e] : spots_) {
+            if (e.qrt || e.mhz <= 0 || std::fabs(e.mhz - s.mhz) > 0.0011 || freq_to_band(e.mhz) != band) continue;
+            if (std::llabs(e.time - s.time) > 1800 || base_call(e.call) == me) continue;
+            bool same = false;
+            for (auto& a : s.refs)
+                for (auto& b : e.refs)
+                    if (a.type == b.type && share_ref(a.refs, b.refs)) same = true;
+            if (!same) continue;
+            bool have = false;
+            for (auto& f : found) if (base_call(f.second) == base_call(e.call)) { have = true; if (e.time > f.first) f = {e.time, e.call}; }
+            if (!have) found.push_back({e.time, e.call});
+        }
+        std::sort(found.begin(), found.end(), [](auto& a, auto& b) { return a.first > b.first; });
+        StrVec out;
+        for (auto& f : found) out.push_back(f.second);
+        return out;
+    }
     void feed_map() {   // the stations in the list, on the map
         MapWindow* mw = app_->spot_map;
         if (!mw) return;
@@ -644,6 +664,10 @@ private:
     SpotPanel panel_;
 };
 SpotView* new_spot_window(App* app) { return new SpotWindow(app); }
+StrVec spot_together(const Spot& s) {
+    if (!g_live || s.mhz <= 0 || s.refs.empty()) return {};
+    return g_live->together(s);
+}
 std::vector<Spot> spots_shown() { return g_live ? g_shown : std::vector<Spot>(); }
 SpotView* new_spot_dock(App* app, Grid* g) { return new SpotDock(app, g); }
 

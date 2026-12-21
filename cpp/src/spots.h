@@ -36,5 +36,8 @@ SpotView* new_spot_dock(App* app, ui::Grid* g);
 // What else the station is on the air for, from its other spots in the last hour: the references of the other two of
 // POTA, SOTA and Tiles. Hidden spots count too. Empty for a plain DX spot.
 std::vector<SpotRef> spot_also(const Spot& s);
+// The other stations spotted with this one: same band, within about 1 kHz, at the same park, summit, tile or WWFF
+// area, within half an hour; newest first. Empty for a plain DX spot.
+StrVec spot_together(const Spot& s);
 std::vector<Spot> spots_shown();   // the spots in the spotter's list now (empty if the spotter is off)
 void open_spot_map(App* app);   // the spots in the spotter's list on a world map (App::spot_map)   // fills g from row 1; deleting it removes the controls

@@ -509,6 +509,8 @@ OpenLogBook remembers the choice for next time.
 - References from before the station moved to another park or summit are left out, and so are those reported QRT.
 - The **Grid** is the tile's or summit's, if there is one, because it is more exact than the park's.
 
+**Several stations at one park or summit.** When other stations are spotted on the same band, within 1 kHz of the one you click, at the same park, summit, tile or WWFF area, within half an hour, all their callsigns go in **Callsign**, separated by commas: the one you clicked first, then the others, newest first. Station Information then shows each one, and logging records a contact with each. Remove any you did not work before you log. A WWFF area named in the spot goes in **Their WWFF**.
+
 Look at the boxes before you log, as you would with any spot: they say what others reported.
 
 **Anything you had not logged yet is cleared**, so log the current contact first.
