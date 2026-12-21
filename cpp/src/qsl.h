@@ -16,6 +16,8 @@ struct QslCard {
     Str message, signature;
     int show = 20;                // how much of the picture shows through the panels, 0-100 %
     int request = 0;              // 0 = none, 1 = PSE QSL, 2 = TNX QSL
+    StrVec logos;                 // logo picture files, drawn side by side in the bottom left corner
+    int logo_h = 165;             // their height in card units (300 per inch)
 };
 constexpr int QSL_W = 1650, QSL_H = 1050;       // 5.5 x 3.5 inches in 300ths
 constexpr size_t QSL_ROWS = 5;                  // contacts on one card
@@ -28,6 +30,12 @@ void* qsl_load_picture(const Str& path, int max_w = 3300, int max_h = 2100);   /
 void qsl_free_picture(void* picture);
 bool qsl_save(const QslCard& c, const Str& style, void* picture, const Str& path);   // .png / .jpg, 600 dpi
 void qsl_paint(HDC dc, RECT area, const QslCard& c, const Str& style, void* picture);
+// The card on the clipboard at 300 dpi, as a bitmap and as PNG. False if the clipboard could not be opened.
+bool qsl_copy(HWND owner, const QslCard& c, const Str& style, void* picture);
+// The Logos folder beside openlogbook.exe, and its pictures: {name (the file name without extension), path},
+// the well-known programs first.
+Str qsl_logo_dir();
+std::vector<std::pair<Str, Str>> qsl_logo_files();
 // Prints the cards at true size, as many as fit on a page. out_file is for "print to file" drivers.
 // step(n) is called before card n; return false to cancel.
 bool qsl_print(HDC printer, const std::vector<QslCard>& cards, const Str& style, void* picture, const Str& out_file = "",

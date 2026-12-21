@@ -11,3 +11,5 @@
 *.db-wal
 *.adi
 *.adif
+# logos you add for QSL cards belong to their programs: never commit these
+/Logos/

@@ -5,10 +5,12 @@
 #include <objidl.h>
 #include <commdlg.h>
 #include <shlwapi.h>
+#include <shellapi.h>
 #include <gdiplus.h>
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <mutex>
 
 using namespace Gdiplus;
 
@@ -80,6 +82,39 @@ void text_block(Graphics& g, const Str& s, REAL x, REAL y, REAL w, REAL h, REAL 
     }
 }
 // Draws in card units: the caller sets the transform.
+// Logos are read once and kept (a copy is drawn, so the preview, saving and printing threads never share one).
+std::unique_ptr<Bitmap> logo_copy(const Str& path) {
+    static std::mutex mu;
+    static auto* cache = new std::map<Str, std::pair<int64_t, Bitmap*>>();   // kept until the program ends
+    std::lock_guard<std::mutex> lock(mu);
+    int64_t mt = u::file_mtime(path);
+    auto it = cache->find(path);
+    if (it == cache->end() || it->second.first != mt) {
+        if (it != cache->end()) { delete it->second.second; cache->erase(it); }
+        Bitmap* keep = nullptr;
+        Str bytes;
+        if (u::read_file(path, bytes) && !bytes.empty())
+            if (IStream* st = SHCreateMemStream((const BYTE*)bytes.data(), (UINT)bytes.size())) {
+                std::unique_ptr<Bitmap> src(Bitmap::FromStream(st));
+                st->Release();
+                if (src && src->GetLastStatus() == Ok && src->GetWidth() && src->GetHeight()) {
+                    // at most 0.75 in tall at 600 dpi, transparency kept
+                    double k = std::min(1.0, 450.0 / src->GetHeight());
+                    int w = std::max(1, (int)(src->GetWidth() * k)), h = std::max(1, (int)(src->GetHeight() * k));
+                    keep = new Bitmap(w, h, PixelFormat32bppARGB);
+                    Graphics g(keep);
+                    g.Clear(Color(0, 255, 255, 255));
+                    g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+                    g.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+                    g.DrawImage(src.get(), 0, 0, w, h);
+                }
+            }
+        it = cache->emplace(path, std::make_pair(mt, keep)).first;
+    }
+    Bitmap* b = it->second.second;
+    if (!b) return nullptr;
+    return std::unique_ptr<Bitmap>(b->Clone(0, 0, (INT)b->GetWidth(), (INT)b->GetHeight(), PixelFormat32bppARGB));
+}
 void draw_card(Graphics& g, const QslCard& c, const Style& st, Bitmap* pic) {
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAlias);
@@ -172,7 +207,28 @@ void draw_card(Graphics& g, const QslCard& c, const Style& st, Bitmap* pic) {
     // power / park line, message, request, signature
     if (!c.station.empty()) { text_in(g, c.station, x0, y, bw, 42, 30, ink); y += 44; }
     const REAL bottom = py + ph - (pic ? 10 : 28), right = 420;
-    text_block(g, c.message, x0, y + 2, bw - right - 30, bottom - y - 2, 38, ink);
+    REAL msg_bottom = bottom;
+    {   // logos side by side in the bottom left corner, smaller when the card is full
+        std::vector<std::unique_ptr<Bitmap>> lg;
+        for (auto& p : c.logos) if (auto b = logo_copy(p)) lg.push_back(std::move(b));
+        if (!lg.empty()) {
+            const REAL gap = 24, maxw = bw - right - 30;
+            REAL aspect = 0;
+            for (auto& b : lg) aspect += (REAL)b->GetWidth() / (REAL)b->GetHeight();
+            REAL h = std::min<REAL>((REAL)c.logo_h, bottom - y - 2 - (c.message.empty() ? 0.f : 50.f));
+            h = std::min(h, (maxw - gap * (REAL)(lg.size() - 1)) / aspect);
+            if (h >= 40) {
+                REAL lx = x0;
+                for (auto& b : lg) {
+                    REAL w = h * (REAL)b->GetWidth() / (REAL)b->GetHeight();
+                    g.DrawImage(b.get(), RectF(lx, bottom - h, w, h));
+                    lx += w + gap;
+                }
+                msg_bottom = bottom - h - 12;
+            }
+        }
+    }
+    text_block(g, c.message, x0, y + 2, bw - right - 30, msg_bottom - y - 2, 38, ink);
     REAL by = bottom - 46;
     text_in(g, c.signature, x1 - right, by, right, 46, 36, ink, true, StringAlignmentFar);
     if (!c.signature.empty()) by -= 44;
@@ -271,6 +327,80 @@ void qsl_paint(HDC dc, RECT a, const QslCard& c, const Str& style, void* pic) {
     if (!b) return;
     Graphics g(dc);
     g.DrawImage(b.get(), (INT)a.left, (INT)a.top, (INT)b->GetWidth(), (INT)b->GetHeight());
+}
+bool qsl_copy(HWND owner, const QslCard& c, const Str& style, void* pic) {
+    auto b = render(c, style, pic, QSL_W);
+    if (!b) return false;
+    const int w = (int)b->GetWidth(), h = (int)b->GetHeight(), stride = (w * 3 + 3) & ~3;
+    // a bottom-up 24-bit DIB for every program
+    HGLOBAL dib = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + (SIZE_T)stride * h);
+    if (!dib) return false;
+    {
+        auto* bi = (BITMAPINFOHEADER*)GlobalLock(dib);
+        *bi = BITMAPINFOHEADER{};
+        bi->biSize = sizeof *bi;
+        bi->biWidth = w;
+        bi->biHeight = h;
+        bi->biPlanes = 1;
+        bi->biBitCount = 24;
+        bi->biCompression = BI_RGB;
+        bi->biXPelsPerMeter = bi->biYPelsPerMeter = 11811;   // 300 dpi
+        BYTE* dst = (BYTE*)(bi + 1);
+        Rect all(0, 0, w, h);
+        BitmapData bd;
+        if (b->LockBits(&all, ImageLockModeRead, PixelFormat24bppRGB, &bd) == Ok) {
+            for (int y = 0; y < h; y++) memcpy(dst + (SIZE_T)stride * (h - 1 - y), (BYTE*)bd.Scan0 + (SSIZE_T)bd.Stride * y, (size_t)w * 3);
+            b->UnlockBits(&bd);
+        }
+        GlobalUnlock(dib);
+    }
+    // and PNG, which keeps it sharp in programs that take it
+    HGLOBAL png = nullptr;
+    CLSID cl;
+    IStream* st = nullptr;
+    if (encoder(L"image/png", cl) && CreateStreamOnHGlobal(nullptr, TRUE, &st) == S_OK) {
+        if (b->Save(st, &cl, nullptr) == Ok) {
+            STATSTG ss{};
+            st->Stat(&ss, STATFLAG_NONAME);
+            SIZE_T n = (SIZE_T)ss.cbSize.QuadPart;
+            if ((png = GlobalAlloc(GMEM_MOVEABLE, n))) {
+                LARGE_INTEGER zero{};
+                st->Seek(zero, STREAM_SEEK_SET, nullptr);
+                ULONG got = 0;
+                st->Read(GlobalLock(png), (ULONG)n, &got);
+                GlobalUnlock(png);
+            }
+        }
+        st->Release();
+    }
+    if (!OpenClipboard(owner)) { GlobalFree(dib); if (png) GlobalFree(png); return false; }
+    EmptyClipboard();
+    if (!SetClipboardData(CF_DIB, dib)) GlobalFree(dib);
+    if (png && !SetClipboardData(RegisterClipboardFormatW(L"PNG"), png)) GlobalFree(png);
+    CloseClipboard();
+    return true;
+}
+Str qsl_logo_dir() { return u::path_join(u::app_dir(), "Logos"); }
+std::vector<std::pair<Str, Str>> qsl_logo_files() {
+    static const char* known[] = {"POTA", "SOTA", "WWFF", "IOTA", "Tiles on the Air", "ARRL", "AMSAT", "SKCC", "FISTS", "CWops",
+                                  "NAQCC", "LoTW", "QRZ.com", "eQSL", "Club Log", "ARES", "QCWA", "10-10 International", "ARLHS"};
+    std::vector<std::pair<Str, Str>> v;
+    Str dir = qsl_logo_dir();
+    for (auto& f : u::list_dir(dir)) {
+        size_t dot = f.rfind('.');
+        Str ext = dot == Str::npos ? Str() : u::lower(f.substr(dot));
+        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".bmp" || ext == ".tif" || ext == ".tiff")
+            v.push_back({u::stem(f), u::path_join(dir, f)});
+    }
+    auto rank = [&](const Str& n) {
+        for (size_t i = 0; i < sizeof known / sizeof *known; i++) if (u::lower(n) == u::lower(known[i])) return (int)i;
+        return 1000;
+    };
+    std::sort(v.begin(), v.end(), [&](auto& a, auto& b) {
+        int ra = rank(a.first), rb = rank(b.first);
+        return ra != rb ? ra < rb : u::lower(a.first) < u::lower(b.first);
+    });
+    return v;
 }
 bool qsl_print(HDC dc, const std::vector<QslCard>& cards, const Str& style, void* pic, const Str& out_file,
                std::function<bool(size_t)> step) {
@@ -435,6 +565,11 @@ public:
         lk->add(qrz_btn_, 0, 0, button_w("Get from QRZ"), button_h(), W_);
         HWND my = button("My station...", [this]() { app_->open_settings(0); redraw(); });
         lk->add(my, 0, 1, button_w("My station..."), button_h(), W_);
+        logos_btn_ = button("Logos...", [this]() { logo_menu(); });
+        lk->add(logos_btn_, 0, 2, button_w("Logos..."), button_h(), W_);
+        for (auto& n : u::split(u::get(s, "qsl_logos"), '|')) if (!n.empty()) logos_.push_back(n);
+        logo_size_ = (int)std::clamp<long long>(u::to_int(u::get(s, "qsl_logo_size", "1")).value_or(1), 0, 2);
+        logo_files_ = qsl_logo_files();
         lab(1, 2, "QSL request");
         static const StrVec reqs = {"None", "PSE QSL", "TNX QSL"};
         Str rq = u::get(s, "qsl_request", "PSE QSL");
@@ -486,6 +621,10 @@ public:
             b->add(x, 0, c++, button_w(t), button_h(), st);
         };
         btn("Save image...", [this]() { save_image(); });
+        btn("Copy image", [this]() {
+            set_text(status_, qsl_copy(hwnd, card(cur_), combo_text(style_), picture_) ? "The card is on the clipboard: paste it anywhere"
+                                                                                      : "The clipboard could not be opened");
+        });
         btn("Save all...", [this]() { save_all(); });
         if (cards_.size() > 1) {   // applies to the two buttons after it
             Str t = "All " + u::commas((long long)cards_.size()) + " cards";
@@ -507,7 +646,10 @@ public:
     }
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp) override {
         if (msg == WM_HSCROLL && fade_ && (HWND)lp == fade_) { fade_changed(); return 0; }
-        if (msg == WM_ACTIVATE && canvas_ && LOWORD(wp) != WA_INACTIVE) redraw();   // station settings may have changed
+        if (msg == WM_ACTIVATE && canvas_ && LOWORD(wp) != WA_INACTIVE) {   // station settings or logo files may have changed
+            logo_files_ = qsl_logo_files();
+            redraw();
+        }
         return Window::handle(msg, wp, lp);
     }
 private:
@@ -521,7 +663,43 @@ private:
     void* picture_ = nullptr;            // reduced copy for the preview
     Str picture_path_;
     HWND canvas_ = nullptr, title_, prev_, next_, to_box_, msg_, sig_, req_, style_, nopic_, status_, qrz_btn_, all_ = nullptr;
-    HWND fade_ = nullptr, fade_lbl_;
+    HWND fade_ = nullptr, fade_lbl_, logos_btn_ = nullptr;
+    StrVec logos_;                                    // chosen logo names, in the order of the Logos folder
+    int logo_size_ = 1;                               // small, medium, large
+    std::vector<std::pair<Str, Str>> logo_files_;     // what the Logos folder has: {name, path}
+    static constexpr int LOGO_H[] = {120, 165, 225};  // 0.4, 0.55 and 0.75 inch
+    void logo_menu() {
+        logo_files_ = qsl_logo_files();
+        HMENU m = CreatePopupMenu(), sz = CreatePopupMenu();
+        for (size_t i = 0; i < logo_files_.size(); i++) {
+            bool on = std::find(logos_.begin(), logos_.end(), logo_files_[i].first) != logos_.end();
+            AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), 100 + i, u::W(logo_files_[i].first).c_str());
+        }
+        if (logo_files_.empty()) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L"No logos yet: put picture files in the Logos folder");
+        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        static const wchar_t* sizes[] = {L"Small (0.4 in)", L"Medium (0.55 in)", L"Large (0.75 in)"};
+        for (int i = 0; i < 3; i++) AppendMenuW(sz, MF_STRING, 90 + i, sizes[i]);
+        CheckMenuRadioItem(sz, 90, 92, 90 + logo_size_, MF_BYCOMMAND);
+        AppendMenuW(m, MF_POPUP, (UINT_PTR)sz, L"Size");
+        AppendMenuW(m, MF_STRING, 80, L"Open the Logos folder");
+        RECT r;
+        GetWindowRect(logos_btn_, &r);
+        int id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, r.left, r.bottom, 0, hwnd, nullptr);
+        DestroyMenu(m);
+        if (id >= 100 && id < 100 + (int)logo_files_.size()) {
+            const Str& n = logo_files_[id - 100].first;
+            auto it = std::find(logos_.begin(), logos_.end(), n);
+            if (it == logos_.end()) logos_.push_back(n);
+            else logos_.erase(it);
+        } else if (id >= 90 && id <= 92) logo_size_ = id - 90;
+        else if (id == 80) {
+            Str d = qsl_logo_dir();
+            u::make_dirs(d);
+            ShellExecuteW(nullptr, L"open", u::W(d).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            return;
+        } else return;
+        redraw();
+    }
 
     Str call() { return u::get(cards_[cur_][0], "call"); }
     int shown() { return (int)SendMessageW(fade_, TBM_GETPOS, 0, 0); }
@@ -580,6 +758,9 @@ private:
         c.show = shown();
         Str rq = combo_text(req_);
         c.request = rq == "PSE QSL" ? 1 : rq == "TNX QSL" ? 2 : 0;
+        for (auto& [name, path] : logo_files_)
+            if (std::find(logos_.begin(), logos_.end(), name) != logos_.end()) c.logos.push_back(path);
+        c.logo_h = LOGO_H[logo_size_];
         return c;
     }
     void redraw() { InvalidateRect(canvas_, nullptr, FALSE); }
@@ -859,7 +1040,8 @@ private:
     void remember() {   // keep the card texts and look for next time
         Settings v = {{"qsl_message", u::trim(u::replace_all(text(msg_), "\r", ""))}, {"qsl_signature", u::trim(text(sig_))},
                       {"qsl_request", combo_text(req_)}, {"qsl_style", combo_text(style_)}, {"qsl_picture", picture_path_},
-                      {"qsl_show", std::to_string(shown())}};
+                      {"qsl_show", std::to_string(shown())}, {"qsl_logos", u::join(logos_, "|")},
+                      {"qsl_logo_size", std::to_string(logo_size_)}};
         for (auto& [k, x] : v) app_->settings[k] = x;
         app_->log->set_settings(v);
     }

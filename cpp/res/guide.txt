@@ -395,9 +395,18 @@ Highlight one or more contacts in the log and press **QSL card**. OpenLogBook ma
 @Message, Signature, QSL request | Type what you like. They are kept for next time.
 @Color | The color style of the card.
 @Background | **Choose picture** puts a photo behind the card. The **Show picture** slider fades it, from 0 % (hidden) to 100 % (full strength).
+@Logos | **Logos...** lists the pictures in the **Logos** folder beside openlogbook.exe. Tick the ones to show; they go side by side in the bottom left corner. **Size** makes them 0.4, 0.55 or 0.75 inch tall; they shrink when a card with many contacts has less room.
+
+## Logos
+Put each logo as a picture file (PNG with a clear background looks best; JPEG, GIF and BMP work too) in the **Logos** folder. **Logos... > Open the Logos folder** opens it, and makes it the first time. The file name is the logo's name: **POTA.png** shows as POTA.
+
+OpenLogBook does not come with logos: they belong to their programs, and each has its own rules. For example, ARRL lets its members put the ARRL logo on their own QSL cards (members download it from arrl.org), and AMSAT has a logo user agreement. Use only logos you may use.
+
+Programs often shown on QSL cards, listed first when you add them: POTA, SOTA, WWFF, IOTA, Tiles on the Air, ARRL, AMSAT, SKCC, FISTS, CWops, NAQCC, LoTW, QRZ.com, eQSL, Club Log, ARES, QCWA, 10-10 International and ARLHS. Any other picture you add (your club, for instance) is listed after them.
 
 ## Saving and printing
 @Save image | Saves the card on screen as a PNG or JPEG picture.
+@Copy image | Puts the card on the clipboard, to paste into an email, a message or another program.
 @Save all | Saves every card in a folder you choose.
 @Print | Prints at 5.5 x 3.5 inches.
 @Mark QSL sent | Records today as the date the card was sent.
