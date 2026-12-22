@@ -211,7 +211,10 @@ void draw_card(Graphics& g, const QslCard& c, const Style& st, Bitmap* pic) {
     REAL msg_bottom = bottom;
     {   // logos side by side in the bottom left corner, smaller when the card is full
         std::vector<std::unique_ptr<Bitmap>> lg;
-        for (auto& p : c.logos) if (auto b = logo_copy(p)) lg.push_back(std::move(b));
+        std::vector<size_t> which;   // its number in c.logos
+        for (size_t i = 0; i < c.logos.size(); i++)
+            if (auto b = logo_copy(c.logos[i])) { lg.push_back(std::move(b)); which.push_back(i); }
+        if (c.logo_boxes) c.logo_boxes->assign(c.logos.size(), QslBox{});
         if (!lg.empty()) {
             const REAL gap = 24, maxw = bw - right - 30;
             REAL aspect = 0;
@@ -220,10 +223,19 @@ void draw_card(Graphics& g, const QslCard& c, const Style& st, Bitmap* pic) {
             h = std::min(h, (maxw - gap * (REAL)(lg.size() - 1)) / aspect);
             if (h >= 40) {
                 REAL lx = x0;
-                for (auto& b : lg) {
-                    REAL w = h * (REAL)b->GetWidth() / (REAL)b->GetHeight();
-                    g.DrawImage(b.get(), RectF(lx, bottom - h, w, h));
+                Bitmap* moving = nullptr;
+                RectF at;
+                for (size_t i = 0; i < lg.size(); i++) {
+                    REAL w = h * (REAL)lg[i]->GetWidth() / (REAL)lg[i]->GetHeight();
+                    if (c.logo_boxes) (*c.logo_boxes)[which[i]] = {lx, bottom - h, w, h};
+                    if ((int)which[i] == c.drag_logo) { moving = lg[i].get(); at = RectF(c.drag_x, bottom - h, w, h); }
+                    else g.DrawImage(lg[i].get(), RectF(lx, bottom - h, w, h));
                     lx += w + gap;
+                }
+                if (moving) {   // on top of the others, with a frame
+                    g.DrawImage(moving, at);
+                    Pen frame(Color(255, 0x1a, 0x73, 0xe8), 4);
+                    g.DrawRectangle(&frame, RectF(at.X - 4, at.Y - 4, at.Width + 8, at.Height + 8));
                 }
                 msg_bottom = bottom - h - 12;
             }
@@ -575,6 +587,13 @@ public:
         for (auto& n : u::split(u::get(s, "qsl_logos"), '|')) if (!n.empty()) logos_.push_back(n);
         logo_size_ = (int)std::clamp<long long>(u::to_int(u::get(s, "qsl_logo_size", "1")).value_or(1), 0, 2);
         logo_files_ = qsl_logo_files();
+        if (u::get(s, "qsl_logo_order") != "1") {   // before 1.58 they were always in the folder's order: keep that look
+            StrVec v;
+            for (auto& [name, path] : logo_files_)
+                if (std::find(logos_.begin(), logos_.end(), name) != logos_.end()) v.push_back(name);
+            for (auto& n : logos_) if (std::find(v.begin(), v.end(), n) == v.end()) v.push_back(n);
+            logos_ = v;
+        }
         lab(1, 2, "QSL request");
         static const StrVec reqs = {"None", "PSE QSL", "TNX QSL"};
         Str rq = u::get(s, "qsl_request", "PSE QSL");
@@ -672,9 +691,15 @@ private:
     Str picture_path_;
     HWND canvas_ = nullptr, title_, prev_, next_, to_box_, msg_, sig_, req_, style_, nopic_, status_, qrz_btn_, all_ = nullptr;
     HWND fade_ = nullptr, fade_lbl_, logos_btn_ = nullptr, thanks_ = nullptr;
-    StrVec logos_;                                    // chosen logo names, in the order of the Logos folder
+    StrVec logos_;                                    // chosen logo names, in their order on the card
     int logo_size_ = 1;                               // small, medium, large
     std::vector<std::pair<Str, Str>> logo_files_;     // what the Logos folder has: {name, path}
+    StrVec logo_names_;                               // the name of each logo on the card on screen, with its box
+    std::vector<QslBox> logo_boxes_;
+    Str drag_;                                        // the logo held with the mouse
+    bool moving_ = false;                             // it has been moved far enough to count
+    int down_x_ = 0;
+    float grab_ = 0, drag_x_ = 0;                     // where on the logo it is held; its left edge now
     static constexpr int LOGO_H[] = {120, 165, 225};  // 0.4, 0.55 and 0.75 inch
     void logo_menu() {
         logo_files_ = qsl_logo_files();
@@ -770,8 +795,8 @@ private:
         c.show = shown();
         Str rq = combo_text(req_);
         c.request = rq == "PSE QSL" ? 1 : rq == "TNX QSL" ? 2 : 0;
-        for (auto& [name, path] : logo_files_)
-            if (std::find(logos_.begin(), logos_.end(), name) != logos_.end()) c.logos.push_back(path);
+        for (auto& n : logos_)
+            for (auto& [name, path] : logo_files_) if (name == n) c.logos.push_back(path);
         c.logo_h = LOGO_H[logo_size_];
         return c;
     }
@@ -924,14 +949,105 @@ private:
             });
     }
     // ---------------------------------------------------------------- preview
-    void paint(HDC dc, RECT r) {
-        FillRect(dc, &r, brush(theme.bg));
+    static RECT card_area(const RECT& r) {   // the card in the preview; empty if there is no room
         int w = r.right, h = r.bottom;
         int cw = std::min(w - 2, (int)((double)(h - 2) * QSL_W / QSL_H)), ch = (int)std::lround((double)cw * QSL_H / QSL_W);
-        if (cw < 50) return;
-        RECT a{(w - cw) / 2, (h - ch) / 2, 0, 0};
-        a.right = a.left + cw; a.bottom = a.top + ch;
-        qsl_paint(dc, a, card(cur_), combo_text(style_), picture_);
+        if (cw < 50) return RECT{};
+        int x = (w - cw) / 2, y = (h - ch) / 2;
+        return RECT{x, y, x + cw, y + ch};
+    }
+    // ---------------------------------------------------------------- moving the logos with the mouse
+    bool card_point(int mx, int my, float& x, float& y) {   // preview pixels to card units
+        RECT r;
+        GetClientRect(canvas_, &r);
+        RECT a = card_area(r);
+        if (a.right <= a.left) return false;
+        float k = (float)QSL_W / (float)(a.right - a.left);
+        x = (float)(mx - a.left) * k;
+        y = (float)(my - a.top) * k;
+        return true;
+    }
+    int logo_at(int mx, int my) {
+        float x, y;
+        if (!card_point(mx, my, x, y)) return -1;
+        for (size_t i = 0; i < logo_boxes_.size() && i < logo_names_.size(); i++) {
+            const QslBox& b = logo_boxes_[i];
+            if (b.w > 0 && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return (int)i;
+        }
+        return -1;
+    }
+    void logo_down(int mx, int my) {
+        int i = logo_at(mx, my);
+        float x, y;
+        if (i < 0 || !card_point(mx, my, x, y)) return;
+        drag_ = logo_names_[(size_t)i];
+        moving_ = false;
+        down_x_ = mx;
+        grab_ = x - logo_boxes_[(size_t)i].x;
+        drag_x_ = logo_boxes_[(size_t)i].x;
+        SetCapture(canvas_);
+    }
+    void logo_move(int mx, int my) {
+        float x, y;
+        if (drag_.empty() || !card_point(mx, my, x, y)) return;
+        if (!moving_ && std::abs(mx - down_x_) < GetSystemMetrics(SM_CXDRAG)) return;
+        moving_ = true;
+        // the logos drawn, in order, without the held one
+        std::vector<std::pair<Str, float>> rest;
+        float held = 0, left = 1e9f, right = 0;
+        for (size_t i = 0; i < logo_boxes_.size() && i < logo_names_.size(); i++) {
+            const QslBox& b = logo_boxes_[i];
+            if (b.w <= 0) continue;
+            left = std::min(left, b.x);
+            right = std::max(right, b.x + b.w);
+            if (logo_names_[i] == drag_) held = b.w;
+            else rest.push_back({logo_names_[i], b.w});
+        }
+        if (held <= 0) return;
+        drag_x_ = std::max(left, std::min(right - held, x - grab_));
+        // its place is the one nearest to where it is held: before rest[slot]
+        float gap = rest.empty() ? 0.f : (right - left - held), at = left, best = 1e9f;
+        for (auto& p : rest) gap -= p.second;
+        if (!rest.empty()) gap /= (float)rest.size();
+        size_t slot = 0;
+        for (size_t i = 0; i <= rest.size(); i++) {
+            float d = std::fabs(at - drag_x_);
+            if (d < best) { best = d; slot = i; }
+            if (i < rest.size()) at += rest[i].second + gap;
+        }
+        StrVec v;
+        for (size_t i = 0; i <= rest.size(); i++) {
+            if (i == slot) v.push_back(drag_);
+            if (i < rest.size()) v.push_back(rest[i].first);
+        }
+        // the chosen logos that are not on the card (their file is gone) keep their places
+        size_t k = 0;
+        for (auto& n : logos_) if (std::find(v.begin(), v.end(), n) != v.end() && k < v.size()) n = v[k++];
+        redraw();
+        UpdateWindow(canvas_);
+    }
+    void logo_up() {
+        if (drag_.empty()) return;
+        drag_.clear();
+        moving_ = false;
+        if (GetCapture() == canvas_) ReleaseCapture();
+        redraw();
+    }
+    void paint(HDC dc, RECT r) {
+        FillRect(dc, &r, brush(theme.bg));
+        RECT a = card_area(r);
+        if (a.right <= a.left) return;
+        QslCard c = card(cur_);
+        logo_names_.clear();
+        for (auto& n : logos_)
+            for (auto& f : logo_files_) if (f.first == n) logo_names_.push_back(n);
+        logo_boxes_.clear();
+        c.logo_boxes = &logo_boxes_;
+        if (moving_) {
+            auto it = std::find(logo_names_.begin(), logo_names_.end(), drag_);
+            if (it != logo_names_.end()) { c.drag_logo = (int)(it - logo_names_.begin()); c.drag_x = drag_x_; }
+        }
+        qsl_paint(dc, a, c, combo_text(style_), picture_);
         InflateRect(&a, 1, 1);
         FrameRect(dc, &a, brush(RGB(0x80, 0x80, 0x80)));
     }
@@ -939,6 +1055,17 @@ private:
         switch (m) {
             case WM_ERASEBKGND: return 1;
             case WM_SIZE: InvalidateRect(h, nullptr, FALSE); break;
+            case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: ((QslWindow*)self)->logo_down((short)LOWORD(lp), (short)HIWORD(lp)); return 0;
+            case WM_MOUSEMOVE: ((QslWindow*)self)->logo_move((short)LOWORD(lp), (short)HIWORD(lp)); return 0;
+            case WM_LBUTTONUP: case WM_CAPTURECHANGED: ((QslWindow*)self)->logo_up(); return 0;
+            case WM_SETCURSOR: {   // a hand over a logo
+                POINT p;
+                GetCursorPos(&p);
+                ScreenToClient(h, &p);
+                if (((QslWindow*)self)->logo_at(p.x, p.y) < 0) break;
+                SetCursor(LoadCursor(nullptr, IDC_HAND));
+                return TRUE;
+            }
             case WM_PAINT: {
                 PAINTSTRUCT ps;
                 HDC dc = BeginPaint(h, &ps);
@@ -1088,7 +1215,7 @@ private:
     void remember() {   // keep the card texts and look for next time
         Settings v = {{"qsl_message", u::trim(u::replace_all(text(msg_), "\r", ""))}, {"qsl_signature", u::trim(text(sig_))},
                       {"qsl_request", combo_text(req_)}, {"qsl_style", combo_text(style_)}, {"qsl_picture", picture_path_},
-                      {"qsl_show", std::to_string(shown())}, {"qsl_logos", u::join(logos_, "|")},
+                      {"qsl_show", std::to_string(shown())}, {"qsl_logos", u::join(logos_, "|")}, {"qsl_logo_order", "1"},
                       {"qsl_logo_size", std::to_string(logo_size_)}, {"qsl_thanks", checked(thanks_) ? "1" : "0"}};
         for (auto& [k, x] : v) app_->settings[k] = x;
         app_->log->set_settings(v);

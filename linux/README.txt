@@ -1,4 +1,4 @@
-OpenLogBook 1.57.2 - amateur radio logbook, for Linux (64-bit Intel or AMD)
+OpenLogBook 1.58.1 - amateur radio logbook, for Linux (64-bit Intel or AMD)
 
 This is the Windows program, run by Wine, a free add-on that runs Windows programs
 on Linux. Wine gets a folder of its own for OpenLogBook and touches nothing else.

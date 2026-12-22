@@ -405,7 +405,7 @@ Highlight one or more contacts in the log and press **QSL card** (or choose **QS
 @Thanks for a park or summit | With **Thank them for the park, summit, WWFF area or tile** ticked, a line goes above your message when the contact was at one: "Thanks for the contact from POTA US-1234 and SOTA W8M/UP-001!". When you were activating, it says "Thanks for contacting me at POTA US-5678!". The places come from the contacts' POTA, SOTA and WWFF boxes and the tile in Comment.
 @Color | The color style of the card.
 @Background | **Choose picture** places a photo behind the card. Pick an 11:7 ratio—the same shape as the card (such as 1650 × 1050 or 3300 × 2100 pixels)—so nothing gets cut off or stretched. The **Show picture** slider controls the fade, from 0% (hidden) to 100% (full strength).
-@Logos | **Logos...** lists the pictures in the **Logos** folder beside openlogbook.exe. Tick the ones to show; they go side by side in the bottom left corner. **Size** makes them 0.4, 0.55 or 0.75 inch tall; they shrink when a card with many contacts has less room.
+@Logos | **Logos...** lists the pictures in the **Logos** folder beside openlogbook.exe. Tick the ones to show; they go side by side in the bottom left corner. Drag a logo on the card to change the order. **Size** makes them 0.4, 0.55 or 0.75 inch tall (see **Logo sizes** below).
 
 ## Logos
 Put each logo as a picture file (PNG with a clear background looks best; JPEG, GIF and BMP work too) in the **Logos** folder. **Logos... > Open the Logos folder** opens it, and makes it the first time. The file name is the logo's name: **POTA.png** shows as POTA.
@@ -414,11 +414,22 @@ OpenLogBook does not come with logos: they belong to their programs, and each ha
 
 Programs often shown on QSL cards, listed first when you add them: POTA, SOTA, WWFF, IOTA, Tiles on the Air, ARRL, AMSAT, SKCC, FISTS, CWops, NAQCC, LoTW, QRZ.com, eQSL, Club Log, ARES, QCWA, 10-10 International and ARLHS. Any other picture you add (your club, for instance) is listed after them.
 
+## Changing the order of the logos
+Click a logo on the card, hold the mouse button and move it left or right. The other logos shift to make room as you go. Let go where you want it. The order is kept for the next card. A logo you tick later goes at the right end.
+
+## Logo sizes
+**Logos... > Size** sets the height: Large is 0.75 inch, Medium 0.55 inch and Small 0.4 inch. The sizes in pixels are under **Save image** and **Copy image** below.
+
+- The width follows the shape of the logo, so a square logo is as wide as it is tall.
+- All the logos together share one row, with a small gap between them. If they do not all fit, they shrink together.
+- They also shrink when the card is full, for example with 5 contacts. With less than about 0.13 inch of height left, they are not shown.
+- For the best look, make your logo files 450 pixels tall or more. Larger ones are scaled down. Smaller ones are stretched and can look soft.
+
 ## Saving and printing
-@Save image | Saves the card on screen as a PNG or JPEG picture.
-@Copy image | Puts the card on the clipboard, to paste into an email, a message or another program.
+@Save image | Saves the card on screen as a PNG or JPEG picture, 3300 × 2100 pixels. Logos are at most 450 pixels tall on Large, 330 on Medium and 240 on Small, in a row up to 2140 pixels wide.
+@Copy image | Puts the card on the clipboard, to paste into an email, a message or another program. It is 1650 × 1050 pixels, half the size of a saved card. Logos are at most 225 pixels tall on Large, 165 on Medium and 120 on Small, in a row up to 1070 pixels wide.
 @Save all | Saves every card in a folder you choose.
-@Print | Prints at 5.5 x 3.5 inches.
+@Print | Prints at 5.5 x 3.5 inches, with the same pixel sizes as **Save image**.
 @Mark QSL sent | Records today as the date the card was sent.
 
 When there are several cards, the **All cards** tick decides whether **Print** and **Mark QSL sent** apply to all of them or only to the one shown.

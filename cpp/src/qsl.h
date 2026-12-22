@@ -6,6 +6,8 @@
 
 class App;
 
+struct QslBox { float x = 0, y = 0, w = 0, h = 0; };   // on the card, in card units
+
 struct QslCard {
     Str my_call, my_lines;        // header: callsign; name, street, city / state / ZIP ("\n" separated)
     Str my_equip;                 // rig and antenna lines, below the address
@@ -18,6 +20,9 @@ struct QslCard {
     int request = 0;              // 0 = none, 1 = PSE QSL, 2 = TNX QSL
     StrVec logos;                 // logo picture files, drawn side by side in the bottom left corner
     int logo_h = 165;             // their height in card units (300 per inch)
+    std::vector<QslBox>* logo_boxes = nullptr;   // filled in by drawing: where each of logos is (w = 0: not drawn)
+    int drag_logo = -1;           // the logo being moved with the mouse: drawn at drag_x, its place left open
+    float drag_x = 0;
 };
 constexpr int QSL_W = 1650, QSL_H = 1050;       // 5.5 x 3.5 inches in 300ths
 constexpr size_t QSL_ROWS = 5;                  // contacts on one card

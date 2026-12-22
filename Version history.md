@@ -81,3 +81,5 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.57.0 | 2026-12-21 | Feature | Upload contacts to eQSL.cc (selected, or all not yet uploaded; marked eQSL sent; optional QTH nickname); the QRZ menu is now Online Logs |
 | 1.57.1 | 2026-12-21 | Fix | Guide: a QSL card background picture should be 11 wide by 7 tall |
 | 1.57.2 | 2026-12-21 | Fix | Guide: clearer wording for the QSL card background picture (11:7 ratio) |
+| 1.58.0 | 2026-12-22 | Feature | QSL card: drag the logos on the card to change their order; guide lists the logo sizes in pixels |
+| 1.58.1 | 2026-12-22 | Fix | Guide: card and logo pixel sizes are under Save image and Copy image |
