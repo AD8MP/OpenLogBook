@@ -80,6 +80,31 @@ void LogDB::init() {
     for (auto& r : conn.query("PRAGMA table_info(qso)")) existing.insert(r["name"]);
     for (auto& c : QSO_COLUMNS())
         if (!existing.count(c)) conn.exec("ALTER TABLE qso ADD COLUMN " + sql_quote_ident(c) + " TEXT DEFAULT ''");
+    drop_sig_columns(existing);
+}
+// Up to 1.61 a park was kept three times: POTA Ref, SIG and SIG Info. Now once, and SIG is written when a log is exported.
+void LogDB::drop_sig_columns(const std::set<Str>& existing) {
+    const char* sides[2][4] = {{"sig", "sig_info", "pota_ref", "wwff_ref"}, {"my_sig", "my_sig_info", "my_pota_ref", "my_wwff_ref"}};
+    for (auto& s : sides) if (!existing.count(s[0]) || !existing.count(s[1])) return;
+    try {
+        auto t = [](const char* c) { return Str("TRIM(COALESCE(") + c + ",''))"; };
+        StrVec any, other;
+        for (auto& s : sides) {
+            any.push_back(t(s[0]) + "<>'' OR " + t(s[1]) + "<>''");
+            other.push_back("(" + any.back() + ") AND UPPER(" + t(s[0]) + ") NOT IN ('POTA','WWFF')");
+        }
+        const bool used = conn.scalar("SELECT COUNT(*) FROM qso WHERE " + u::join(any, " OR ")) != "0";
+        const bool keep = conn.scalar("SELECT COUNT(*) FROM qso WHERE (" + u::join(other, ") OR (") + ")") != "0";
+        if (used && !keep && !backup(u::path_join(u::dirname(path), "log_before_sig_" + u::utc_str("%Y%m%d_%H%M%S") + ".db"))) return;
+        Tx tx(conn);
+        for (auto& s : sides)
+            for (int k : {2, 3})
+                conn.exec(Str("UPDATE qso SET ") + s[k] + "=UPPER(" + t(s[1]) + ") WHERE UPPER(" + t(s[0]) + ")='" + (k == 2 ? "POTA" : "WWFF") +
+                          "' AND " + t(s[k]) + "='' AND " + t(s[1]) + "<>''");
+        if (!keep)   // another program's values stay where they are
+            for (auto& s : sides) for (int k : {0, 1}) conn.exec(Str("ALTER TABLE qso DROP COLUMN ") + s[k]);
+        tx.commit();
+    } catch (std::exception&) {}   // the log is in use, or the like: next time
 }
 Settings LogDB::get_settings() {
     Settings s;

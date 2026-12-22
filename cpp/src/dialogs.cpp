@@ -92,7 +92,7 @@ public:
             for (auto& f : QSO_FIELDS) if (f.group == groups[gi]) fields.push_back(&f);
             if (groups[gi] == "Programs") {   // theirs on the left, mine beside it on the right
                 std::vector<const FieldDef*> pairs;
-                for (const char* c : {"pota_ref", "sota_ref", "wwff_ref", "iota", "sig", "sig_info"})
+                for (const char* c : {"pota_ref", "sota_ref", "wwff_ref", "iota"})
                     for (const Str& col : {Str(c), "my_" + Str(c)}) {
                         auto it = std::find_if(fields.begin(), fields.end(), [&](auto* f) { return col == f->col; });
                         pairs.push_back(it == fields.end() ? nullptr : *it);   // there is no My IOTA
@@ -1531,9 +1531,7 @@ public:
         root.add(lv_.hwnd, 1, 0, S(600), S(250), NSEW);
         std::vector<StrVec> rows;
         for (auto& [key, qs] : acts_) {
-            std::set<Str> uniq;
-            for (auto& q : qs) uniq.insert(u::get(q, "call") + "|" + u::get(q, "band") + "|" + u::get(q, "mode"));
-            size_t n = uniq.size();
+            int n = pota_contacts(qs);
             rows.push_back({key.park, fmt_date(key.date), std::to_string(qs.size()),
                             n >= 10 ? Str("Valid (10+)") : "Not yet valid (" + std::to_string(n) + "/10)"});
             keys_.push_back(key);
@@ -1703,7 +1701,6 @@ Str wpx(const Row& r) {
 StrVec parks(const Row& r) {
     StrVec out;
     Str v = u::get(r, "pota_ref");
-    if (v.empty() && u::upper(u::get(r, "sig")) == "POTA") v = u::get(r, "sig_info");
     for (auto& x : u::split(v, ',', true)) {
         Str p = u::upper(u::trim(x.substr(0, x.find('@'))));
         if (p.size() >= 4 && p.find('-') != Str::npos) out.push_back(p);

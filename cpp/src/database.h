@@ -55,6 +55,7 @@ private:
     std::function<std::shared_ptr<DbRemote>()> make_link_;
     void init();
     void migrate_settings();
+    void drop_sig_columns(const std::set<Str>& existing);
 };
 
 class CallbookDB {

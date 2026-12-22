@@ -56,5 +56,11 @@ long long update_pota_parks(CallbookDB& cb, StatusFn status = nullptr, ProgressF
 void refresh_pota_parks(CallbookDB& cb, StatusFn status = nullptr, ProgressFn progress = nullptr, std::atomic<bool>* cancel = nullptr);
 std::map<Str, ParkInfo> all_pota_parks(CallbookDB& cb);
 
+// Data > Update ALL offline data automatically. every: never, daily, weekly, 2weeks, monthly; day: 0 = Monday ... 6 = Sunday
+// (weekly and 2weeks). A list last updated before this moment is due: UTC "YYYY-MM-DD HH:MM", as callbook.db keeps its dates;
+// "" = never. ymd is the local date: {year, month, day}.
+struct DataSchedule { Str every = "weekly"; int day = 0; };
+DataSchedule data_schedule(const Settings& s);
+Str data_due_before(const DataSchedule& d, int year, int month, int day);
 Str base_call(const Str& call);   // VE3/W1ABC/P -> W1ABC
 extern const std::set<Str> PORTABLE_SUFFIXES;

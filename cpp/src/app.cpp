@@ -147,13 +147,24 @@ enum MenuId {
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
-    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_FCC_WEEKLY, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
+    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
     M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
+    M_DATA_EVERY = 250,  // Data > Update ALL offline data automatically: how often (250 + n), on which day (260 + n)
+    M_DATA_DAY = 260,
     P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_REUP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
 };
+
+static const char* const DATA_EVERY[5][2] = {{"never", "Never"}, {"daily", "Daily"}, {"weekly", "Weekly"},
+                                             {"2weeks", "Every 2 weeks"}, {"monthly", "Monthly, on the 1st"}};
+static const char* const DAY_NAMES[7] = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"};
+static Str schedule_text(const DataSchedule& d) {
+    Str day = DAY_NAMES[d.day];
+    return d.every == "daily" ? Str("every day") : d.every == "weekly" ? "every " + day : d.every == "2weeks" ? "every 2 weeks, on " + day
+         : d.every == "monthly" ? Str("every month, on the 1st") : Str("never");
+}
 
 // ---------------------------------------------------------------- construction
 App::App() {
@@ -204,9 +215,9 @@ void App::start() {
     after(800, [this]() { first_run_checks(); });
     if (u::get(settings, "backup_startup") == "1" && !log->remote()) after(1500, [this]() { auto_backup("startup"); });
     wsjtx_apply();
-    // Data > Update ALL offline data every Monday: checked a minute after start, then every hour
+    // Data > Update ALL offline data automatically: checked a minute after start, then every hour
     int first = (int)u::to_int(u::env("HAMLOG_FCC_CHECK_MS")).value_or(60000);
-    after(first, [this]() { weekly_check(); set_timer(3600 * 1000, [this]() { weekly_check(); }); });
+    after(first, [this]() { data_check(); set_timer(3600 * 1000, [this]() { data_check(); }); });
     if (log->remote()) {
         set_title(Str(APP_NAME) + " " + APP_VERSION + " - using the log on " + u::get(settings, "net_server_name", "the server"));
         ui::set_check(qrz_live_, false);
@@ -328,7 +339,11 @@ void App::build_menu() {
     add(d, M_DATA_ISED, "Update Canada callsigns (ISED)");
     add(d, M_DATA_PARKS, "Update POTA park list");
     add(d, M_DATA_FCCZIP, "Import FCC l_amat.zip from disk...");
-    add(d, M_FCC_WEEKLY, "Update ALL offline data every Monday");
+    HMENU au = CreatePopupMenu();
+    for (int i = 0; i < 5; i++) add(au, M_DATA_EVERY + i, DATA_EVERY[i][1]);
+    sep(au);
+    for (int i = 0; i < 7; i++) add(au, M_DATA_DAY + i, Str("On ") + DAY_NAMES[i]);
+    AppendMenuW(d, MF_POPUP, (UINT_PTR)au, L"Update ALL offline data automatically");
     sep(d);
     add(d, M_GRIDS, "Update grids from POTA parks...");
     sep(d);
@@ -366,7 +381,7 @@ void App::build_menu() {
     menu_ = m;
     undo_changed();
     view_menu_checks();
-    CheckMenuItem(m, M_FCC_WEEKLY, MF_BYCOMMAND | (u::get(settings, "fcc_weekly", "1") == "1" ? MF_CHECKED : MF_UNCHECKED));
+    data_menu_checks();
 
     on_menu(M_IMPORT_ADIF, [this]() { import_adif(); });
     on_menu(M_IMPORT_QRZ, [this]() { import_qrz_logbook(); });
@@ -398,13 +413,8 @@ void App::build_menu() {
     on_menu(M_DATA_ISED, [this]() { update_data({"ised"}); });
     on_menu(M_DATA_FCCZIP, [this]() { import_fcc_file(); });
     on_menu(M_DATA_STATUS, [this]() { show_data_status(); });
-    on_menu(M_FCC_WEEKLY, [this]() {
-        bool on = u::get(settings, "fcc_weekly", "1") != "1";
-        settings["fcc_weekly"] = on ? "1" : "0";
-        log->set_settings({{"fcc_weekly", settings["fcc_weekly"]}});
-        CheckMenuItem(menu_, M_FCC_WEEKLY, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
-        if (on) weekly_check();
-    });
+    for (int i = 0; i < 5; i++) on_menu(M_DATA_EVERY + i, [this, i]() { set_data_schedule({DATA_EVERY[i][0], data_schedule(settings).day}); });
+    for (int i = 0; i < 7; i++) on_menu(M_DATA_DAY + i, [this, i]() { set_data_schedule({data_schedule(settings).every, i}); });
     on_menu(M_MAP_CUR, [this]() { map_current(); });
     on_menu(M_MAP_SEL, [this]() { map_log("selected"); });
     on_menu(M_MAP_ALL, [this]() { map_log("all"); });
@@ -1406,10 +1416,12 @@ void App::update_activation() {
     }
     Str today = u::utc_str("%Y%m%d");
     StrVec parts;
+    std::map<ActKey, std::vector<Row>> acts;
+    if (!parks.empty())
+        acts = pota_activations(log->conn.query("SELECT call, band, mode, qso_date, time_on, pota_ref, my_pota_ref FROM qso "
+                                                "WHERE qso_date=? AND COALESCE(my_pota_ref,'')<>''", {today}));
     for (auto& p : parks) {
-        long long n = u::to_int(log->conn.scalar("SELECT COUNT(DISTINCT call||band||mode) FROM qso WHERE qso_date=? AND "
-                                                 "(','||my_pota_ref||',') LIKE ?",
-                                                 {today, "%," + p + ",%"}, "0")).value_or(0);
+        int n = pota_contacts(acts[{p, today}]);   // the same count as in the export window
         parts.push_back(p + ": " + std::to_string(n) + "/10 " + (n >= 10 ? "\xE2\x9C\x93" : ""));
     }
     if (!summit.empty()) {
@@ -1865,7 +1877,6 @@ std::optional<Row> App::form_qso(Str& err, const Str& one) {
     q["n3fjp_initials"] = u::upper(g("n3fjp_initials"));
     for (auto k : {"state", "stx_string", "srx_string", "iota"}) q[k] = u::upper(q[k]);   // also when filled in, not typed
     for (auto k : {"pota_ref", "sota_ref", "wwff_ref", "my_pota_ref", "my_sota_ref", "my_wwff_ref"}) q[k] = refs_norm(q[k]);
-    fill_sig_fields(q);
     q["gridsquare"] = g("gridsquare");
     q["notes"] = u::trim(get("notes"));
     Row res = (lookup_result_ && u::get(*lookup_result_, "call") == call) ? *lookup_result_ : Row{};
@@ -2039,7 +2050,6 @@ void App::fill_from_lookup(Row& q, const Row& res) {
         }
         if (auto my = grid_to_latlon(u::get(q, "my_gridsquare"))) q["distance"] = u::fmt("%.0f", path_info(my->lat, my->lon, at->lat, at->lon).dist_km);
     }
-    fill_sig_fields(q);
 }
 
 // ---------------------------------------------------------------- log list
@@ -2614,7 +2624,6 @@ void App::import_adif() {
     ui::run_bg<R>(
         [this, dlg, raw, mapping, skip, fill]() {
             auto qsos = apply_field_map(raw, mapping);
-            for (auto& q : qsos) fill_sig_fields(q);
             size_t n = qsos.size();
             ui::post([dlg, n]() { dlg->set_status("Read " + u::commas((long long)n) + " records, importing..."); });
             fill_country(qsos);
@@ -2724,8 +2733,9 @@ void App::show_data_status() {
               "Canada (ISED): " + u::commas(u::to_int(m("ised_count", "0")).value_or(0)) + " callsigns, updated " + m("ised_updated", "never") + "\n" +
               "POTA parks: " + u::commas(u::to_int(m("pota_parks_count", "0")).value_or(0)) + " parks, updated " + m("pota_parks_updated", "never") +
               "\n\nTotal offline callbook records: " + u::commas(total) + "\n\nData folder: " + u::data_dir() +
-              (u::get(settings, "fcc_weekly", "1") == "1" ? "\n\nAll of them are updated every Monday (Data menu)."
-                                                        : "\n\nThe Monday update is off. Use Data > Update ALL offline data every week or two.");
+              (data_schedule(settings).every != "never"
+                   ? "\n\nAll of them are updated " + schedule_text(data_schedule(settings)) + " (Data menu)."
+                   : Str("\n\nThe automatic update is off. Use Data > Update ALL offline data every week or two."));
     ui::info(this, msg, "Offline data");
 }
 
@@ -3193,38 +3203,44 @@ static HWND backup_banner(HWND owner) {
     if (const char* hold = getenv("HAMLOG_BANNER_HOLD")) Sleep(atoi(hold));   // test: keep it up long enough to look at
     return b;
 }
-// Monday of this week, 00:00 local time, as UTC "YYYY-MM-DD HH:MM" (the form callbook.db keeps its dates in)
-static Str this_monday_utc() {
+void App::data_menu_checks() {
+    DataSchedule d = data_schedule(settings);
+    const bool days = d.every == "weekly" || d.every == "2weeks";
+    for (int i = 0; i < 5; i++) CheckMenuItem(menu_, M_DATA_EVERY + i, MF_BYCOMMAND | (d.every == DATA_EVERY[i][0] ? MF_CHECKED : MF_UNCHECKED));
+    for (int i = 0; i < 7; i++) {
+        CheckMenuItem(menu_, M_DATA_DAY + i, MF_BYCOMMAND | (days && d.day == i ? MF_CHECKED : MF_UNCHECKED));
+        EnableMenuItem(menu_, M_DATA_DAY + i, MF_BYCOMMAND | (days ? MF_ENABLED : MF_GRAYED));
+    }
+}
+void App::set_data_schedule(const DataSchedule& d) {
+    settings["data_every"] = d.every;
+    settings["data_day"] = std::to_string(d.day);
+    settings["fcc_weekly"] = d.every == "never" ? "0" : "1";   // for a version before 1.64
+    log->set_settings({{"data_every", settings["data_every"]}, {"data_day", settings["data_day"]}, {"fcc_weekly", settings["fcc_weekly"]}});
+    data_menu_checks();
+    status(d.every == "never" ? Str("The offline data is no longer updated automatically.") : "The offline data is updated " + schedule_text(d) + ".");
+    data_check();
+}
+void App::data_check() {
+    if (busy_ || u::mono_seconds() < data_retry_at_) return;
     SYSTEMTIME lt;
     GetLocalTime(&lt);
-    FILETIME ft;
-    lt.wHour = lt.wMinute = lt.wSecond = lt.wMilliseconds = 0;
-    SystemTimeToFileTime(&lt, &ft);
-    ULARGE_INTEGER x{{ft.dwLowDateTime, ft.dwHighDateTime}};
-    x.QuadPart -= (ULONGLONG)((lt.wDayOfWeek + 6) % 7) * 864000000000ULL;   // back to Monday
-    ft = {x.LowPart, x.HighPart};
-    SYSTEMTIME mon, utc;
-    FileTimeToSystemTime(&ft, &mon);
-    TzSpecificLocalTimeToSystemTime(nullptr, &mon, &utc);
-    return u::fmt("%04d-%02d-%02d %02d:%02d", utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute);
-}
-void App::weekly_check() {
-    if (u::get(settings, "fcc_weekly", "1") != "1" || busy_ || u::mono_seconds() < weekly_retry_at_) return;
+    const Str since = data_due_before(data_schedule(settings), lt.wYear, lt.wMonth, lt.wDay);
+    if (since.empty()) return;
     StrVec due;
     try {
         Settings meta = cb->get_meta();
-        Str monday = this_monday_utc();
         for (Str k : {"cty", "ised", "pota_parks", "fcc"})   // the big one last
-            if (u::get(meta, k + "_updated") < monday) due.push_back(k);
+            if (u::get(meta, k + "_updated") < since) due.push_back(k);
     } catch (std::exception&) { return; }
     if (due.empty()) return;
     busy_ = true;
-    status("Weekly update: downloading the offline lists in the background...");
+    status("Automatic update: downloading the offline lists in the background...");
     struct Result { StrVec names, done, failed; bool cty = false; };
     CallbookDB* cbp = cb.get();
     ui::run_bg<Result>(
         [this, cbp, due]() {
-            StatusFn st = [this](const Str& m) { ui::post([this, m]() { status("Weekly update: " + m); }); };
+            StatusFn st = [this](const Str& m) { ui::post([this, m]() { status("Automatic update: " + m); }); };
             Result r;
             for (auto& k : due) {   // one that fails does not stop the others
                 Str name = k == "cty" ? "Countries" : k == "ised" ? "Canada" : k == "fcc" ? "USA" : "POTA parks";
@@ -3243,7 +3259,7 @@ void App::weekly_check() {
             if (r.cty) resolver->reload();
             Str msg = r.done.empty() ? "" : "Databases updated: " + u::join(r.done, ", ") + ". ";
             if (!r.failed.empty()) {
-                weekly_retry_at_ = u::mono_seconds() + 6 * 3600;   // only the failed ones are still due then
+                data_retry_at_ = u::mono_seconds() + 6 * 3600;   // only the failed ones are still due then
                 msg = "Update failed: " + u::join(r.failed, ", ") + ". Tried again in 6 hours. " + msg;   // first: the line is short
             }
             status(msg);
@@ -3253,8 +3269,8 @@ void App::weekly_check() {
         },
         [this](const Str& e) {
             busy_ = false;
-            weekly_retry_at_ = u::mono_seconds() + 6 * 3600;
-            status("Weekly update failed (tried again later): " + e);
+            data_retry_at_ = u::mono_seconds() + 6 * 3600;
+            status("Automatic update failed (tried again later): " + e);
         });
 }
 bool App::auto_backup(const Str& reason, bool notify) {

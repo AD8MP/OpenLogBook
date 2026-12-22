@@ -85,3 +85,7 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.58.1 | 2026-12-22 | Fix | Guide: card and logo pixel sizes are under Save image and Copy image |
 | 1.59.0 | 2026-12-22 | Feature | Edit QSO window: POTA, SOTA, WWFF, IOTA and SIG references, theirs and mine, are on one tab |
 | 1.60.0 | 2026-12-22 | Feature | Edit QSO window: the references tab is called Programs, the AC Log tab is called Other, and Initials is on My Station |
+| 1.61.0 | 2026-12-22 | Feature | SIG and SIG Info (theirs and mine) stay matched to the POTA park when it is changed, cleared, bulk edited or imported |
+| 1.62.0 | 2026-12-22 | Feature | A park is kept in one field (POTA Ref / My POTA Ref). SIG and SIG Info are no longer stored; they are written on export and upload |
+| 1.63.0 | 2026-12-22 | Feature | POTA exports and counts: a contact with a station in several parks is one entry for each of their parks |
+| 1.64.0 | 2026-12-22 | Feature | Data menu: choose how often all offline data is updated (never, daily, weekly, every 2 weeks, monthly) and on which day |

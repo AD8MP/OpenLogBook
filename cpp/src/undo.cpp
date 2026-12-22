@@ -95,14 +95,18 @@ Str undo_last(Db& store, LogDB& log, const Str& scope, std::vector<long long>* i
         Json o = Json::parse((*step)["rows"], &ok);
         if (!ok || o["cols"].t != Json::Array || o["rows"].t != Json::Array) throw DbError("The undo information is damaged.");
         Str sets;
-        for (auto& c : o["cols"].a) sets += (sets.empty() ? "" : ",") + sql_quote_ident(c.str()) + "=?";
+        std::vector<bool> has;   // a step kept by an older version may name a field that is gone
+        for (auto& c : o["cols"].a) {
+            has.push_back(is_qso_column(c.str()) || c.str() == "updated");
+            if (has.back()) sets += (sets.empty() ? "" : ",") + sql_quote_ident(c.str()) + "=?";
+        }
         Tx tx(log.conn);
         for (auto& r : o["rows"].a) {
             if (r.a.size() != o["cols"].a.size() + 1) continue;
             long long id = u::to_int(r.a[0].str()).value_or(0);
             if (!id || !log.conn.one("SELECT id FROM qso WHERE id=?", {id})) continue;   // deleted since
             Params p;
-            for (size_t i = 1; i < r.a.size(); i++) p.push_back(r.a[i].str());
+            for (size_t i = 1; i < r.a.size(); i++) if (has[i - 1]) p.push_back(r.a[i].str());
             p.push_back(id);
             log.conn.run("UPDATE qso SET " + sets + " WHERE id=?", p);
             if (ids) ids->push_back(id);

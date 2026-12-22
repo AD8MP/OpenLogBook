@@ -93,7 +93,7 @@ Row record_to_qso(const AdifRecord& rec) {
             continue;
         }
         Str col = u::lower(kv.first);
-        if (is_qso_column(col)) q[col] = v;
+        if (is_qso_column(col) || col == "sig" || col == "sig_info" || col == "my_sig" || col == "my_sig_info") q[col] = v;
     }
     for (const char* f : {"lat", "lon"})
         if (q.count(f)) q[f] = parse_adif_latlon(q[f]);
@@ -106,7 +106,7 @@ Row record_to_qso(const AdifRecord& rec) {
     if (!u::get(q, "band").empty()) q["band"] = u::lower(q["band"]);
     for (const char* f : {"mode", "submode", "call"})
         if (!u::get(q, f).empty()) q[f] = u::upper(q[f]);
-    // POTA / WWFF loggers often only use the generic SIG fields
+    // POTA / WWFF loggers often only use the generic SIG fields; here a park has one field, and SIG is written on export
     const char* sets[2][4] = {{"sig", "sig_info", "pota_ref", "wwff_ref"}, {"my_sig", "my_sig_info", "my_pota_ref", "my_wwff_ref"}};
     for (auto& s : sets) {
         Str kind = u::upper(u::get(q, s[0]));
@@ -115,6 +115,8 @@ Row record_to_qso(const AdifRecord& rec) {
             if (kind == "POTA" && u::get(q, s[2]).empty()) q[s[2]] = u::upper(info);
             else if (kind == "WWFF" && u::get(q, s[3]).empty()) q[s[3]] = u::upper(info);
         }
+        q.erase(s[0]);
+        q.erase(s[1]);
     }
     return q;
 }
@@ -138,6 +140,17 @@ Str qso_to_adif(const Row& q, bool standard_only) {
         Str name = na != NON_ADIF.end() ? na->second : u::upper(c);
         v = u::replace_all(v, "\r\n", "\n");
         out += field(name, v);
+    }
+    // SIG / SIG_INFO, theirs and mine: what Parks on the Air reads. One park, the first, without its @location.
+    const char* sets[2][5] = {{"sig", "sig_info", "pota_ref", "wwff_ref", ""}, {"my_sig", "my_sig_info", "my_pota_ref", "my_wwff_ref", "MY_"}};
+    for (auto& s : sets) {
+        Str kind, info;
+        auto first = [](const Str& refs) { Str r = u::upper(u::trim(refs)); return r.substr(0, r.find_first_of(", \t\r\n@")); };
+        if (info = first(u::get(q, s[2])); !info.empty()) kind = "POTA";
+        else if (info = first(u::get(q, s[3])); !info.empty()) kind = "WWFF";
+        else { kind = u::trim(u::get(q, s[0])); info = u::trim(u::get(q, s[1])); }   // a log that still holds another program's
+        if (kind.empty() || info.empty()) continue;
+        out += field(Str(s[4]) + "SIG", kind) + field(Str(s[4]) + "SIG_INFO", info);
     }
     return out + "<EOR>\n";
 }

@@ -11,10 +11,11 @@ Str restore_backup(LogDB& logdb, const Str& backup_path);   // returns the safet
 
 // ---------- POTA / SOTA ----------
 StrVec refs(const Str& text);
-Row& fill_sig_fields(Row& q);
 StrVec validate_refs(const Row& q);
 struct ActKey { Str park, date; bool operator<(const ActKey& o) const { return date != o.date ? date < o.date : park < o.park; } };
-std::map<ActKey, std::vector<Row>> pota_activations(const std::vector<Row>& qsos);
+std::vector<Row> split_parks(const Row& q);   // one copy of the contact for each of their parks (POTA credits a park per entry)
+std::map<ActKey, std::vector<Row>> pota_activations(const std::vector<Row>& qsos);   // already split
+int pota_contacts(const std::vector<Row>& activation);   // towards the 10: each station once per band, mode and park of theirs
 Str pota_filename(const Str& station_call, const Str& park, const Str& date);
 int write_pota_file(const Str& path, const Str& station_call, const Str& park, const std::vector<Row>& qsos);
 std::vector<std::pair<Str, int>> export_pota(const Str& folder, const Str& station_call,

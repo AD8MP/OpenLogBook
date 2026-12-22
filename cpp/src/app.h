@@ -223,13 +223,15 @@ private:
     void backup_db();
     void update_data(StrVec which, const Str& fcc_zip = "");
     void import_fcc_file();
-    void weekly_check();                 // Monday's update of every offline list, in the background (also when missed)
+    void data_check();                   // the automatic update of every offline list, in the background (also when missed)
+    void data_menu_checks();
+    void set_data_schedule(const DataSchedule& d);
     // WSJT-X / JTDX link (wsjtx.cpp listens): contacts they log are logged here too
     void wsjtx_apply();                  // start or stop listening, from the settings
     void wsjtx_logged(Row q, const Str& app);
     Str wsjtx_call_;                     // the station last picked in WSJT-X
     std::map<Str, double> wsjtx_seen_;   // contacts already taken (WSJT-X sends each one twice)
-    double weekly_retry_at_ = 0;
+    double data_retry_at_ = 0;
     void show_data_status();
     void map_current();
     void map_log(const Str& which, bool paths = false);

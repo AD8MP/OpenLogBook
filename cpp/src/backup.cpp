@@ -80,14 +80,6 @@ StrVec refs(const Str& text) {
     for (auto& c : t) if (c == ',' || c == ' ' || c == '\t' || c == '\r' || c == '\n') c = ',';
     return u::split(t, ',', true);
 }
-Row& fill_sig_fields(Row& q) {
-    auto their = refs(u::get(q, "pota_ref")), mine = refs(u::get(q, "my_pota_ref"));
-    if (!their.empty() && u::get(q, "sig").empty()) { q["sig"] = "POTA"; q["sig_info"] = their[0]; }
-    if (!mine.empty() && u::get(q, "my_sig").empty()) { q["my_sig"] = "POTA"; q["my_sig_info"] = mine[0]; }
-    if (their.empty() && u::get(q, "sig") == "POTA") { q["sig"] = ""; q["sig_info"] = ""; }
-    if (mine.empty() && u::get(q, "my_sig") == "POTA") { q["my_sig"] = ""; q["my_sig_info"] = ""; }
-    return q;
-}
 StrVec validate_refs(const Row& q) {
     StrVec w;
     struct C { const char* k; const std::regex* rx; const char* name; };
@@ -125,10 +117,33 @@ static bool by_time(const Row& a, const Row& b) {
     Str ka = u::get(a, "qso_date") + u::get(a, "time_on"), kb = u::get(b, "qso_date") + u::get(b, "time_on");
     return ka < kb;
 }
+std::vector<Row> split_parks(const Row& q) {
+    std::vector<Row> out;
+    StrVec seen;
+    for (auto& park : refs(u::get(q, "pota_ref"))) {
+        if (std::find(seen.begin(), seen.end(), park) != seen.end()) continue;
+        seen.push_back(park);
+        out.push_back(q);
+        out.back()["pota_ref"] = park;
+    }
+    if (out.empty()) out.push_back(q);
+    return out;
+}
+int pota_contacts(const std::vector<Row>& activation) {
+    std::map<Str, std::set<Str>> parks;   // station, band and mode -> their parks
+    for (auto& q : activation) {
+        auto& s = parks[u::get(q, "call") + "|" + u::get(q, "band") + "|" + u::get(q, "mode")];
+        for (auto& p : refs(u::get(q, "pota_ref"))) s.insert(p);
+    }
+    int n = 0;
+    for (auto& kv : parks) n += std::max<int>(1, (int)kv.second.size());
+    return n;
+}
 std::map<ActKey, std::vector<Row>> pota_activations(const std::vector<Row>& qsos) {
     std::map<ActKey, std::vector<Row>> acts;
     for (auto& q : qsos)
-        for (auto& park : refs(u::get(q, "my_pota_ref"))) acts[{park, u::get(q, "qso_date")}].push_back(q);
+        for (auto& park : refs(u::get(q, "my_pota_ref")))
+            for (auto& one : split_parks(q)) acts[{park, u::get(q, "qso_date")}].push_back(one);
     for (auto& kv : acts) std::stable_sort(kv.second.begin(), kv.second.end(), by_time);
     return acts;
 }
@@ -166,7 +181,9 @@ std::vector<std::pair<Str, int>> export_pota(const Str& folder, const Str& stati
 int write_pota_hunter(const Str& path, const Str& station_call, const std::vector<Row>& qsos) {
     Str s = header("POTA hunter log");
     int n = 0;
-    for (auto& q : qsos) {
+    std::vector<Row> all;
+    for (auto& q : qsos) for (auto& one : split_parks(q)) all.push_back(one);
+    for (auto& q : all) {
         auto their = refs(u::get(q, "pota_ref"));
         if (their.empty()) continue;
         Fields f = base(q, station_call);

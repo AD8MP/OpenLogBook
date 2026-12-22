@@ -103,17 +103,24 @@ The **Data** menu downloads free public lists, so OpenLogBook can look up statio
 @Import FCC l_amat.zip from disk | If you downloaded the FCC file yourself.
 @Offline database status | What you have and when it was last updated.
 
-**Update ALL offline data** gets all of them now. They are also updated by themselves every Monday, see below.
+**Update ALL offline data** gets all of them now. They are also updated by themselves, every Monday unless you choose otherwise, see below.
 
 ## Download addresses
 **Settings > Downloads** shows where each list comes from: the FCC, ISED and country files, the POTA park list, and the solar data. If a source moves, type its new address there and press **Save**. **Default** puts back the address OpenLogBook came with, and **Check addresses** asks each server whether the file is there, without downloading it.
 
-## Every Monday
-With **Data > Update ALL offline data every Monday** ticked (it is, to begin with), OpenLogBook downloads all the lists once a week: countries, Canada, POTA parks and the USA. Each new list replaces the old one.
+## Automatic updates
+**Data > Update ALL offline data automatically** sets how often OpenLogBook downloads all the lists: countries, Canada, POTA parks and the USA. Each new list replaces the old one. To begin with it is every Monday.
 
-- It checks a minute after it starts and then every hour. If the computer was off on Monday, it runs the next time OpenLogBook is open.
+@Never | Only when you choose an update yourself.
+@Daily | Once a day. That is about 200 MB a day, nearly all of it the USA list, which the FCC renews only on Sundays.
+@Weekly | On the day ticked below it, Monday to Sunday.
+@Every 2 weeks | Also on the day ticked.
+@Monthly | On the 1st.
+
+- A new choice counts at once: if a list is already due, its download starts right away.
+- It checks a minute after it starts and then every hour. If the computer was off on the day, it runs the next time OpenLogBook is open.
 - It works in the background, and the status line shows how far it is. **Databases Updated!** appears for 5 seconds when it is done.
-- A list you already updated this week is not downloaded again.
+- A list you updated yourself in the meantime is not downloaded again until the next time.
 - If one download fails, the others still go ahead. The failed one is tried again 6 hours later, and the old list is kept until then.
 
 The solar data is not part of this. It is fetched fresh whenever its window is open.
@@ -263,12 +270,12 @@ Enter the reference in the **Their** box:
 Enter the reference in the **My** box. It stays there for each following contact until you clear it.
 
 - A park in **My POTA** becomes your grid square for those contacts only. Your grid in Settings does not change.
-- The line under the boxes counts today's contacts: 10 are needed for a POTA activation and 4 for SOTA.
+- The line under the boxes counts today's contacts: 10 are needed for a POTA activation and 4 for SOTA. A station that is in two parks counts as two POTA contacts, one for each park.
 - The UTC day is what counts, so an evening activation can run over two days.
 
 ## Sending in your log
-@File > Export POTA activation logs | Lists each park and UTC day in your log. Highlight the ones you want and press **Export selected**. The files are ready to upload at pota.app.
-@Hunter log | In the same window. Saves all your contacts with other people's parks in one file.
+@File > Export POTA activation logs | Lists each park and UTC day in your log. Highlight the ones you want and press **Export selected**. The files are ready to upload at pota.app. A contact with a station in several parks (US-1234,US-5678) is written once for each of their parks, which is how POTA credits them all, and it is counted that way in the list. Your log still has it as one contact.
+@Hunter log | In the same window. Saves all your contacts with other people's parks in one file, also with an entry for each park.
 @File > Export SOTA log | Choose activator, chaser or all, the file format and the dates. The CSV format is the one for the SOTA database website.
 
 ## Correcting grids in older contacts
@@ -342,7 +349,7 @@ Click a row to highlight it. Hold **Ctrl** and click to add more, or **Shift** t
 **Right-click** a contact for more: open its QRZ page, spot the station, mark a paper QSL sent or received, mark LoTW or eQSL confirmed, or export only the highlighted contacts.
 
 # Editing a contact
-Double-click a contact in the log. The details are spread over several tabs: the contact itself, the station, park and summit references, contests, QSL, your station, notes, and extra fields for logs that came from other programs. The **Programs** tab has all the POTA, SOTA, WWFF, IOTA and SIG references together, theirs on the left and yours on the right. **Initials** (who was operating) is on the **My Station** tab. The **Other** tab holds the extra fields that N3FJP's AC Log uses.
+Double-click a contact in the log. The details are spread over several tabs: the contact itself, the station, park and summit references, contests, QSL, your station, notes, and extra fields for logs that came from other programs. The **Programs** tab has all the POTA, SOTA, WWFF and IOTA references together, theirs on the left and yours on the right. Parks on the Air reads parks from fields called SIG and SIG Info. You do not fill those in: they are written from **POTA Ref** and **My POTA Ref** whenever a log is exported or uploaded. **Initials** (who was operating) is on the **My Station** tab. The **Other** tab holds the extra fields that N3FJP's AC Log uses.
 
 Besides saving, you can look the station up again to fill in empty details, show it on the map, or send the corrected contact to QRZ.
 

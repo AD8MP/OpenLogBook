@@ -514,3 +514,31 @@ std::map<Str, ParkInfo> all_pota_parks(CallbookDB& cb) {
     for (auto& r : conn->query("SELECT * FROM pota_parks")) m[u::get(r, "ref")] = park_row(r);
     return m;
 }
+
+// ---------- the automatic update ----------
+DataSchedule data_schedule(const Settings& s) {
+    DataSchedule d;
+    d.every = u::get(s, "data_every");
+    if (d.every.empty()) d.every = u::get(s, "fcc_weekly", "1") == "1" ? "weekly" : "never";   // up to 1.63: every Monday, on or off
+    d.day = (int)u::to_int(u::get(s, "data_day", "0")).value_or(0);
+    if (d.day < 0 || d.day > 6) d.day = 0;
+    return d;
+}
+Str data_due_before(const DataSchedule& d, int year, int month, int day) {
+    if (d.every != "daily" && d.every != "weekly" && d.every != "2weeks" && d.every != "monthly") return "";
+    SYSTEMTIME lt{};   // 00:00 local time
+    lt.wYear = (WORD)year; lt.wMonth = (WORD)month; lt.wDay = (WORD)(d.every == "monthly" ? 1 : day);
+    FILETIME ft;
+    if (!SystemTimeToFileTime(&lt, &ft)) return "";
+    FileTimeToSystemTime(&ft, &lt);   // fills in the day of the week
+    ULARGE_INTEGER x{{ft.dwLowDateTime, ft.dwHighDateTime}};
+    int back = 0;
+    if (d.every == "weekly" || d.every == "2weeks") back = ((lt.wDayOfWeek + 6) % 7 - d.day + 7) % 7;   // to the last such day
+    if (d.every == "2weeks") back += 7;   // updated on the one before: still good
+    x.QuadPart -= (ULONGLONG)back * 864000000000ULL;
+    ft = {x.LowPart, x.HighPart};
+    SYSTEMTIME local, utc;
+    FileTimeToSystemTime(&ft, &local);
+    TzSpecificLocalTimeToSystemTime(nullptr, &local, &utc);
+    return u::fmt("%04d-%02d-%02d %02d:%02d", utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute);
+}
