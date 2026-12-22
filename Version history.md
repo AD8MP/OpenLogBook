@@ -80,3 +80,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.56.0 | 2026-12-21 | Feature | QSL cards: thank-you line for contacts at a park, summit, WWFF area or tile (and for contacts with you while activating), with a tick box; QSL > Create QSL Cards |
 | 1.57.0 | 2026-12-21 | Feature | Upload contacts to eQSL.cc (selected, or all not yet uploaded; marked eQSL sent; optional QTH nickname); the QRZ menu is now Online Logs |
 | 1.57.1 | 2026-12-21 | Fix | Guide: a QSL card background picture should be 11 wide by 7 tall |
+| 1.57.2 | 2026-12-21 | Fix | Guide: clearer wording for the QSL card background picture (11:7 ratio) |

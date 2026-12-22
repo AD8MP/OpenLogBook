@@ -404,7 +404,7 @@ Highlight one or more contacts in the log and press **QSL card** (or choose **QS
 @Message, Signature, QSL request | Type what you like. They are kept for next time.
 @Thanks for a park or summit | With **Thank them for the park, summit, WWFF area or tile** ticked, a line goes above your message when the contact was at one: "Thanks for the contact from POTA US-1234 and SOTA W8M/UP-001!". When you were activating, it says "Thanks for contacting me at POTA US-5678!". The places come from the contacts' POTA, SOTA and WWFF boxes and the tile in Comment.
 @Color | The color style of the card.
-@Background | **Choose picture** puts a photo behind the card. Choose a picture 11 wide by 7 tall, the shape of the card (for example 1650 x 1050 or 3300 x 2100 pixels), so nothing is cut off or stretched. The **Show picture** slider fades it, from 0 % (hidden) to 100 % (full strength).
+@Background | **Choose picture** places a photo behind the card. Pick an 11:7 ratio—the same shape as the card (such as 1650 × 1050 or 3300 × 2100 pixels)—so nothing gets cut off or stretched. The **Show picture** slider controls the fade, from 0% (hidden) to 100% (full strength).
 @Logos | **Logos...** lists the pictures in the **Logos** folder beside openlogbook.exe. Tick the ones to show; they go side by side in the bottom left corner. **Size** makes them 0.4, 0.55 or 0.75 inch tall; they shrink when a card with many contacts has less room.
 
 ## Logos
