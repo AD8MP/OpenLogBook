@@ -90,7 +90,7 @@ public:
             pg->vgap = S(3);
             std::vector<const FieldDef*> fields;
             for (auto& f : QSO_FIELDS) if (f.group == groups[gi]) fields.push_back(&f);
-            if (groups[gi] == "POTA / SOTA / WWFF / IOTA") {   // theirs on the left, mine beside it on the right
+            if (groups[gi] == "Programs") {   // theirs on the left, mine beside it on the right
                 std::vector<const FieldDef*> pairs;
                 for (const char* c : {"pota_ref", "sota_ref", "wwff_ref", "iota", "sig", "sig_info"})
                     for (const Str& col : {Str(c), "my_" + Str(c)}) {

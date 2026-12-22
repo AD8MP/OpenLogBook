@@ -6,7 +6,7 @@ struct FieldDef { Str col, label, group; };
 extern const std::vector<FieldDef> QSO_FIELDS;                    // fields_gen.cpp
 extern const std::vector<std::pair<Str, Str>> DEFAULT_SETTINGS;   // fields_gen.cpp
 const StrVec& QSO_COLUMNS();
-const std::set<Str>& NONSTANDARD_COLUMNS();   // AC Log (N3FJP) fields: exported to files, not to QRZ
+const std::set<Str>& NONSTANDARD_COLUMNS();   // AC Log (N3FJP) fields (the Other tab, and Initials): exported to files, not to QRZ
 bool is_qso_column(const Str& col);
 
 using Settings = std::map<Str, Str>;

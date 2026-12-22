@@ -6,7 +6,7 @@ const StrVec& QSO_COLUMNS() {
     return v;
 }
 const std::set<Str>& NONSTANDARD_COLUMNS() {
-    static std::set<Str> s = [] { std::set<Str> r; for (auto& f : QSO_FIELDS) if (f.group == "AC Log (N3FJP)") r.insert(f.col); return r; }();
+    static std::set<Str> s = [] { std::set<Str> r; for (auto& f : QSO_FIELDS) if (Str(f.group) == "Other" || u::starts(f.col, "n3fjp_")) r.insert(f.col); return r; }();
     return s;
 }
 bool is_qso_column(const Str& col) {

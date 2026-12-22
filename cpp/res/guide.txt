@@ -342,7 +342,7 @@ Click a row to highlight it. Hold **Ctrl** and click to add more, or **Shift** t
 **Right-click** a contact for more: open its QRZ page, spot the station, mark a paper QSL sent or received, mark LoTW or eQSL confirmed, or export only the highlighted contacts.
 
 # Editing a contact
-Double-click a contact in the log. The details are spread over several tabs: the contact itself, the station, park and summit references, contests, QSL, your station, notes, and extra fields for logs that came from other programs. The **POTA / SOTA / WWFF / IOTA** tab has all the references together, theirs on the left and yours on the right.
+Double-click a contact in the log. The details are spread over several tabs: the contact itself, the station, park and summit references, contests, QSL, your station, notes, and extra fields for logs that came from other programs. The **Programs** tab has all the POTA, SOTA, WWFF, IOTA and SIG references together, theirs on the left and yours on the right. **Initials** (who was operating) is on the **My Station** tab. The **Other** tab holds the extra fields that N3FJP's AC Log uses.
 
 Besides saving, you can look the station up again to fill in empty details, show it on the map, or send the corrected contact to QRZ.
 
