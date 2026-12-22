@@ -83,3 +83,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.57.2 | 2026-12-21 | Fix | Guide: clearer wording for the QSL card background picture (11:7 ratio) |
 | 1.58.0 | 2026-12-22 | Feature | QSL card: drag the logos on the card to change their order; guide lists the logo sizes in pixels |
 | 1.58.1 | 2026-12-22 | Fix | Guide: card and logo pixel sizes are under Save image and Copy image |
+| 1.59.0 | 2026-12-22 | Feature | Edit QSO window: POTA, SOTA, WWFF, IOTA and SIG references, theirs and mine, are on one tab |

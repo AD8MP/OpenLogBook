@@ -90,6 +90,15 @@ public:
             pg->vgap = S(3);
             std::vector<const FieldDef*> fields;
             for (auto& f : QSO_FIELDS) if (f.group == groups[gi]) fields.push_back(&f);
+            if (groups[gi] == "POTA / SOTA / WWFF / IOTA") {   // theirs on the left, mine beside it on the right
+                std::vector<const FieldDef*> pairs;
+                for (const char* c : {"pota_ref", "sota_ref", "wwff_ref", "iota", "sig", "sig_info"})
+                    for (const Str& col : {Str(c), "my_" + Str(c)}) {
+                        auto it = std::find_if(fields.begin(), fields.end(), [&](auto* f) { return col == f->col; });
+                        pairs.push_back(it == fields.end() ? nullptr : *it);   // there is no My IOTA
+                    }
+                fields = pairs;
+            }
             if (groups[gi] == "Notes") {
                 pg->col_weight(0, 1);
                 int r = 0;
@@ -108,6 +117,7 @@ public:
             pg->col_weight(3, 1);
             for (size_t i = 0; i < fields.size(); i++) {
                 int r = (int)i / 2, c = (int)i % 2;
+                if (!fields[i]) continue;
                 add_label(this, pg, r, c * 2, fields[i]->label, E_, nullptr, {c ? S(8) : 0, 0, S(4), 0});
                 HWND e = edit(u::get(q_, fields[i]->col), Str(fields[i]->col) == "call" ? ES_UPPERCASE : 0);
                 vars_[fields[i]->col] = e;
