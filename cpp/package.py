@@ -1,5 +1,5 @@
 # python package.py <repository folder> <output folder>: makes the two downloads, the Windows zip and the Linux tar.gz,
-# and one zip for each contest module
+# and in <output folder>/contests one zip for each contest module and one with all the state QSO parties, for the release contest-modules
 import sys,os,zipfile,tarfile,io,time
 R,O=sys.argv[1:3]; os.makedirs(O,exist_ok=True)
 rd=lambda p:open(os.path.join(R,p),'rb').read()
@@ -14,6 +14,7 @@ with tarfile.open(O+'/OpenLogBook-Linux.tar.gz','w:gz') as t:
     for n,b in fs:
         i=tarfile.TarInfo('OpenLogBook/'+n); i.size=len(b); i.mtime=int(time.time()); i.mode=0o755 if n.endswith('.sh') else 0o644; t.addfile(i,io.BytesIO(b))
 import re
+os.makedirs(O+'/contests',exist_ok=True); parties=[]
 for n in sorted(os.listdir(R+'/contest')) if os.path.isdir(R+'/contest') else []:
     if not n.endswith('.dll'): continue
     name=n[:-4]; ver=re.search(r'VER_TEXT "([^"]+)"',rd('cpp/contest/'+name+'.rc').decode()).group(1)
@@ -27,6 +28,20 @@ for n in sorted(os.listdir(R+'/contest')) if os.path.isdir(R+'/contest') else []
 Help > User guide has a topic about it. Your contest logs are kept when you update or remove the module.
 https://github.com/AD8MP/OpenLogBook
 """
-    with zipfile.ZipFile(f"{O}/OpenLogBook-Contest-{name.replace(' ','-')}-{ver}.zip",'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+    with zipfile.ZipFile(f"{O}/contests/OpenLogBook-Contest-{name.replace(' ','-')}-{ver}.zip",'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for a,b in [(n,rd('contest/'+n)),('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE')))]: z.writestr(a,b)
-print(os.listdir(O))
+    if party: parties.append(n)
+if parties:
+    txt=f"""State QSO parties - {len(parties)} contest modules for OpenLogBook (1.67.0 or newer)
+
+1. Close OpenLogBook.
+2. Copy the .dll files you want, or all of them, to the folder "contest" beside openlogbook.exe. Make the folder if it is not there.
+3. Start OpenLogBook and choose Contest > State QSO Parties.
+
+Help > User guide has a topic about each. Your contest logs are kept when you update or remove a module.
+https://github.com/AD8MP/OpenLogBook
+"""
+    with zipfile.ZipFile(O+'/contests/OpenLogBook-All-State-QSO-Parties.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+        for n in parties: z.writestr(n,rd('contest/'+n))
+        for a,b in [('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE')))]: z.writestr(a,b)
+print(os.listdir(O),os.listdir(O+'/contests'))
