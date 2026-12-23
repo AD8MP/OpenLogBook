@@ -1,0 +1,46 @@
+# North American QSO Party
+Choose **Contest > North American QSO Party** (NAQP) for a logging window made for all six events of the year. It works for stations in North America and outside it. Each event has its own log, separate from your main log.
+
+@CW | January 9 to 10 and August 7 to 8, 2027 (second full weekend of January, first of August)
+@SSB | January 16 to 17 and August 21 to 22, 2027 (third full weekend of January and August)
+@RTTY | February 27 to 28 and July 17 to 18, 2027 (last Saturday of February, third full weekend of July)
+
+Each runs from **1800Z Saturday to 0600Z Sunday**. Bands: 160, 80, 40, 20, 15 and 10 m; no 160 m in the RTTY events. This help is a summary in our own words of the 2027 rules (ncjweb.com). The sponsor's rules decide.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Event | Which of the six. The next one is chosen for you until you pick another.
+@Callsign used | The call you use for the event, yours or the club's.
+@Your QTH | Your state, province or country. Outside North America it is DX, and you send only your name.
+@Your name | One name for the whole event, also with several operators.
+@Category | Choose **assisted** if you use spots, the DX spotter of this program included.
+@Power | At most 100 W. A log with more power is only a check log.
+
+You send your name and location, for example "DAVE MI". There is no signal report.
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the QTH box, then Tab to Name.
+2. QTH is their state or province. For other North American countries it is the prefix, such as XE or KP4, and it is filled in from the callsign. **DX** is for all others and for maritime mobile stations.
+3. Band and frequency follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once on each band. The bar says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- **HI** is Hawaii. The Dominican Republic has the same prefix; it shows as **HI8** here and is written as HI in the log file, as on the sponsor's list. The United Nations station is **4U1U**.
+- A station worked before has its QTH and name filled in.
+- Contacts outside the event period are **practice**: they are kept but not scored or exported.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this event's log.
+
+## Score
+One point for each contact, times the multipliers. The multipliers are the 50 states and the District of Columbia, the 13 Canadian provinces and territories and the other North American countries, each counted **again on every band**. DX stations bring only the point.
+
+**File > Score details** also shows your operating time. Single operators may use 10 of the 12 hours; a break counts when two contacts are at least 31 minutes apart. With two transmitters, each stays on a band for at least 10 minutes.
+
+## Map and checklist
+A state or province is red until a contact with it is logged, then green; the other countries are in the list below the map. Choose a **Band** above the map to see what is still needed on it. Before the event, practice contacts color the map so you can try it.
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log with the contest name NAQP-CW, NAQP-SSB or NAQP-RTTY.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the event contacts to your main log, skipping any already there.
+
+Upload the log at ncjweb.com/naqplogsubmit **within 5 days**: by 0600Z on the Friday after the event. The window shows the date. The Limited Antennas overlay (one simple antenna up to 50 feet high) is new in 2027; the log file does not name it, so mention it when you upload.

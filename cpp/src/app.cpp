@@ -738,7 +738,9 @@ void App::layout_form(bool docked) {
     clk->add(clock_utc_, 0, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
     clk->add(clock_loc_, 1, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
     clk->add(weather_, 2, 0, text_w("-14xF / -26xC  Clouds 100%", f_mono_bold), line_h(f_mono_bold), EW);
-    clk->add(wind_, 3, 0, text_w("Wind WNW 125, gusting up to 150 km/h", f_mono_bold), line_h(f_mono_bold) + S(2), EW);
+    clk->add(wind_, 3, 0, text_w("Wind WNW 125, gusting up to 150 km/h", f_mono_bold), wx_two_ ? line_h(f_mono_bold) + S(2) : S(2), EW);
+    clk->col_weight(0, 1);
+    clock_grid_ = clk;
     put(1, 0, "freq", 10);
     put(1, 1, "band", 7);
     put(1, 2, "mode", 9);
@@ -1129,18 +1131,48 @@ void App::tick() {
         set("time_on", "");
     }
 }
-// "39°F / 4°C  Clouds 75%" and under it "Wind S 10, gusting up to 25 mph", from Open-Meteo (free, no key). Only the station's position to 0.1 degree is sent.
+// The weather's sections on one line; the ones that would run past Refresh (DX spots docked) or the room under the clocks go
+// on a second line, which takes no room while it is empty.
+void App::fit_weather() {
+    RECT r;
+    GetWindowRect(weather_, &r);
+    int room = r.right - r.left;
+    if (HWND b = spot_dock ? spot_dock->refresh_button() : nullptr) {
+        RECT q;
+        GetWindowRect(b, &q);
+        if (q.right > r.left) room = std::min<int>(room, q.right - r.left);
+    }
+    Str one, two;
+    for (auto& p : wx_parts_) {
+        Str t = one.empty() ? p : one + "  " + p;
+        if (two.empty() && (one.empty() || ui::text_w(t, ui::f_mono_bold) <= room)) one = t;
+        else two += (two.empty() ? "" : "  ") + p;
+    }
+    ui::set_text(weather_, one);
+    ui::set_text(wind_, two);
+    if (two.empty() != wx_two_ || !clock_grid_) return;
+    wx_two_ = !two.empty();
+    for (auto& it : clock_grid_->items) if (it.hwnd == wind_) it.ph = wx_two_ ? ui::line_h(ui::f_mono_bold) + ui::S(2) : ui::S(2);
+    relayout();
+}
+void App::show_weather(const Str& parts) {   // separated by |
+    wx_parts_ = u::split(parts, '|', true);
+    fit_weather();
+}
+// "39°F / 4°C  Clouds 75%  Wind S 10, gusting up to 25 mph", from Open-Meteo (free, no key). Only the station's position to 0.1 degree is sent.
 void App::update_weather() {
     Str grid = u::get(settings, "my_gridsquare");
+    static const Str test = u::env("HAMLOG_WX_TEST");   // testing only: this text, and nothing is asked
+    if (!test.empty()) { show_weather(test); return; }
     bool metric = u::get(settings, "units", "mi") == "km";
     double now = u::mono_seconds();
     Str key = grid + (metric ? "|km" : "|mi");
     if (key != wx_key_) {   // first run, or the grid / units setting changed
         wx_key_ = key;
         wx_next_ = wx_time_ = 0;
-        ui::set_text(weather_, grid.empty() ? "Weather: set your grid square" : "Weather: loading...");
-        ui::set_text(wind_, "");
+        show_weather(grid.empty() ? "Weather: set your grid square" : "Weather: loading...");
     }
+    fit_weather();   // the window may have another size now
     if (wx_busy_ || now < wx_next_) return;
     auto at = grid_to_latlon(grid);
     if (!at) return;
@@ -1158,8 +1190,8 @@ void App::update_weather() {
             double t = c["temperature_2m"].num(), w = c["wind_speed_10m"].num() / (metric ? 1 : KM_PER_MI);
             long f = std::lround(t * 9 / 5 + 32), deg_c = std::lround(t), speed = std::lround(w);
             Str s = std::to_string(f) + "\xC2\xB0" "F / " + std::to_string(deg_c) + "\xC2\xB0" "C";
-            if (c["cloud_cover"].t == Json::Num) s += "  Clouds " + std::to_string(std::lround(c["cloud_cover"].num())) + "%";
-            s += "\n";
+            if (c["cloud_cover"].t == Json::Num) s += "|Clouds " + std::to_string(std::lround(c["cloud_cover"].num())) + "%";
+            s += "|";
             if (c["wind_direction_10m"].t == Json::Num) {
                 const char* unit = metric ? " km/h" : " mph";
                 long gust = c["wind_gusts_10m"].t == Json::Num ? std::lround(c["wind_gusts_10m"].num() / (metric ? 1 : KM_PER_MI)) : 0;
@@ -1174,14 +1206,11 @@ void App::update_weather() {
             double t = u::mono_seconds();
             if (key != wx_key_) return;   // settings changed meanwhile: tick() asks again
             wx_next_ = t + (s.empty() ? 120 : 900);
-            size_t nl = s.find('\n');
-            if (nl != Str::npos) {
+            if (!s.empty()) {
                 wx_time_ = t;
-                ui::set_text(weather_, s.substr(0, nl));
-                ui::set_text(wind_, s.substr(nl + 1));
+                show_weather(s);
             } else if (!wx_time_ || t - wx_time_ > 3600) {   // never show old readings
-                ui::set_text(weather_, "Weather: not available");
-                ui::set_text(wind_, "");
+                show_weather("Weather: not available");
             }
         },
         [this](const Str&) { wx_busy_ = false; wx_next_ = u::mono_seconds() + 120; });
@@ -1924,6 +1953,7 @@ void App::save_qso() {
 long long App::add_contact(Row& q, bool warn) {
     Str ini = u::upper(u::trim(u::get(settings, "op_initials")));
     if (!ini.empty() && u::trim(u::get(q, "n3fjp_initials")).empty()) q["n3fjp_initials"] = ini;
+    no_qsl_yet(q);
     long long id = log->add_qso(q);
     if (log->remote()) {
         if (id > 0) lan::client_note_logged(id);   // the server uploads it to QRZ if it uploads on save
@@ -2334,6 +2364,7 @@ void App::wsjtx_logged(Row q, const Str& app) {
         [this, q, from](Row res) mutable {
             fill_from_lookup(q, res);
             long long id = 0;
+            no_qsl_yet(q);
             try {
                 id = log->add_qso(q);
             } catch (std::exception& e) {
@@ -3430,6 +3461,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         LRESULT r = Window::handle(msg, wp, lp);
         fit_prev_columns();
         fit_log_columns(false);
+        if (clock_grid_) fit_weather();
         return r;
     }
     if (msg == WM_DESTROY) {

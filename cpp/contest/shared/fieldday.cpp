@@ -1161,5 +1161,9 @@ ContestModule fieldday_module(Rules rules) {
     m.open = open_window;
     m.settings_changed = []() { if (g_window && g_window->hwnd) g_window->settings_changed(); };
     m.log_changed = [](const Str& log) { if (g_window && g_window->hwnd) g_window->changed(log); };
+    m.dates = [](int year) {
+        Event e = event_for(year);
+        return std::vector<ContestModule::When>{{K.title, e.start, e.end, K.due_day}};
+    };
     return m;
 }

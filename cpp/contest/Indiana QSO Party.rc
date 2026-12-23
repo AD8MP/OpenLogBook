@@ -1,7 +1,7 @@
 // Indiana QSO Party: version and guide topics. The version is changed here only.
 #include <winver.h>
-#define VER_TEXT "1.0.0"
-#define VER_NUM 1,0,0,0
+#define VER_TEXT "1.1.0"
+#define VER_NUM 1,1,0,0
 MODULE_VERSION RCDATA { VER_TEXT }
 GROUP   RCDATA { "State QSO Parties" }
 GUIDE   RCDATA "Indiana QSO Party.txt"

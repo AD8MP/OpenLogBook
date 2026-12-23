@@ -30,6 +30,7 @@ struct SpotView {
     virtual void front() = 0;
     virtual bool enter(HWND focus) = 0;   // Enter key: true if the list had the focus and took it
     virtual void close_view() {}
+    virtual HWND refresh_button() { return nullptr; }
 };
 SpotView* new_spot_window(App* app);
 SpotView* new_spot_dock(App* app, ui::Grid* g);

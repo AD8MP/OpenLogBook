@@ -15,6 +15,11 @@ struct SpotView;
 Str fmt_freq(const Str& f);
 bool is_confirmed(const Row& q);
 extern const StrVec US_STATES;
+struct ContestDate { Str name, file; int64_t start = 0, end = 0; Str due; };   // start 0: no dates, and due says why
+std::vector<ContestDate> contest_dates(int year);   // contests.cpp: what each module in the contest folder says, by name
+Str contest_calendar_path();
+void contest_calendar(class App* app, bool create);   // calendar.cpp: make the list and show it, or show the one made before
+void no_qsl_yet(std::map<Str, Str>& q);               // a new contact: QSL card sent and received are N
 std::vector<std::pair<Str, Str>> contest_guides();   // contests.cpp: the user guide topics of the contest modules, with the submenu each is in
 
 class App : public ui::Window {
@@ -88,6 +93,7 @@ public:
     std::vector<long long> selected_ids();   // highlighted in the log list
     // Contest menu: the modules in the contest folder (contests.cpp)
     enum { M_CONTEST = 500, M_CONTEST_WEB = 600, M_CONTEST_FOLDER };   // one menu item per module (500 + n)
+    enum { M_CALENDAR_NEW = 610, M_CALENDAR_SHOW };
     void fill_contest_menu();
     void contest_menu_actions();
     void open_contest(const Str& file);
@@ -163,6 +169,11 @@ private:
     void ref_upper(const Str& k);
     void update_activation();
     void clear_form();
+    void fit_weather();                  // one line, or two when it does not fit
+    void show_weather(const Str& parts);
+    StrVec wx_parts_;                    // temperature, clouds, wind
+    bool wx_two_ = false;                // the second line is in use
+    ui::Grid* clock_grid_ = nullptr;     // the clocks and the weather
     void update_weather();               // every 15 minutes, for the station grid square
     double wx_next_ = 0, wx_time_ = 0;   // monotonic seconds: next request / last good answer
     Str wx_key_;                         // grid and units the line was made for

@@ -413,7 +413,10 @@ private:
     HWND own(HWND h) { ctl_.push_back(h); return h; }
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     std::map<Str, HWND> type_;
-    HWND band_ = nullptr, mode_ = nullptr, age_ = nullptr, find_ = nullptr, refresh_, status_;
+    HWND band_ = nullptr, mode_ = nullptr, age_ = nullptr, find_ = nullptr, status_;
+public:
+    HWND refresh_ = nullptr;
+private:
     ListView list_;
     std::map<Str, Spot> spots_;      // newest report of each station, per type, band and mode
     std::vector<Spot> shown_;        // list row id -> spot
@@ -666,6 +669,7 @@ public:
     SpotDock(App* app, Grid* g) : panel_(app, app, g, 1, true) {}
     void front() override { panel_.focus(); }
     bool enter(HWND f) override { return panel_.enter(f); }
+    HWND refresh_button() override { return panel_.refresh_; }
 private:
     SpotPanel panel_;
 };

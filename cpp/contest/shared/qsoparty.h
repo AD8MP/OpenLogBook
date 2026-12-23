@@ -12,12 +12,14 @@ struct Period { double start, hours; };        // from Saturday 0000Z; Sunday 14
 struct Group { Str name; StrVec modes; int points; };                       // modes that count as one, and points per contact
 struct PlaceName { Str code, name; };
 
+struct Meeting { const char* key; const char* name; int month, week; const char* id; Group group; StrVec bands; };   // one of several events a year
+
 struct Contact {                               // one that counts, for the functions below
     Str call, qth, mine, band, group, mode, country;
     char kind = 0;                             // of qth: C county, S state, P province, R other, D DX, G grid square
     int64_t when = 0;
 };
-struct Station { bool inside = false, moving = false; Str category, at; char power = 0; };
+struct Station { bool inside = false, moving = false; Str category, at; char power = 0; Str bands = "ALL"; };   // bands: for the header, such as 20M
 struct Extra { Str text; double points; };
 using Contacts = std::vector<Contact>;
 using Extras = std::vector<Extra>;
@@ -68,7 +70,21 @@ struct QsoPartyRules {
     std::function<void(const Contacts&, const Station&, Extras&)> more_mults;    // multipliers that are not from one contact
     std::function<void(const Contacts&, const Station&, Extras&)> bonus;         // added after multiplying
     std::function<StrVec(const Station&, const Str&)> header;                    // category lines of the Cabrillo file; mode: CW, SSB, MIXED...
+    // contests of a whole country or continent, on the same window: the "counties" are provinces or states
+    bool regions = false;                      // county lists from province_list() and state_list(); the map is made from their outlines
+    bool others_in = false;                    // the others are inside too, and count for everyone (count_in has R)
+    Str others_name;                           // "other countries"
+    bool nr_outside = false;                   // stations outside send a number in place of their QTH (serial is true)
+    bool once = false;                         // a station counts once per band and mode, wherever it is
+    std::map<Str, Str> sent_as;                // place code -> as it is sent and written in the Cabrillo file, where that is not unique
+    std::function<Str(const Str& call)> from_call;   // the place, where the callsign tells it for certain; otherwise ""
+    Str qth_text;                              // what QTH is, for the messages
+    std::map<int, int> dates;                  // year -> 1227: no fixed weekend, only the dates announced (periods count from 0000Z)
+    std::vector<Meeting> meetings;             // each has its own log and sets month, week, id, groups, modes and bands
+    std::function<Str(const Contacts&)> note;  // more lines for Score details
     // Cabrillo
+    bool country_location = false;             // LOCATION of a DX station is its country
+    bool vhf_khz = false;                      // 6 and 2 m also in kHz
     bool mode_line = true;                     // CATEGORY-MODE and CATEGORY-BAND
     bool county_location = false;              // LOCATION is the county
     Str digital = "DG";                        // the mode of digital contacts other than RTTY
@@ -85,3 +101,5 @@ bool on_the_move(const Str& call);                                              
 void bonus_stations(const Contacts& v, Extras& out, const StrVec& calls, double pts, int how);
 void bonus_activated(const Contacts& v, const Station& s, Extras& out, int min, double pts);        // each county a mobile made so many contacts from
 int counties_worked(const Contacts& v);
+std::vector<County> province_list();                                                                // for regions
+std::vector<County> state_list();                                                                   // with the District of Columbia

@@ -55,5 +55,10 @@ struct OlbContest {
     void (*event)(const char* json);
 };
 
-// the one function a module exports. Its resources (RCDATA): MODULE_VERSION, such as 1.0.0, and GUIDE, topics for Help > User guide.
+// A module may also export olb_dates: the times of its events that start in a year, for OpenLogBook's contest calendar (since
+// 1.69.0). It is called without start(). The result is [{name, start, end, due}]: start and end are UTC in seconds since 1970 (the
+// last second of the event), due is text; [] when the dates of that year are not known.
+typedef void (*OlbDatesFn)(int year, OlbOut out, void* ctx);
+
+// the one function a module must export. Its resources (RCDATA): MODULE_VERSION, such as 1.0.0, and GUIDE, topics for Help > User guide.
 typedef const struct OlbContest* (*OlbContestFn)(void);

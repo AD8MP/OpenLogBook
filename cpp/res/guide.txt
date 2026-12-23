@@ -251,7 +251,7 @@ This panel fills in as you type a callsign. It shows:
 **Source** tells where the details came from: QRZ, the offline lists, or only the callsign prefix.
 
 # Clocks and weather
-Above the right side of the form are the time in **UTC** and your local time. Under them is the weather at your station: temperature in Fahrenheit and Celsius and cloud cover, then the wind direction and speed and what it is **gusting up to**.
+Above the right side of the form are the time in **UTC** and your local time. Under them is the weather at your station: temperature in Fahrenheit and Celsius, cloud cover, then the wind direction and speed and what it is **gusting up to**. It is on one line where there is room; what would run past the **Refresh** button of the DX spots, or past the clocks' part of the form, goes on a second line.
 
 The weather comes from Open-Meteo and is updated every 15 minutes. It uses the grid square in **Settings > Station**, rounded to about 10 km. If the line asks for your grid square, enter it there. Wind speed is in mph or km/h, following the **Distance units** setting.
 
@@ -346,7 +346,7 @@ Click a row to highlight it. Hold **Ctrl** and click to add more, or **Shift** t
 @Map selected, Map all | Shows contacts on the map.
 @QSL card | Makes QSL cards for them.
 
-**Right-click** a contact for more: open its QRZ page, spot the station, mark a paper QSL sent or received, mark LoTW or eQSL confirmed, or export only the highlighted contacts.
+**Right-click** a contact for more: open its QRZ page, spot the station, mark a paper QSL sent or received, mark LoTW or eQSL confirmed, or export only the highlighted contacts. A new contact starts with **QSL Sent** and **QSL Rcvd** at N; imported contacts keep what the file says.
 
 # Editing a contact
 Double-click a contact in the log. The details are spread over several tabs: the contact itself, the station, park and summit references, contests, QSL, your station, notes, and extra fields for logs that came from other programs. The **Programs** tab has all the POTA, SOTA, WWFF and IOTA references together, theirs on the left and yours on the right. Parks on the Air reads parks from fields called SIG and SIG Info. You do not fill those in: they are written from **POTA Ref** and **My POTA Ref** whenever a log is exported or uploaded. **Initials** (who was operating) is on the **My Station** tab. The **Other** tab holds the extra fields that N3FJP's AC Log uses.
@@ -721,6 +721,14 @@ To remove a contest, close OpenLogBook and delete its file from the folder. Its 
 - The guide topics of the modules you have are listed right after this one.
 - A module is a program: install only modules you trust.
 - On a network, only the computers used for logging the contest need its module. The server does not.
+
+## Contest calendar
+@Contest > Contest calendar > Create calendar | Makes a list of the events of the contests you have installed, for the next 12 months, and shows it. It is made only when you choose this. Choose it again after adding a contest.
+@Contest > Contest calendar > Display calendar | Shows the list made before.
+
+The list has the start and end of each event in UTC and in your local time, the day the logs are due, and how long until it starts. An event with a break has a line for each part. **Double-click** a contest to open it. The list is kept in the contest folder as **Contest calendar.csv**, which a spreadsheet can open too.
+
+The dates come from each module: where a sponsor has not published them yet, they follow the rule of the last ones. Check with the sponsor before the event.
 
 # Sharing the log on a network
 Several computers on the same home or club network can use one log at the same time. One computer is the **server**: it keeps the log. The others are **clients**: they read and write the server's log. Use the **Network** menu.

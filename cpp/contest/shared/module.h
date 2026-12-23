@@ -50,5 +50,7 @@ struct ContestModule {
     std::function<void()> open;                        // show its window, or bring it to the front
     std::function<void()> settings_changed;            // host::settings is already up to date
     std::function<void(const Str& log)> log_changed;   // on another computer
+    struct When { Str name; int64_t start, end; Str due; };
+    std::function<std::vector<When>(int year)> dates;  // the events that start in that year, for the contest calendar
 };
 ContestModule contest_module();   // written by the contest

@@ -1,0 +1,49 @@
+# RAC Winter Contest
+Choose **Contest > RAC Winter Contest** for a logging window made for the contest of Radio Amateurs of Canada. Everyone can take part and work everyone; contacts with Canada bring the most. Each year's event has its own log, separate from your main log.
+
+The next event is **Sunday, December 27, 2026, 0000Z to 2359Z**. In the evening of Saturday the 26th in North America it has already begun. RAC announces the day each year, so the module knows only the dates that are out. Look for a newer version of this module before the 2027 event.
+
+Bands: 160, 80, 40, 20, 15, 10, 6 and 2 m. Modes: CW and phone. This help is a summary in our own words of the 2026 rules (rac.ca/canadawinter). The sponsor's rules decide.
+
+## What is sent
+@Stations in Canada | Report and province or territory, for example 59 ON.
+@Everyone else, and VE0 | Report and a serial number, for example 59 12.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Callsign used | The call you use for the event, yours or the club's.
+@Your station is | In Canada or outside it. This decides what you send.
+@Your QTH | Your province, or your state, or DX. Outside Canada it only goes into the log file.
+@Category | Single operator all bands needs at least one contact on each of the two modes. Choose **assisted** if you use spots, the DX spotter of this program included.
+@Power | High - over 100 W; Low - up to 100 W; QRP - up to 5 W.
+@Soapbox | A rookie writes here when they were first licensed: less than 36 months before the event.
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the QTH box. For a station outside Canada it says **DX** by itself.
+2. For a Canadian station type the province it sends, for example ON. For the others type their number in **Nr rcvd**. A number typed in the QTH box moves there.
+3. Band, frequency and mode follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once on CW and once on phone on each band. The bar says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- **NEW MULTIPLIER** in the bar names what this contact would add.
+- Contacts outside the event period are **practice**: they are kept but not scored or exported.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this event's log.
+- Contacts through repeaters do not count.
+
+## Score
+@Contact with Canada or VE0 | 10 points
+@Contact with an official RAC station | 20 points. These are VA2RAC, VA3RAC, VE1RAC, VE3RHQ, VE4RAC to VE9RAC, VO1RAC, VO2RAC, VY0RAC, VY1RAC and VY2RAC; the window knows them.
+@Contact with any other station | 2 points
+@Multipliers | The 10 provinces and 3 territories, each counted again on every band and mode.
+
+The score is the points times the multipliers. **File > Score details** shows how it is made up.
+
+## Map and checklist
+A province is red until a contact with it is logged, then green. **Band**, **Op** and **Mode** above the map show only a part of the contacts: choose a band and a mode to see what is still needed there. Before the event, practice contacts color the map so you can try it.
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log in the RAC format, with the contest name CANADA-WINTER.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the event contacts to your main log, skipping any already there.
+
+Upload the log at contest.rac.ca by January 11, 2027.

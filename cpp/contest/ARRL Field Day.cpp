@@ -12,6 +12,7 @@ ContestModule contest_module() {
     r.prefix = "fd_";
     r.site = "field-day.arrl.org";
     r.due = "send your entry at field-day.arrl.org (the rules give the deadline)";
+    r.due_day = "see the rules";
     r.month = 6; r.start_hour = 18; r.end_hour = 20; r.last_month = 7;
     r.letters = "A-F";
     r.letter = "A";

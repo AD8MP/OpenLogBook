@@ -12,6 +12,7 @@ ContestModule contest_module() {
     r.prefix = "wfd_";
     r.site = "winterfieldday.org";
     r.due = "logs are due by 1 March 2359Z";
+    r.due_day = "Mar 1 2359Z";
     r.month = 1; r.start_hour = 16; r.end_hour = 21; r.last_month = 2;
     r.letters = "HIOM";
     r.letter = "O";

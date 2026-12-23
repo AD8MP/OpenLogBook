@@ -20,6 +20,7 @@ struct Rules {
     Str log;                // its logs are data\contests\<log>-<year>.db
     Str prefix;             // of its settings
     Str site, due;          // where the log goes, and when
+    Str due_day;            // the day alone, for the contest calendar
     int month, start_hour, end_hour;   // 4th full weekend of the month: Saturday start_hour:00 to Sunday end_hour:59 UTC
     int last_month;         // after this month next year's event is the default
     Str letters;            // class letters

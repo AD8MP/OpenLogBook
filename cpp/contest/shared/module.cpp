@@ -86,6 +86,20 @@ const OlbContest CONTEST = {1, start, open, translate, event};
 }  // namespace
 
 extern "C" __declspec(dllexport) const OlbContest* olb_contest(void) { return &CONTEST; }
+extern "C" __declspec(dllexport) void olb_dates(int year, OlbOut out, void* ctx) {
+    Str text = "[]";
+    try {
+        if (!mod.open) mod = contest_module();
+        Json v = Json::array();
+        if (mod.dates) for (auto& w : mod.dates(year)) {
+            Json j = Json::object();
+            j["name"] = w.name; j["start"] = (long long)w.start; j["end"] = (long long)w.end; j["due"] = w.due;
+            v.push(j);
+        }
+        text = v.dump();
+    } catch (...) {}
+    out(ctx, text.data(), text.size());
+}
 
 namespace host {
 Settings settings;

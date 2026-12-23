@@ -11,6 +11,8 @@ std::vector<std::vector<std::pair<float, float>>> map_feature_rings(const Str& n
 
 namespace sectmap {
 const std::vector<std::pair<Str, StrVec>>& groups();   // call area 1..9, 0, Canada, MX / DX
+// another set of areas for the map: code and the names of its outlines. north: Canada to the pole; otherwise it is cut at 63 N
+void use_areas(const std::vector<std::pair<Str, StrVec>>& areas, bool north);
 Str name(const Str& code);                               // "EPA" -> "Eastern Pennsylvania"
 
 // a child window drawn with GDI+; counts[code] > 0 marks a section worked

@@ -18,7 +18,7 @@ os.makedirs(O+'/contests',exist_ok=True); parties=[]
 for n in sorted(os.listdir(R+'/contest')) if os.path.isdir(R+'/contest') else []:
     if not n.endswith('.dll'): continue
     name=n[:-4]; ver=re.search(r'VER_TEXT "([^"]+)"',rd('cpp/contest/'+name+'.rc').decode()).group(1)
-    party=b'GROUP' in rd('cpp/contest/'+name+'.rc'); need='1.67.0' if party else '1.65.0'; menu='State QSO Parties > ' if party else ''
+    party=b'GROUP' in rd('cpp/contest/'+name+'.rc'); need='1.65.0' if 'Field Day' in name else '1.67.0'; menu='State QSO Parties > ' if party else ''
     txt=f"""{name} {ver} - contest module for OpenLogBook ({need} or newer)
 
 1. Close OpenLogBook.

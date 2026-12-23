@@ -150,7 +150,10 @@ bool request(Module* mod, const Str& op, const Json& a, Str& out) {
     else if (op == "export_adif") export_adif(json_rows(a["rows"]), a["path"].str());
     else if (op == "copy_main") {
         auto rows = json_rows(a["rows"]);
-        for (auto& q : rows) for (const char* k : {"id", "created", "updated"}) q.erase(k);
+        for (auto& q : rows) {
+            for (const char* k : {"id", "created", "updated"}) q.erase(k);
+            no_qsl_yet(q);
+        }
         LogDB* main = app->log.get();
         ui::run_bg<ImportResult>([main, rows]() mutable { return import_qsos(*main, rows, true); },
             [mod, id, app](ImportResult x) {
@@ -193,6 +196,41 @@ std::vector<std::pair<Str, Str>> contest_guides() {   // each module's topics fo
     return v;
 }
 
+void no_qsl_yet(Row& q) { for (auto k : {"qsl_sent", "qsl_rcvd"}) if (u::trim(u::get(q, k)).empty()) q[k] = "N"; }
+
+// The dates come from the modules themselves (olb_dates in contest_api.h); a module that is not open is let go again.
+Str contest_calendar_path() { return u::path_join(contest_dir(), "Contest calendar.csv"); }
+std::vector<ContestDate> contest_dates(int year) {
+    std::vector<ContestDate> v;
+    for (auto& f : module_files()) {
+        ContestDate d;
+        d.name = u::stem(f);
+        d.file = f;
+        HMODULE h = LoadLibraryExW(u::W(u::path_join(contest_dir(), f)).c_str(), nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+        auto fn = h ? (OlbDatesFn)(void*)GetProcAddress(h, "olb_dates") : nullptr;
+        const size_t before = v.size();
+        if (fn) {
+            Str text;
+            fn(year, [](void* c, const char* p, size_t n) { ((Str*)c)->assign(p, n); }, &text);
+            const Json j = Json::parse(text);
+            for (auto& x : j.a) {
+                ContestDate e = d;
+                if (!x["name"].str().empty()) e.name = x["name"].str();
+                e.start = (int64_t)x["start"].num();
+                e.end = (int64_t)x["end"].num();
+                e.due = x["due"].str();
+                if (e.start > 0) v.push_back(e);
+            }
+        }
+        if (v.size() == before) {
+            d.due = !h ? "the module could not be read" : fn ? "date not announced yet" : "update this module to see its dates";
+            v.push_back(d);
+        }
+        if (h) FreeLibrary(h);
+    }
+    return v;
+}
+
 void App::fill_contest_menu() {   // each time it opens, so a module copied in is there at once
     while (GetMenuItemCount(contest_menu_) > 0) DeleteMenu(contest_menu_, 0, MF_BYPOSITION);   // submenus go with it
     StrVec files = module_files();
@@ -217,10 +255,16 @@ void App::fill_contest_menu() {   // each time it opens, so a module copied in i
     for (auto& [name, m] : groups) AppendMenuW(contest_menu_, MF_POPUP, (UINT_PTR)m, u::W(u::replace_all(name, "&", "&&")).c_str());
     if (files.empty()) AppendMenuW(contest_menu_, MF_STRING | MF_GRAYED, M_CONTEST + 99, L"(no contest modules installed)");
     AppendMenuW(contest_menu_, MF_SEPARATOR, 0, nullptr);
+    HMENU cal = CreatePopupMenu();
+    AppendMenuW(cal, MF_STRING, M_CALENDAR_NEW, L"Create calendar");
+    AppendMenuW(cal, MF_STRING, M_CALENDAR_SHOW, L"Display calendar...");
+    AppendMenuW(contest_menu_, MF_POPUP, (UINT_PTR)cal, L"Contest calendar");
     AppendMenuW(contest_menu_, MF_STRING, M_CONTEST_WEB, L"Get contest modules (web page)");
     AppendMenuW(contest_menu_, MF_STRING, M_CONTEST_FOLDER, L"Open the contest folder");
 }
 void App::contest_menu_actions() {
+    on_menu(M_CALENDAR_NEW, [this]() { contest_calendar(this, true); });
+    on_menu(M_CALENDAR_SHOW, [this]() { contest_calendar(this, false); });
     on_menu(M_CONTEST_WEB, []() { u::open_shell("https://github.com/AD8MP/OpenLogBook/releases"); });
     on_menu(M_CONTEST_FOLDER, [this]() {
         if (!u::make_dirs(contest_dir())) { ui::error(this, "The folder cannot be made:\n" + contest_dir()); return; }

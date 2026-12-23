@@ -13,8 +13,11 @@ struct Box { double x0, y0, x1, y1; };   // lon/lat
 using Ring = std::vector<std::pair<float, float>>;
 
 // ---------------------------------------------------------------- what each section is made of
-struct Def { const char* code; StrVec features; std::vector<Box> clips; };   // no clips = whole features
+struct Def { Str code; StrVec features; std::vector<Box> clips; };   // no clips = whole features
+std::vector<Def> own_areas;   // use_areas
+bool own_north = false;
 const std::vector<Def>& defs() {
+    if (!own_areas.empty()) return own_areas;
     static const std::vector<Def> v = {
         {"AL", {"Alabama"}, {}}, {"AK", {"Alaska"}, {}}, {"AZ", {"Arizona"}, {}}, {"AR", {"Arkansas"}, {}},
         {"CO", {"Colorado"}, {}}, {"CT", {"Connecticut"}, {}}, {"DE", {"Delaware"}, {}}, {"GA", {"Georgia"}, {}},
@@ -66,6 +69,11 @@ const std::map<Str, std::pair<double, double>>& callouts() {
         {"VT", {-58, 43.6}}, {"NH", {-58, 41.8}}, {"WMA", {-58, 40.0}}, {"EMA", {-58, 38.2}}, {"RI", {-58, 36.4}},
         {"CT", {-58, 34.6}}, {"NLI", {-58, 32.8}}, {"NNJ", {-58, 31.0}}, {"SNJ", {-58, 29.2}}, {"DE", {-58, 27.4}},
         {"MDC", {-58, 25.6}}, {"PE", {-58.5, 47.6}}};
+    static const std::map<Str, std::pair<double, double>> own = {   // whole states
+        {"VT", {-58, 43.6}}, {"NH", {-58, 41.8}}, {"MA", {-58, 40.0}}, {"RI", {-58, 38.2}}, {"CT", {-58, 36.4}}, {"NJ", {-58, 34.6}},
+        {"DE", {-58, 32.8}}, {"MD", {-58, 31.0}}, {"DC", {-58, 29.2}}, {"PE", {-58.5, 47.6}}};
+    static const std::map<Str, std::pair<double, double>> canada = {{"PE", {-60.5, 43.6}}, {"NB", {-67.5, 42.6}}, {"NS", {-64, 42.2}}};
+    if (!own_areas.empty()) return own_north ? canada : own;
     return m;
 }
 
@@ -150,9 +158,9 @@ const Geo& geo() {
     static bool done = false;
     if (done) return g;
     done = true;
-    Albers main(-96, 40, 30, 55), ak(-154, 50, 55, 65), hi(-157, 20, 19, 22), pr(-66, 18, 17, 19);
+    Albers main(-96, 40, own_north ? 50 : 30, own_north ? 72 : 55), ak(-154, 50, 55, 65), hi(-157, 20, 19, 22), pr(-66, 18, 17, 19);
     auto proj_of = [&](const Str& code) -> const Albers& {
-        return code == "AK" ? ak : code == "PAC" ? hi : (code == "PR" || code == "VI") ? pr : main;
+        return code == "AK" ? ak : code == "PAC" || code == "HI" ? hi : (code == "PR" || code == "VI") ? pr : main;
     };
     for (auto& d : defs()) {
         Area a;
@@ -183,7 +191,7 @@ const Geo& geo() {
     };
     std::vector<const Area*> mains, aks, his, prs;
     for (auto& a : g.areas)
-        (a.code == "AK" ? aks : a.code == "PAC" ? his : (a.code == "PR" || a.code == "VI") ? prs : mains).push_back(&a);
+        (a.code == "AK" ? aks : a.code == "PAC" || a.code == "HI" ? his : (a.code == "PR" || a.code == "VI") ? prs : mains).push_back(&a);
     double mx0, my0, mx1, my1;
     bbox(mains, mx0, my0, mx1, my1);
     double W = mx1 - mx0, H = my1 - my0;
@@ -279,6 +287,13 @@ LRESULT CALLBACK canvas_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 }
 }  // namespace
 
+void use_areas(const std::vector<std::pair<Str, StrVec>>& areas, bool north) {
+    static const std::set<Str> cut = {"AB", "BC", "MB", "NL", "QC", "SK", "YT", "NT", "NU"};
+    own_north = north;
+    own_areas.clear();
+    for (auto& [code, names] : areas)
+        own_areas.push_back({code, names, !north && cut.count(code) ? std::vector<Box>{{-180, 0, 0, 63}} : std::vector<Box>{}});
+}
 const std::vector<std::pair<Str, StrVec>>& groups() {
     static const std::vector<std::pair<Str, StrVec>> v = {
         {"1", {"CT", "EMA", "ME", "NH", "RI", "VT", "WMA"}},
