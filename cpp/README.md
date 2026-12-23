@@ -78,7 +78,7 @@ Anything new must work under Wine: do not call other Windows programs. `net.cpp`
 - Everything else, including settings keys, the database schema, the backup format and ADIF output, matches the Python version.
 
 ## Contest modules (`contest` folder)
-One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, guide) and `.txt` (its topics for Help > User guide). `contest\build.bat` makes `contest\<Name>.dll` in the repository folder; the file name is what the Contest menu shows. Each has its own version number, in its `.rc`, and is released as its own download.
+One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, guide) and `.txt` (its topics for Help > User guide). `contest\build.bat` makes `contest\<Name>.dll` in the repository folder; the file name is what the Contest menu shows. Each has its own version number, in its `.rc`.
 
 | File in `contest/shared` | What it is |
 |---|---|
