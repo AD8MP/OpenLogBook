@@ -3,6 +3,8 @@
 /libsqlite3-0.dll
 /contest/
 /cpp/build/
+/cpp/installer/build/
+/OpenLogBook-Setup-*.exe
 /cpp/third_party/
 
 # your own log, settings and passwords: never commit these

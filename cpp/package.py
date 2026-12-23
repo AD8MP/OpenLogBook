@@ -1,4 +1,4 @@
-# python package.py <repository folder> <output folder>: makes the two downloads, the Windows zip and the Linux tar.gz,
+# python package.py <repository folder> <output folder>: makes the Windows zip and the Linux tar.gz, copies the installer (cpp/installer/build.bat makes it),
 # and in <output folder>/contests one zip for each contest module and one with all the state QSO parties, for the release contest-modules
 import sys,os,zipfile,tarfile,io,time
 R,O=sys.argv[1:3]; os.makedirs(O,exist_ok=True)
@@ -14,6 +14,8 @@ with tarfile.open(O+'/OpenLogBook-Linux.tar.gz','w:gz') as t:
     for n,b in fs:
         i=tarfile.TarInfo('OpenLogBook/'+n); i.size=len(b); i.mtime=int(time.time()); i.mode=0o755 if n.endswith('.sh') else 0o644; t.addfile(i,io.BytesIO(b))
 import re
+ver=re.search(r'FileVersion", "([^"]+)"',rd('cpp/res/openlogbook.rc').decode()).group(1); setup=f'OpenLogBook-Setup-{ver}.exe'
+open(O+'/'+setup,'wb').write(rd(setup))   # stops here if it was not built for this version
 os.makedirs(O+'/contests',exist_ok=True); parties=[]
 for n in sorted(os.listdir(R+'/contest')) if os.path.isdir(R+'/contest') else []:
     if not n.endswith('.dll'): continue

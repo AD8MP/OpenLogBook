@@ -5,9 +5,11 @@ A free amateur radio logbook for Windows and Linux. It looks up callsigns as you
 **[Download OpenLogBook](https://github.com/AD8MP/OpenLogBook/releases/latest)** · **[Download contest modules](https://github.com/AD8MP/OpenLogBook/releases/tag/contest-modules)**
 
 ## Windows (10 or 11, 64-bit)
-1. Unzip **OpenLogBook-Windows.zip** into a folder of your own, not `Program Files`.
-2. Run `openlogbook.exe`. If Windows warns about an unknown program, choose **More info > Run anyway** if you trust the download.
+1. Run **OpenLogBook-Setup-x.y.z.exe**. If Windows warns about an unknown program, choose **More info > Run anyway** if you trust the download. It needs no administrator password.
+2. Start OpenLogBook from the Start menu or the desktop.
 3. Enter your callsign and grid square in **Settings**, then choose **Data > Update ALL offline data**.
+
+Without installing: unzip **OpenLogBook-Windows.zip** into a folder of your own, not `Program Files`, and run `openlogbook.exe`.
 
 Press **F1** for the user guide.
 
@@ -19,7 +21,7 @@ Press **F1** for the user guide.
 Winter Field Day, ARRL Field Day, RAC Winter Contest, North American QSO Party and 43 state QSO parties are on their own page, [Contest modules](https://github.com/AD8MP/OpenLogBook/releases/tag/contest-modules), one zip each or all the QSO parties in one zip. Copy the .dll files to a folder named `contest` beside `openlogbook.exe`, then use the **Contest** menu.
 
 ## Updating
-Close OpenLogBook and replace the program files with the new ones. Your log and settings are in the `data` folder and are not touched.
+Close OpenLogBook and run the new installer, or replace the program files with the new ones. Your log and settings are in the `data` folder and are not touched.
 
 ## Features
 - Callsign lookup: offline FCC, Canadian and country lists, QRZ.com, HamQTH
@@ -29,7 +31,7 @@ Close OpenLogBook and replace the program files with the new ones. Your log and 
 - ADIF import and export, automatic backups, one log shared on a local network
 
 ## Building
-Install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), run `cpp\build.bat`, then `cpp\contest\build.bat` for the contests. [Notes on the source](cpp/README.md) · [Version history](Version%20history.md)
+Install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), run `cpp\build.bat`, then `cpp\contest\build.bat` for the contests and `cpp\installer\build.bat` for the installer. [Notes on the source](cpp/README.md) · [Version history](Version%20history.md)
 
 ## Privacy and license
 Passwords are kept as plain text in the `data` folder, so don't share it.
