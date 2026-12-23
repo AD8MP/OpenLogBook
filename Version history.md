@@ -89,3 +89,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.62.0 | 2026-12-22 | Feature | A park is kept in one field (POTA Ref / My POTA Ref). SIG and SIG Info are no longer stored; they are written on export and upload |
 | 1.63.0 | 2026-12-22 | Feature | POTA exports and counts: a contact with a station in several parks is one entry for each of their parks |
 | 1.64.0 | 2026-12-22 | Feature | Data menu: choose how often all offline data is updated (never, daily, weekly, every 2 weeks, monthly) and on which day |
+| 1.65.0 | 2026-12-23 | Feature | Contests are separate modules in the contest folder, listed in the Contest menu: Winter Field Day 1.0.0 and ARRL Field Day 1.0.0, downloaded separately |

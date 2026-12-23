@@ -1,0 +1,64 @@
+# Winter Field Day
+Choose **Contest > Winter Field Day** for a logging window made for the event, following the Winter Field Day rules (winterfieldday.org). Each year's event has its own log, separate from your main log.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Event year | Each year has its own Winter Field Day log.
+@Callsign used | The call you use for the event, yours or the club's.
+@Class | How many stations can transmit at the same time.
+@Category | H (home), I (indoor), O (outdoor) or M (mobile): where most of your stations are.
+@Section | Your ARRL/RAC section. Use MX in Mexico, DX anywhere else.
+@Power | LOW (up to 100 W) or QRP (10 W phone, 5 W CW or digital).
+@Club, Operators, Contact name, Email | Go into the Cabrillo file.
+@Operator initials | Who is using this computer. Fills the Op box here and on the main New Contact form.
+@Objectives | Tick the ones you complete. Those marked "from the log" are counted for you.
+
+Your exchange is shown at the top of the window, for example "2O MI".
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the next box. **Notes** is on the line below the callsign, with **Clear** and **Log** under it.
+2. Type their class (for example 1H, 2O) and their section. Only the approved sections are accepted (ARRL/RAC sections, MX, DX): anything else turns the bar red and cannot be logged.
+3. Band, frequency and mode follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once per band and mode group (Phone, CW, Digital). As you type a callsign, the bar below says whether it is new, which bands and modes it was worked on, or **DUPE** in red. A dupe cannot be logged. The Callsign box turns red too. It also turns red for a **Possible dupe**, which you can still log: the same station with a different prefix or suffix (W1AW and W1AW/4), or, before the event, a practice contact on the same band and mode.
+- The callsign is looked up as in the main window (callbook, QRZ, and the station's contacts in your main log). Name, town, state and grid appear on the line under Clear and Log. These, with the county, country and zones, are saved with the contact.
+- A station already worked this weekend has its class and section filled in. Exchanges from earlier years are never used: type what the station sends.
+- FT8, FT4 and the other WSJT modes are not allowed, and neither are 12, 17, 30 and 60 m.
+- Contacts made outside the event period are **practice**: they are kept but not scored or exported. Use them to try out the window before the event.
+- **Edit > Edit highlighted contact**, or double-click a contact, to change it (date, time, call, exchange, band, mode, reports, power, initials, notes). A change that would make a dupe is refused.
+- **Edit > Delete highlighted contacts** removes contacts.
+- **Edit > Undo** (Ctrl+Z) takes back the last delete or edit in this event's log.
+
+## Section map and checklist
+The right side of the window shows a map of the ARRL/RAC sections and, below it, every section grouped by call area (1 to 9 and 0), Canada, and MX / DX. A section is red until a contact with it is logged, then green.
+
+- **Band** and **Op** above the map show only the contacts made on one band, or by one operator. The checklist follows the same choice, and the line above it counts the sections worked.
+- Click a section on the map, or in the checklist, to see the stations worked there. Choosing a section in the contact box marks it on the map.
+- Small sections in the Northeast are labelled out in the Atlantic, with a line to them. Alaska, Hawaii (PAC) and Puerto Rico / Virgin Islands are drawn in boxes.
+- Before the event, practice contacts color the map so you can try it; during and after the event only event contacts count.
+- States that hold several sections (for example Pennsylvania, New York, Texas, California, Ontario) are divided along approximate lines, not exact county borders.
+
+## Small screen
+Choose **View > Small screen** in the Winter Field Day window to fit it on a 1366 x 768 screen: the map and checklist are smaller and the contact list is shorter. The window opens again in the new size; the choice is kept.
+
+## World map
+Use the **Map** menu at the top of the window.
+@World map - all contacts | Every contact in this year's Winter Field Day log.
+@World map - highlighted contacts | Only the contacts highlighted in the list.
+@World map - operator | The contacts logged with the initials you pick from the list.
+
+Contacts without a grid square are placed in the middle of their section.
+
+## Score
+The line above the list shows Phone, CW and Digital contacts, QSO points (Phone 1, CW and Digital 2), the objective multiplier and the claimed score: QSO points x (OM + 1).
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log in the format winterfieldday.org asks for, with your exchange, power and claimed score.
+@File > Export ADIF | Writes CALLSIGN.adi with their class and section.
+@File > Copy to main log | Adds the event contacts to your main log, skipping any already there.
+
+Submit the file at winterfieldday.org by 1 March, 2359 UTC.
+
+## On a network
+When computers share a log (Network menu), they also share the Winter Field Day log: every computer logs into the server's event log, and the dupe check covers all of them. Set different **Operator initials** on each computer. If the server cannot be reached, contacts cannot be logged until it is back.

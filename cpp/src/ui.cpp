@@ -165,20 +165,26 @@ void init(HINSTANCE h) {
     w2.lpfnWndProc = Window::proc;
     w2.hInstance = h;
     w2.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    w2.hIcon = LoadIconW(h, MAKEINTRESOURCEW(1));
-    w2.hIconSm = (HICON)LoadImageW(h, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+    HINSTANCE exe = GetModuleHandleW(nullptr);   // also for a contest module: the program's icon
+    w2.hIcon = LoadIconW(exe, MAKEINTRESOURCEW(1));
+    w2.hIconSm = (HICON)LoadImageW(exe, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
                                    GetSystemMetrics(SM_CYSMICON), 0);
     w2.lpszClassName = L"OpenLogBookWnd";
     RegisterClassExW(&w2);
 }
 
+std::function<bool(MSG&)> other_windows;
+bool translate(MSG& m) {
+    HWND root = m.hwnd ? GetAncestor(m.hwnd, GA_ROOT) : nullptr;
+    if (!root) return false;
+    Window* w = Window::from(root);
+    if (!w) return other_windows && other_windows(m);
+    return w->pre_translate(m) || IsDialogMessageW(root, &m);
+}
 int message_loop() {
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) {
-        HWND root = m.hwnd ? GetAncestor(m.hwnd, GA_ROOT) : nullptr;
-        Window* w = root ? Window::from(root) : nullptr;
-        if (w && w->pre_translate(m)) continue;
-        if (w && IsDialogMessageW(root, &m)) continue;
+        if (translate(m)) continue;
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
@@ -353,7 +359,10 @@ Window::~Window() {
         DestroyWindow(hwnd);
     }
 }
-Window* Window::from(HWND h) { return reinterpret_cast<Window*>(GetWindowLongPtrW(h, GWLP_USERDATA)); }
+Window* Window::from(HWND h) {   // null for a window that is not ours (a message box, a contest module's window)
+    if ((HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE) != hinst) return nullptr;
+    return reinterpret_cast<Window*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+}
 void Window::create(const Str& title, int w, int h, Window* owner, bool resizable, bool dialog, int minw, int minh) {
     owner_ = owner;
     minw_ = minw; minh_ = minh;
@@ -417,10 +426,7 @@ int Window::run_modal() {
     MSG m;
     modal_done = false;
     while (!modal_done && GetMessageW(&m, nullptr, 0, 0) > 0) {
-        HWND root = m.hwnd ? GetAncestor(m.hwnd, GA_ROOT) : nullptr;
-        Window* w = root ? Window::from(root) : nullptr;
-        if (w && w->pre_translate(m)) continue;
-        if (w && IsDialogMessageW(root, &m)) continue;
+        if (translate(m)) continue;
         TranslateMessage(&m);
         DispatchMessageW(&m);
         if (m.message == WM_QUIT) { PostQuitMessage((int)m.wParam); break; }

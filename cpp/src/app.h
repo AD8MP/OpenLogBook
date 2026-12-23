@@ -12,14 +12,10 @@ class MapWindow;
 struct Spot;
 struct SpotView;
 
-Str fmt_date(const Str& d);
-Str fmt_time(const Str& t);
-Str parse_date(const Str& s);     // "" if invalid
-Str parse_time(const Str& s);
 Str fmt_freq(const Str& f);
 bool is_confirmed(const Row& q);
-bool call_valid(const Str& call);
 extern const StrVec US_STATES;
+StrVec contest_guides();          // contests.cpp: the user guide topics of the contest modules
 
 class App : public ui::Window {
 public:
@@ -90,11 +86,15 @@ public:
     void set_log_columns(const Str& v);   // View > Log columns: chosen keys, comma separated, in order
     StrVec log_columns();                 // the keys shown in the log list, in order
     std::vector<long long> selected_ids();   // highlighted in the log list
-    // Contest > Winter Field Day (wfd.cpp)
-    void open_wfd(bool arrl_fd = false);   // Winter Field Day, or ARRL Field Day
-    void wfd_closed(void* w);
-    void contest_changed(const Str& db);
-    void initials_changed();              // Operator initials setting changed: refill the Op boxes  // a contest log changed on another computer
+    // Contest menu: the modules in the contest folder (contests.cpp)
+    enum { M_CONTEST = 500, M_CONTEST_WEB = 600, M_CONTEST_FOLDER };   // one menu item per module (500 + n)
+    void fill_contest_menu();
+    void contest_menu_actions();
+    void open_contest(const Str& file);
+    void contest_event(const Str& what, const Str& key = "", const Str& value = "");   // tell the modules that are open
+    void contest_changed(const Str& db);  // a contest log changed on another computer
+    void initials_changed();              // Operator initials setting changed: refill the Op boxes
+    HMENU contest_menu_ = nullptr;
     Str form_value(const Str& k) { return get(k); }
 
     bool pre_translate(MSG& m) override;

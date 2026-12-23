@@ -37,6 +37,8 @@ void post(std::function<void()> fn);   // run on the UI thread
 template <class R>
 void run_bg(std::function<R()> work, std::function<void(R)> done, std::function<void(const Str&)> fail = nullptr);
 int message_loop();
+bool translate(MSG& m);                           // Tab, Enter, Esc and shortcuts: true = dealt with
+extern std::function<bool(MSG&)> other_windows;   // the same for windows that are not ours (contest modules)
 
 class Window;
 // ---------- grid layout ----------

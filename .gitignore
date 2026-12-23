@@ -1,6 +1,7 @@
 # built files
 /openlogbook.exe
 /libsqlite3-0.dll
+/contest/
 /cpp/build/
 /cpp/third_party/
 

@@ -1,0 +1,11 @@
+# ARRL Field Day
+Choose **Contest > ARRL Field Day** for the same kind of window, made for ARRL Field Day (the fourth full weekend of June, 1800 UTC Saturday to 2059 UTC Sunday). Each year has its own log. Everything in the Winter Field Day topic works the same way (logging, dupes, section map and checklist, world maps, small screen, network, undo); the differences:
+
+@Class | Transmitters and a letter A to F, for example 2A, 1B, 1D or 3F. **File > Event settings** has the meaning of each letter.
+@Sections | ARRL/RAC sections and DX. Mexico is DX in Field Day, so MX is grey on the map.
+@Modes | Phone, CW and Digital. FT8 and FT4 count as Digital.
+@Power | HIGH (over 100 W, x1), LOW (100 W or less, x2) or QRP (5 W or less, not on commercial power or a generator, x5).
+@Bonus points | Tick the bonuses you earned in Event settings, and type how many for the counted ones (transmitters on emergency power, messages relayed, youth). Check the current rules at arrl.org/field-day.
+@Score | QSO points (Phone 1, CW and Digital 2) x power multiplier + bonus points.
+
+**File > Export Cabrillo** writes the log with CONTEST: ARRL-FD for the entry at field-day.arrl.org.

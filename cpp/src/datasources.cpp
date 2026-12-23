@@ -39,7 +39,6 @@ Str download_url(const Str& key) {
 
 static const std::map<Str, Str> FCC_CLASS = {{"E", "Extra"}, {"A", "Advanced"}, {"G", "General"},
                                              {"T", "Technician"}, {"N", "Novice"}, {"P", "Technician Plus"}};
-const std::set<Str> PORTABLE_SUFFIXES = {"P", "M", "MM", "AM", "QRP", "QRPP", "R", "A", "B", "LH", "J", "T", "N", "LGT", "SAT", "BCN"};
 
 Str downloads_dir() {
     Str d = u::path_join(u::data_dir(), "downloads");
@@ -340,8 +339,6 @@ std::optional<CountryHit> CountryResolver::result(const CtyPrefix& hit) const {
     h.lat = e.lat; h.lon = e.lon; h.gmt = e.gmt; h.prefix = e.prefix;
     return h;
 }
-static bool has_digit(const Str& s) { for (char c : s) if (isdigit((unsigned char)c)) return true; return false; }
-static bool has_alpha(const Str& s) { for (char c : s) if (isalpha((unsigned char)c)) return true; return false; }
 
 std::optional<CountryHit> CountryResolver::resolve(const Str& call) const {
     Str c = u::upper(u::trim(call));
@@ -371,15 +368,6 @@ std::optional<CountryHit> CountryResolver::resolve(const Str& call) const {
     if (e != exact_.end()) return result(e->second);
     const CtyPrefix* hit = longest(key);
     return hit ? result(*hit) : std::nullopt;
-}
-
-Str base_call(const Str& call) {
-    StrVec parts = u::split(u::upper(call), '/', true);
-    if (parts.empty()) return "";
-    Str best;
-    for (auto& p : parts)
-        if (!PORTABLE_SUFFIXES.count(p) && has_digit(p) && has_alpha(p) && p.size() > best.size()) best = p;
-    return best.empty() ? parts[0] : best;
 }
 
 // ---------- POTA parks ----------

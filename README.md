@@ -40,7 +40,7 @@ Close OpenLogBook and replace `openlogbook.exe` and `libsqlite3-0.dll` with the 
 - DX spots from POTA, SOTA, Tiles on the Air and DX clusters, in a list and on a map
 - POTA, SOTA and WWFF references, with park grids and activation log export
 - Logging from WSJT-X and JTDX
-- Winter Field Day and ARRL Field Day windows, with dupe checks and section map
+- Contest modules, downloaded separately: Winter Field Day and ARRL Field Day, with dupe checks and section map
 - Built-in world map with paths and gray line
 - Fill the blanks in an old log from the offline and online databases, and change many contacts at once
 - Awards, statistics, and contacts by time of day

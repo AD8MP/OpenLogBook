@@ -1,4 +1,4 @@
-OpenLogBook 1.64.0 - amateur radio logbook, for Linux (64-bit Intel or AMD)
+OpenLogBook 1.65.0 - amateur radio logbook, for Linux (64-bit Intel or AMD)
 
 This is the Windows program, run by Wine, a free add-on that runs Windows programs
 on Linux. Wine gets a folder of its own for OpenLogBook and touches nothing else.
@@ -38,6 +38,11 @@ Close OpenLogBook and unpack the new version over the old one. Your log and sett
 are in the data folder, which stays as it is. The same data folder works on Windows.
 
 The data folder also holds your QRZ and other passwords as plain text. Don't share it.
+
+CONTESTS
+Winter Field Day, ARRL Field Day and other contests are separate downloads.
+Contest > Get contest modules opens the page. Copy the .dll file from the
+download to the folder "contest" beside openlogbook.exe.
 
 Source code and new versions: https://github.com/AD8MP/OpenLogBook
 License: GNU General Public License v3.0, see LICENSE.txt

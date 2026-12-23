@@ -3,6 +3,7 @@
 #define _USE_MATH_DEFINES
 #endif
 #include <cmath>
+#include <regex>
 
 const std::vector<BandDef> BANDS = {
     {"2190m", 0.1357, 0.1378}, {"630m", 0.472, 0.479}, {"560m", 0.501, 0.504},
@@ -227,4 +228,45 @@ Str parse_adif_latlon(const Str& text) {
     while (s.size() > 1 && s.back() == '0') s.pop_back();
     if (s.back() == '.') s += '0';
     return s;
+}
+
+// ---------- callsigns, dates and times ----------
+const std::set<Str> PORTABLE_SUFFIXES = {"P", "M", "MM", "AM", "QRP", "QRPP", "R", "A", "B", "LH", "J", "T", "N", "LGT", "SAT", "BCN"};
+static bool has_digit(const Str& s) { for (char c : s) if (isdigit((unsigned char)c)) return true; return false; }
+static bool has_alpha(const Str& s) { for (char c : s) if (isalpha((unsigned char)c)) return true; return false; }
+Str base_call(const Str& call) {
+    StrVec parts = u::split(u::upper(call), '/', true);
+    if (parts.empty()) return "";
+    Str best;
+    for (auto& p : parts)
+        if (!PORTABLE_SUFFIXES.count(p) && has_digit(p) && has_alpha(p) && p.size() > best.size()) best = p;
+    return best.empty() ? parts[0] : best;
+}
+bool call_valid(const Str& call) {
+    static const std::regex re(R"(^[A-Z0-9]{1,4}/?[A-Z0-9]*\d[A-Z0-9]*[A-Z](/[A-Z0-9]+)*$|^[A-Z0-9]+(/[A-Z0-9]+)+$)");
+    return std::regex_match(call, re);
+}
+Str fmt_date(const Str& d) { return d.size() == 8 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) : d; }
+Str fmt_time(const Str& t) { return t.size() >= 4 ? t.substr(0, 2) + ":" + t.substr(2, 2) : t; }
+static Str digits_only(const Str& s) {
+    Str o;
+    for (char c : s) if (c >= '0' && c <= '9') o += c;
+    return o;
+}
+Str parse_date(const Str& s) {
+    Str d = digits_only(s);
+    if (d.size() != 8) return "";
+    int y = std::stoi(d.substr(0, 4)), m = std::stoi(d.substr(4, 2)), dd = std::stoi(d.substr(6, 2));
+    static const int ml[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (y < 1 || m < 1 || m > 12 || dd < 1) return "";
+    int lim = ml[m - 1] + (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 1 : 0);
+    if (dd > lim) return "";
+    return d;
+}
+Str parse_time(const Str& s) {
+    Str d = digits_only(s);
+    if (d.size() == 4) d += "00";
+    if (d.size() != 6) return "";
+    if (std::stoi(d.substr(0, 2)) > 23 || std::stoi(d.substr(2, 2)) > 59 || std::stoi(d.substr(4, 2)) > 59) return "";
+    return d;
 }

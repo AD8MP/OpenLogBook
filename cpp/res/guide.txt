@@ -8,7 +8,7 @@ OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook loo
 @The log | Every contact you have saved, newest first, with a search box and buttons above it.
 @Status line | Along the bottom: what OpenLogBook just did, the state of the radio, and UTC time.
 
-On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The Winter Field Day window has the same choice in its own View menu.
+On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The contest windows have the same choice in their own View menu.
 
 ## How to use this guide
 Pick a topic on the left. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. Click a group's name to jump to its first topic. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
@@ -704,82 +704,23 @@ Each band shows the distance needed for you and your household (**Ctrl ft**) and
 Keep it with your station records; it is not sent to the FCC. Evaluate again when you change the station. The method does not apply to antennas less than 20 cm (8 in.) from a person, such as a handheld radio.
 
 = Events and teamwork
-# Winter Field Day
-Choose **Contest > Winter Field Day** for a logging window made for the event, following the Winter Field Day rules (winterfieldday.org). Each year's event has its own log, separate from your main log.
+# Contest modules
+Each contest is a separate file, a **contest module**, so you install only the ones you want and each can be updated on its own. The **Contest** menu lists the modules you have, by the name of the contest. Choose one to open its logging window.
 
-## Before the event
-Choose **File > Event settings** in the window:
-@Event year | Each year has its own Winter Field Day log.
-@Callsign used | The call you use for the event, yours or the club's.
-@Class | How many stations can transmit at the same time.
-@Category | H (home), I (indoor), O (outdoor) or M (mobile): where most of your stations are.
-@Section | Your ARRL/RAC section. Use MX in Mexico, DX anywhere else.
-@Power | LOW (up to 100 W) or QRP (10 W phone, 5 W CW or digital).
-@Club, Operators, Contact name, Email | Go into the Cabrillo file.
-@Operator initials | Who is using this computer. Fills the Op box here and on the main New Contact form.
-@Objectives | Tick the ones you complete. Those marked "from the log" are counted for you.
+## Adding a contest
+1. Choose **Contest > Get contest modules** to open the OpenLogBook download page, and download the module.
+2. Choose **Contest > Open the contest folder**. It is the folder **contest** beside openlogbook.exe.
+3. Copy the module's .dll file from the download into that folder. It is in the Contest menu the next time you open the menu.
 
-Your exchange is shown at the top of the window, for example "2O MI".
+To remove a contest, close OpenLogBook and delete its file from the folder. Its logs are kept.
 
-## Logging
-1. Type the callsign. Press **Space** to jump to the next box. **Notes** is on the line below the callsign, with **Clear** and **Log** under it.
-2. Type their class (for example 1H, 2O) and their section. Only the approved sections are accepted (ARRL/RAC sections, MX, DX): anything else turns the bar red and cannot be logged.
-3. Band, frequency and mode follow your radio, through the main window. Change them if needed.
-4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
-
-- A station counts once per band and mode group (Phone, CW, Digital). As you type a callsign, the bar below says whether it is new, which bands and modes it was worked on, or **DUPE** in red. A dupe cannot be logged. The Callsign box turns red too. It also turns red for a **Possible dupe**, which you can still log: the same station with a different prefix or suffix (W1AW and W1AW/4), or, before the event, a practice contact on the same band and mode.
-- The callsign is looked up as in the main window (callbook, QRZ, and the station's contacts in your main log). Name, town, state and grid appear on the line under Clear and Log. These, with the county, country and zones, are saved with the contact.
-- A station already worked this weekend has its class and section filled in. Exchanges from earlier years are never used: type what the station sends.
-- FT8, FT4 and the other WSJT modes are not allowed, and neither are 12, 17, 30 and 60 m.
-- Contacts made outside the event period are **practice**: they are kept but not scored or exported. Use them to try out the window before the event.
-- **Edit > Edit highlighted contact**, or double-click a contact, to change it (date, time, call, exchange, band, mode, reports, power, initials, notes). A change that would make a dupe is refused.
-- **Edit > Delete highlighted contacts** removes contacts.
-- **Edit > Undo** (Ctrl+Z) takes back the last delete or edit in this event's log.
-
-## Section map and checklist
-The right side of the window shows a map of the ARRL/RAC sections and, below it, every section grouped by call area (1 to 9 and 0), Canada, and MX / DX. A section is red until a contact with it is logged, then green.
-
-- **Band** and **Op** above the map show only the contacts made on one band, or by one operator. The checklist follows the same choice, and the line above it counts the sections worked.
-- Click a section on the map, or in the checklist, to see the stations worked there. Choosing a section in the contact box marks it on the map.
-- Small sections in the Northeast are labelled out in the Atlantic, with a line to them. Alaska, Hawaii (PAC) and Puerto Rico / Virgin Islands are drawn in boxes.
-- Before the event, practice contacts color the map so you can try it; during and after the event only event contacts count.
-- States that hold several sections (for example Pennsylvania, New York, Texas, California, Ontario) are divided along approximate lines, not exact county borders.
-
-## Small screen
-Choose **View > Small screen** in the Winter Field Day window to fit it on a 1366 x 768 screen: the map and checklist are smaller and the contact list is shorter. The window opens again in the new size; the choice is kept.
-
-## World map
-Use the **Map** menu at the top of the window.
-@World map - all contacts | Every contact in this year's Winter Field Day log.
-@World map - highlighted contacts | Only the contacts highlighted in the list.
-@World map - operator | The contacts logged with the initials you pick from the list.
-
-Contacts without a grid square are placed in the middle of their section.
-
-## Score
-The line above the list shows Phone, CW and Digital contacts, QSO points (Phone 1, CW and Digital 2), the objective multiplier and the claimed score: QSO points x (OM + 1).
-
-## After the event
-@File > Export Cabrillo | Writes CALLSIGN.log in the format winterfieldday.org asks for, with your exchange, power and claimed score.
-@File > Export ADIF | Writes CALLSIGN.adi with their class and section.
-@File > Copy to main log | Adds the event contacts to your main log, skipping any already there.
-
-Submit the file at winterfieldday.org by 1 March, 2359 UTC.
-
-## On a network
-When computers share a log (Network menu), they also share the Winter Field Day log: every computer logs into the server's event log, and the dupe check covers all of them. Set different **Operator initials** on each computer. If the server cannot be reached, contacts cannot be logged until it is back.
-
-# ARRL Field Day
-Choose **Contest > ARRL Field Day** for the same kind of window, made for ARRL Field Day (the fourth full weekend of June, 1800 UTC Saturday to 2059 UTC Sunday). Each year has its own log. Everything in the Winter Field Day topic works the same way (logging, dupes, section map and checklist, world maps, small screen, network, undo); the differences:
-
-@Class | Transmitters and a letter A to F, for example 2A, 1B, 1D or 3F. **File > Event settings** has the meaning of each letter.
-@Sections | ARRL/RAC sections and DX. Mexico is DX in Field Day, so MX is grey on the map.
-@Modes | Phone, CW and Digital. FT8 and FT4 count as Digital.
-@Power | HIGH (over 100 W, x1), LOW (100 W or less, x2) or QRP (5 W or less, not on commercial power or a generator, x5).
-@Bonus points | Tick the bonuses you earned in Event settings, and type how many for the counted ones (transmitters on emergency power, messages relayed, youth). Check the current rules at arrl.org/field-day.
-@Score | QSO points (Phone 1, CW and Digital 2) x power multiplier + bonus points.
-
-**File > Export Cabrillo** writes the log with CONTEST: ARRL-FD for the entry at field-day.arrl.org.
+## Good to know
+- Close OpenLogBook before replacing a module with a newer one. Windows does not let a file be replaced while it is in use.
+- Every module has its own version number, shown in the title of its window.
+- Contest logs are in **data\contests**, one for each contest and year. They stay there whether the module is installed or not.
+- The guide topics of the modules you have are listed right after this one.
+- A module is a program: install only modules you trust.
+- On a network, only the computers used for logging the contest need its module. The server does not.
 
 # Sharing the log on a network
 Several computers on the same home or club network can use one log at the same time. One computer is the **server**: it keeps the log. The others are **clients**: they read and write the server's log. Use the **Network** menu.
@@ -802,7 +743,7 @@ The computer's own log is left as it is. **Network > Off** goes back to it (Open
 ## Working together
 - Any number of clients can connect. Each can log, edit and delete contacts.
 - When anyone logs or changes a contact, every computer's log list updates within a second or two.
-- **Operator initials** in **Settings > Station** (under Operator) fill the **Op** box on the New Contact form and in the Winter Field Day window. The Op box is saved with each contact, in the same Initials field N3FJP's AC Log uses. Set different initials on each computer; type over the Op box when someone else takes a turn.
+- **Operator initials** in **Settings > Station** (under Operator) fill the **Op** box on the New Contact form and in the contest windows. The Op box is saved with each contact, in the same Initials field N3FJP's AC Log uses. Set different initials on each computer; type over the Op box when someone else takes a turn.
 - Settings, the radio connection, colors and the callbook stay separate on each computer.
 - **QRZ uploads and backups happen on the server.** A contact logged on a client is uploaded to QRZ by the server when the server's **Upload to QRZ Logbook on save** box is ticked.
 

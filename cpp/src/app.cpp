@@ -21,30 +21,6 @@ const StrVec US_STATES = u::split_ws(
     "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ "
     "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY");
 
-Str fmt_date(const Str& d) { return d.size() == 8 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) : d; }
-Str fmt_time(const Str& t) { return t.size() >= 4 ? t.substr(0, 2) + ":" + t.substr(2, 2) : t; }
-static Str digits_only(const Str& s) {
-    Str o;
-    for (char c : s) if (c >= '0' && c <= '9') o += c;
-    return o;
-}
-Str parse_date(const Str& s) {
-    Str d = digits_only(s);
-    if (d.size() != 8) return "";
-    int y = std::stoi(d.substr(0, 4)), m = std::stoi(d.substr(4, 2)), dd = std::stoi(d.substr(6, 2));
-    static const int ml[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if (y < 1 || m < 1 || m > 12 || dd < 1) return "";
-    int lim = ml[m - 1] + (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 1 : 0);
-    if (dd > lim) return "";
-    return d;
-}
-Str parse_time(const Str& s) {
-    Str d = digits_only(s);
-    if (d.size() == 4) d += "00";
-    if (d.size() != 6) return "";
-    if (std::stoi(d.substr(0, 2)) > 23 || std::stoi(d.substr(2, 2)) > 59 || std::stoi(d.substr(4, 2)) > 59) return "";
-    return d;
-}
 Str fmt_freq(const Str& f) {
     if (u::trim(f).empty()) return "";
     auto v = u::to_double(u::trim(f));
@@ -52,10 +28,6 @@ Str fmt_freq(const Str& f) {
 }
 bool is_confirmed(const Row& q) {
     return u::get(q, "qsl_rcvd") == "Y" || u::get(q, "lotw_qsl_rcvd") == "Y" || u::get(q, "eqsl_qsl_rcvd") == "Y";
-}
-bool call_valid(const Str& call) {
-    static const std::regex re(R"(^[A-Z0-9]{1,4}/?[A-Z0-9]*\d[A-Z0-9]*[A-Z](/[A-Z0-9]+)*$|^[A-Z0-9]+(/[A-Z0-9]+)+$)");
-    return std::regex_match(call, re);
 }
 static StrVec split_calls(const Str& v) {   // "W1AW, K8ABC" -> each callsign once
     StrVec o;
@@ -146,8 +118,8 @@ enum MenuId {
     M_DATA_ALL, M_DATA_CTY, M_DATA_FCC, M_DATA_ISED, M_DATA_FCCZIP, M_DATA_STATUS,
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
-    M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_WFD, M_SPOT_MAP,
-    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_FD, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
+    M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_UNUSED1, M_SPOT_MAP,
+    M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_UNUSED2, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
     M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
@@ -350,8 +322,8 @@ void App::build_menu() {
     add(d, M_DATA_STATUS, "Offline database status");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)d, L"Data");
     HMENU ct = CreatePopupMenu();
-    add(ct, M_WFD, "Winter Field Day...");
-    add(ct, M_FD, "ARRL Field Day...");
+    contest_menu_ = ct;
+    fill_contest_menu();
     AppendMenuW(m, MF_POPUP, (UINT_PTR)ct, L"Contest");
     HMENU nw = CreatePopupMenu();
     add(nw, M_NET_OFF, "Off - this computer only");
@@ -441,7 +413,7 @@ void App::build_menu() {
             on_menu(M_SCHEME + i++, [this, name]() {
                 settings["color_scheme"] = name;
                 log->set_settings({{"color_scheme", name}});
-                ui::set_theme(name);
+                apply_theme(name);
                 view_menu_checks();
             });
         }
@@ -479,8 +451,7 @@ void App::build_menu() {
     on_menu(M_NET_SERVER, [this]() { set_net_mode("server"); });
     on_menu(M_NET_CLIENT, [this]() { set_net_mode("client"); });
     on_menu(M_NET_STATUS, [this]() { open_network_window(); });
-    on_menu(M_WFD, [this]() { open_wfd(false); });
-    on_menu(M_FD, [this]() { open_wfd(true); });
+    contest_menu_actions();
     on_menu(M_SOLAR, [this]() { open_solar(this); });
     on_menu(M_BANDPLAN, [this]() { open_bandplan(this); });
     on_menu(M_TIME_STATS, [this]() { open_time_stats(this); });
@@ -2813,18 +2784,22 @@ void App::view_menu_checks() {   // View > Contacts in log list and Color scheme
     int i = 0;
     for (auto& c : ui::color_schemes()) CheckMenuItem(menu_, M_SCHEME + i++, MF_BYCOMMAND | (c.first == sc ? MF_CHECKED : MF_UNCHECKED));
 }
-void App::apply_theme(const Str& name) { ui::set_theme(name); }
+void App::apply_theme(const Str& name) {
+    ui::set_theme(name);
+    contest_event("theme", "name", name);
+}
 void App::apply_settings(const Settings& s) {
     for (auto& [k, v] : s) settings[k] = v;
     log->set_settings(s);
     if (s.count("op_initials")) initials_changed();
+    else contest_event("settings");
     clusters_apply(settings);
     set_download_urls(settings);
     configure_qrz();
     wsjtx_apply();
     if (prev_.hwnd) InvalidateRect(prev_.hwnd, nullptr, FALSE);   // Dups settings
     ui::set_check(qrz_live_, u::get(settings, "qrz_upload_live") == "1");
-    ui::set_theme(u::get(settings, "color_scheme", "Standard"));
+    apply_theme(u::get(settings, "color_scheme", "Standard"));
     start_rig();
     refresh_log();
     if (lookup_result_) {
@@ -3434,6 +3409,7 @@ void App::fit_log_columns(bool measure) {
     InvalidateRect(lv, nullptr, TRUE);
 }
 LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_INITMENUPOPUP && (HMENU)wp == contest_menu_) fill_contest_menu();
     if (msg == WM_SIZE) {
         LRESULT r = Window::handle(msg, wp, lp);
         fit_prev_columns();

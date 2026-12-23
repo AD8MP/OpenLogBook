@@ -2,20 +2,30 @@
 //   = group of topics     # topic     ## heading     - bullet     1. step     @term | explanation     **bold**
 #include "app.h"
 #include "mapview.h"   // load_resource
+#include <algorithm>
 using namespace ui;
 
 namespace {
 struct Topic { Str title; StrVec lines; Str plain; bool group = false; };
 
-std::vector<Topic> load_topics() {
-    std::vector<Topic> v;
-    for (auto& l : u::split(u::replace_all(load_resource(L"GUIDE"), "\r", ""), '\n')) {
+void add_topics(std::vector<Topic>& v, const Str& text) {
+    for (auto& l : u::split(u::replace_all(text, "\r", ""), '\n')) {
         if (u::starts(l, "= ")) { v.push_back({l.substr(2), {}, "", true}); continue; }
         if (u::starts(l, "# ")) { v.push_back({l.substr(2), {}, l.substr(2) + "\n"}); continue; }
         if (v.empty()) continue;
         v.back().lines.push_back(l);
         v.back().plain += u::replace_all(l, "**", "") + "\n";
     }
+}
+std::vector<Topic> load_topics() {
+    std::vector<Topic> v;
+    add_topics(v, load_resource(L"GUIDE"));
+    // the contest modules' own topics, after the one about them
+    std::vector<Topic> c;
+    for (auto& t : contest_guides()) add_topics(c, t);
+    auto at = std::find_if(v.begin(), v.end(), [](const Topic& t) { return t.title == "Contest modules"; });
+    if (at != v.end()) ++at;
+    v.insert(at, c.begin(), c.end());
     return v;
 }
 

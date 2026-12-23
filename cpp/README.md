@@ -51,8 +51,7 @@ Anything new must work under Wine: do not call other Windows programs. `net.cpp`
 | clusters | DX cluster list (setting `dx_clusters`, JSON in config.db), a telnet thread per cluster turned on while a spot list is shown, parsing of `DX de` and `sh/dx` lines, and posting a spot (over the open connection if there is one) |
 | spotpost | Right-click a contact > Spot this station: posts to POTA (the request pota.app's own site makes) and/or a DX cluster from the list in Settings > Spotting. No direct SOTA or WWFF posting. `HAMLOG_POTA_SPOT_URL` points POTA spots at a test server |
 | lan, lan_ui | Network menu: Off / Server / Client. Clients send each SQL statement to the server (TCP port 52740, one JSON line each way; the server gives each client connection its own SQLite connection), get "changed" events, find servers by UDP broadcast on 52741, and keep contacts logged while the server is away in pending.db. Four-digit code, 5 wrong tries = 10 min lockout, private addresses only. `HAMLOG_NET_BIND` limits the server to one address for testing |
-| wfd | Contest > Winter Field Day and Contest > ARRL Field Day (one window class, a `Kind` picks the rules: classes H/I/O/M or A-F, MX or not, WSJT modes refused or Digital, objectives or power multiplier + bonus points, `wfd_` / `fd_` settings, WFD-<year>.db / FD-<year>.db). Winter Field Day: log per year in data\contests\WFD-<year>.db (shared by the Network server), exchange-only entry box, dupe refusal per band and mode group, practice outside the event period, score with objectives, Cabrillo/ADIF export, copy to the main log, editing, callsign lookup filled from the callbook/QRZ and main log (never class/section), maps (all, highlighted, by operator initials; section centres when no grid). `HAMLOG_WFD_TEST` pretends the event is on now |
-| sectmap | ARRL/RAC section map (state/province outlines, split states cut along approximate lines, AK/HI/PR insets) and the red/green section checklist for the WFD window |
+| contests | Contest menu: lists the .dll files of the `contest` folder beside the exe, loads one when it is chosen, and answers its requests (settings, log, lookup, map, undo, network). Modules never see passwords or other settings. The interface is `contest/shared/contest_api.h` |
 | grids | Tools > Update grids from POTA parks: lists the grids that differ from the (first) park in each contact, and after review and a backup updates them and the distances |
 | guide | Help > User guide (F1): shows `res\guide.txt`, which is built into the exe. Edit that file when a feature changes. `= Group` lines group the `# topic`s in the topic list |
 | mapview | offline map (GDI+): 10 styles, flat (wraps around: one world copy per 360° in view) or azimuthal, gray line, paths, zoom/pan, PNG export; also the live DX spot map |
@@ -77,3 +76,15 @@ Anything new must work under Wine: do not call other Windows programs. `net.cpp`
 - A POTA park number sets grid squares (first park if several): Their POTA sets the contact's Grid, My POTA sets MY_GRIDSQUARE and the distance for that contact only. Park locations come from api.pota.app, or from POTA's full list once the grid update has fetched it, and are kept in callbook.db.
 - The names of their POTA parks, SOTA summits and WWFF areas are added to Comment ("POTA: Acadia National Park"). SOTA and WWFF names come from Spothole's reference lookup.
 - Everything else, including settings keys, the database schema, the backup format and ADIF output, matches the Python version.
+
+## Contest modules (`contest` folder)
+One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, guide) and `.txt` (its topics for Help > User guide). `contest\build.bat` makes `contest\<Name>.dll` in the repository folder; the file name is what the Contest menu shows. Each has its own version number, in its `.rc`, and is released as its own download.
+
+| File in `contest/shared` | What it is |
+|---|---|
+| contest_api.h | the link with the program: one C function each way, JSON both ways. Only ever added to, with a higher number, so old modules keep working |
+| module | the module's side of it in C++ (`host::` settings, log with undo, lookup, map, ADIF export) |
+| fieldday | the logging window for class + section contests; a `Rules` struct says what differs. `HAMLOG_WFD_TEST` pretends the event is on now |
+| sectmap | ARRL/RAC section map and checklist |
+
+A new contest of another kind writes its own window with `module` and `../../src/ui`, and returns a `ContestModule` from `contest_module()`.

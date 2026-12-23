@@ -1,4 +1,4 @@
-OpenLogBook 1.64.0 - amateur radio logbook for Windows 10 and 11 (64-bit)
+OpenLogBook 1.65.0 - amateur radio logbook for Windows 10 and 11 (64-bit)
 
 TO RUN
 1. Keep these files together in a folder of your own, such as Documents\OpenLogBook.
@@ -16,6 +16,11 @@ Close OpenLogBook, then replace openlogbook.exe and libsqlite3-0.dll. Your log a
 settings are in the data folder, which stays as it is.
 
 The data folder also holds your QRZ and other passwords as plain text. Don't share it.
+
+CONTESTS
+Winter Field Day, ARRL Field Day and other contests are separate downloads.
+Contest > Get contest modules opens the page. Copy the .dll file from the
+download to the folder "contest" beside openlogbook.exe.
 
 Source code and new versions: https://github.com/AD8MP/OpenLogBook
 License: GNU General Public License v3.0, see LICENSE.txt

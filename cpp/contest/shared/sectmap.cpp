@@ -1,6 +1,5 @@
 // ARRL / RAC section map and checklist (see sectmap.h).
 #include "sectmap.h"
-#include "mapview.h"
 #include <objidl.h>
 #include <gdiplus.h>
 #include <cmath>

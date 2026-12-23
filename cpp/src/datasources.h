@@ -1,6 +1,7 @@
 // Free offline data: FCC ULS (USA), ISED Canada, country-files.com cty.csv; prefix -> country resolver.
 #pragma once
 #include "database.h"
+#include "bands.h"
 #include <atomic>
 
 // Where each download comes from. Settings > Download addresses can change any of them (setting "url_<key>");
@@ -62,5 +63,3 @@ std::map<Str, ParkInfo> all_pota_parks(CallbookDB& cb);
 struct DataSchedule { Str every = "weekly"; int day = 0; };
 DataSchedule data_schedule(const Settings& s);
 Str data_due_before(const DataSchedule& d, int year, int month, int day);
-Str base_call(const Str& call);   // VE3/W1ABC/P -> W1ABC
-extern const std::set<Str> PORTABLE_SUFFIXES;

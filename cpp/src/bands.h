@@ -34,3 +34,13 @@ Str compass(double bearing);
 Str fmt_dist(double km, const Str& units = "mi");
 Str adif_latlon(const Str& value, bool is_lat);
 Str parse_adif_latlon(const Str& text);    // "" if not parseable, else decimal text
+
+
+// ---------- callsigns, dates and times ----------
+Str base_call(const Str& call);   // VE3/W1ABC/P -> W1ABC
+extern const std::set<Str> PORTABLE_SUFFIXES;
+bool call_valid(const Str& call);
+Str fmt_date(const Str& d);       // 20261222 -> 2026-12-22
+Str fmt_time(const Str& t);       // 160500 -> 16:05
+Str parse_date(const Str& s);     // "" if invalid
+Str parse_time(const Str& s);
