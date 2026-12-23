@@ -11,7 +11,7 @@ OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook loo
 On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The contest windows have the same choice in their own View menu.
 
 ## How to use this guide
-Pick a topic on the left. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. Click a group's name to jump to its first topic. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
+Click a group's name on the left to open it, then pick a topic. Click the name again to close it. With the keyboard, use the right and left arrow keys. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
 
 If you are new to OpenLogBook, read **Getting started** and then **Logging a contact**.
 

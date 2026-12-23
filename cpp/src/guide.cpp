@@ -3,6 +3,7 @@
 #include "app.h"
 #include "mapview.h"   // load_resource
 #include <algorithm>
+#include <set>
 using namespace ui;
 
 namespace {
@@ -93,7 +94,7 @@ public:
         SendMessageW(text_, EM_SETBKGNDCOLOR, 0, RGB(255, 255, 255));
         SendMessageW(text_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(16), S(16)));
         root.add(text_, 0, 1, S(560), S(400), NSEW);
-        on_command(find_, [this](int code) { if (code == EN_CHANGE) fill(); });
+        on_command(find_, [this](int code) { if (code == EN_CHANGE) search(); });
         on_command(list_, [this](int code) { if (code == LBN_SELCHANGE) show_topic(); });
         on_destroy = []() { g_guide = nullptr; };
         fill();
@@ -102,9 +103,33 @@ public:
         SendMessageW(list_, LB_SETTOPINDEX, 0, 0);   // start at the top, group heading included
         SetFocus(list_);
     }
+    void search() {
+        shut_.clear();
+        if (wanted().empty() && searched_ && cur_ >= 0) open_.insert(group_of((size_t)cur_));   // the topic found stays in view
+        searched_ = !wanted().empty();
+        fill();
+    }
     bool pre_translate(MSG& m) override {
+        if (m.hwnd == list_ && (m.message == WM_LBUTTONDOWN || m.message == WM_LBUTTONDBLCLK)) {   // a click on a heading opens or closes it
+            const LRESULT at = SendMessageW(list_, LB_ITEMFROMPOINT, 0, m.lParam);
+            if (HIWORD(at) || !toggle(LOWORD(at))) return false;
+            SetFocus(list_);
+            return true;
+        }
         if (m.message != WM_KEYDOWN) return false;
         if (m.wParam == VK_ESCAPE) { close(); return true; }
+        if (m.hwnd == list_) {   // as in the folder list of Explorer
+            int row = (int)SendMessageW(list_, LB_GETCURSEL, 0, 0);
+            if ((m.wParam == VK_RETURN || m.wParam == VK_SPACE) && toggle(row)) return true;
+            if ((m.wParam == VK_LEFT || m.wParam == VK_RIGHT) && row >= 0 && row < (int)shown_.size()) {
+                if (topics_[shown_[row]].group) set_open(row, m.wParam == VK_RIGHT);
+                else if (m.wParam == VK_LEFT) {
+                    while (row > 0 && !topics_[shown_[row]].group) row--;
+                    SendMessageW(list_, LB_SETCURSEL, row, 0);
+                }
+                return true;
+            }
+        }
         if (m.hwnd == find_ && m.wParam == VK_DOWN) { SetFocus(list_); return true; }
         return false;
     }
@@ -113,7 +138,9 @@ private:
     std::vector<Topic> topics_;
     std::vector<size_t> shown_;
     HWND find_, list_, text_;
-    int cur_ = -1, sel_ = -1;   // the topic shown; its row in the list
+    int cur_ = -1;                    // the topic shown
+    std::set<size_t> open_, shut_;    // groups opened, and those closed while searching
+    bool searched_ = false;
 
     Str wanted() { return u::trim(text(find_)); }
     static bool in_lines(const Str& t, const Str& f) {   // a % does not run on into the next paragraph
@@ -153,36 +180,70 @@ private:
         }
         return v;
     }
-    void fill() {   // only the topics containing the word; stay on the open one if it is among them
-        Str f = wanted();
+    int row_named_ = -1, row_pick_ = -1, row_first_ = -1;
+    void fill_rows() {   // the headings, and the topics of the open groups that contain the word
+        const Str f = wanted();
         shown_.clear();
         SendMessageW(list_, WM_SETREDRAW, FALSE, 0);
         SendMessageW(list_, LB_RESETCONTENT, 0, 0);
         int pick = -1, named = -1, first = -1;   // a topic called that comes first
         int group = -1;                           // its heading is shown above the first topic found in it
+        bool open = true;
         for (size_t i = 0; i < topics_.size(); i++) {
-            if (topics_[i].group) { group = (int)i; continue; }
+            if (topics_[i].group) { group = (int)i; open = is_open(i); continue; }
             if (!f.empty() && !in_lines(topics_[i].plain, f)) continue;
             if (group >= 0) {
                 shown_.push_back(group);
-                SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W(u::upper(topics_[group].title)).c_str());
+                SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W((open ? "\xE2\x96\xBC  " : "\xE2\x96\xBA  ") + u::upper(topics_[group].title)).c_str());
                 group = -1;
             }
+            if (!open) continue;
             if (first < 0) first = (int)shown_.size();
             if (named < 0 && !f.empty() && u::matches(topics_[i].title, f)) named = (int)shown_.size();
             if ((int)i == cur_) pick = (int)shown_.size();
             shown_.push_back(i);
-            SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W("     " + topics_[i].title).c_str());
+            SendMessageW(list_, LB_ADDSTRING, 0, (LPARAM)u::W("        " + topics_[i].title).c_str());
         }
         SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(list_, nullptr, TRUE);
+        row_named_ = named; row_pick_ = pick; row_first_ = first;
+    }
+    void fill() {   // stay on the topic that is open, if it is among them
+        const Str f = wanted();
+        fill_rows();
+        const int named = row_named_, pick = row_pick_, first = row_first_;
         if (shown_.empty()) {
             set_rtf(topic_rtf({"Nothing found", {"No topic contains \"" + f + "\". Try a shorter word."}, ""}));
             return;
         }
-        SendMessageW(list_, LB_SETCURSEL, named >= 0 ? named : pick >= 0 ? pick : first, 0);
-        sel_ = -1;
-        show_topic();
+        const int row = f.empty() ? pick : named >= 0 ? named : pick >= 0 ? pick : first;
+        SendMessageW(list_, LB_SETCURSEL, std::max(row, 0), 0);
+        if (row >= 0) show_topic();
+        else show_text((size_t)std::max(cur_, 1));   // its group is closed; the first time: Welcome
+    }
+    // groups are closed at first. While searching all are open, except those closed by hand
+    bool is_open(size_t g) { return wanted().empty() ? open_.count(g) > 0 : !shut_.count(g); }
+    size_t group_of(size_t t) { while (t > 0 && !topics_[t].group) t--; return t; }
+    void set_open(int row, bool on) {   // row: a heading in the list
+        const size_t g = shown_[row];
+        if (is_open(g) == on) return;
+        std::set<size_t>& v = wanted().empty() ? open_ : shut_;
+        if (on == wanted().empty()) v.insert(g); else v.erase(g);
+        const int top = (int)SendMessageW(list_, LB_GETTOPINDEX, 0, 0), topic = cur_;
+        fill_rows();
+        cur_ = topic;
+        SendMessageW(list_, LB_SETCURSEL, row, 0);
+        RECT r;
+        GetClientRect(list_, &r);
+        const int fit = std::max(2, (int)(r.bottom / std::max(1, (int)SendMessageW(list_, LB_GETITEMHEIGHT, 0, 0))));
+        int last = row;
+        while (last + 1 < (int)shown_.size() && !topics_[shown_[last + 1]].group) last++;
+        SendMessageW(list_, LB_SETTOPINDEX, std::max(top, std::min(row, last - fit + 1)), 0);   // the topics just opened come into view
+    }
+    bool toggle(int row) {
+        if (row < 0 || row >= (int)shown_.size() || !topics_[shown_[row]].group) return false;
+        set_open(row, !is_open(shown_[row]));
+        return true;
     }
     void set_rtf(const Str& r) {
         SETTEXTEX st{ST_DEFAULT, CP_ACP};
@@ -191,14 +252,11 @@ private:
     void show_topic() {
         int i = (int)SendMessageW(list_, LB_GETCURSEL, 0, 0);
         if (i < 0 || i >= (int)shown_.size()) return;
-        if (topics_[shown_[i]].group) {   // a group heading: on to its first topic, or back past it going up
-            int n = (int)shown_.size();
-            i = (sel_ > i && i > 0) || i + 1 >= n ? i - 1 : i + 1;
-            if (i < 0 || topics_[shown_[i]].group) return;
-            SendMessageW(list_, LB_SETCURSEL, i, 0);
-        }
-        sel_ = i;
-        cur_ = (int)shown_[i];
+        if (!topics_[shown_[i]].group) show_text(shown_[i]);
+    }
+    void show_text(size_t topic) {
+        if (topic >= topics_.size()) return;
+        cur_ = (int)topic;
         SendMessageW(text_, WM_SETREDRAW, FALSE, 0);
         set_rtf(topic_rtf(topics_[cur_]));
         long first = 0;

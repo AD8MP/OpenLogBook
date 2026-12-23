@@ -92,3 +92,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.65.0 | 2026-12-23 | Feature | Contests are separate modules in the contest folder, listed in the Contest menu: Winter Field Day 1.0.0 and ARRL Field Day 1.0.0, downloaded separately |
 | 1.66.0 | 2026-12-23 | Feature | Weather under the clocks also shows what the wind is gusting up to, with the wind on its own line |
 | 1.67.0 | 2026-12-23 | Feature | Contest > State QSO Parties: a module for each of 42 more state and regional QSO parties (1.0.0 each), with Michigan (1.1.0) moved there; their help is a group of its own in the user guide |
+| 1.68.0 | 2026-12-23 | Feature | User guide: the groups of topics on the left open and close, and are closed at first |
