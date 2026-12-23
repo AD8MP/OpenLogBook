@@ -19,6 +19,7 @@ HWND window();                   // the main window
 Str form(const Str& key);        // a box of the New Contact form
 void status(const Str& text);
 std::vector<Row> previous(const Str& call);
+Row country(const Str& call);    // of a callsign: country, dxcc, cont and prefix; empty when not known
 void lookup(const Str& call, std::function<void(const Row&)> done);
 void map(const std::vector<Row>& rows, const Str& title);
 void export_adif(const std::vector<Row>& rows, const Str& path);

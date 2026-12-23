@@ -1,0 +1,70 @@
+# New Jersey QSO Party
+Choose **Contest > State QSO Parties > New Jersey QSO Party** for a logging window made for the event. It works for stations in New Jersey and outside it. Each year's event has its own log, separate from your main log.
+
+By its usual pattern the 2027 event is Saturday, September 11, 1400Z to Sunday, September 12, 0200Z. It is on the second full weekend of September each year; the module works out the date of other years from that.
+
+Bands: 80, 40, 20, 15 and 10 m. Modes: phone, CW and digital.
+
+## Whose rules
+**This module follows the rules of 2026** (sites.google.com/view/k2td-bcrc/nj-qp). The 2027 rules were not out in December 2026, and the 2027 date was not announced. Read the party's web site before the event. When the new rules are out, look for a newer version of this module.
+This help is a summary in our own words. The sponsor's rules decide.
+
+## What is special here
+- The county abbreviations have four letters, such as BERG and MONM. The official list is a picture, so check yours against it.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Event year | Each year has its own log.
+@Callsign used | The call you use for the event, yours or the club's.
+@Your station is | In New Jersey or outside it. Stations in New Jersey work everyone; stations outside work only New Jersey stations.
+@Your QTH | Your county, state or province, or DX. This is what you send.
+@Category | How you operate. Choose a category that moves (mobile, rover, portable or expedition) if you will be in more than one county or on a county line.
+@Power | High - over 100 W; Low - up to 100 W; QRP - up to 5 W. The score is multiplied by 1, 2 or 4, in the order high, low, QRP.
+@Club, Operators, Soapbox | Go into the Cabrillo file.
+@Operator initials | Who is using this computer. Fills the Op box here and on the main New Contact form.
+
+Your exchange is shown at the top of the window.
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the QTH box (named **County** if you are outside New Jersey).
+2. Type what they send: the official abbreviation of their county (for example MERC), their state or province, or DX. For a DX station type DX, or the prefix it sends. Anything not on the list turns the bar red and cannot be logged. **NJ** is refused too: ask for the county.
+3. Band, frequency and mode follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once per band and mode. As you type, the bar below says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- **NEW MULTIPLIER** in the bar names what this contact would add.
+- A station already worked today has its QTH filled in. The QTH is never filled in from the callbook: type what the station sends. The callbook's county is shown as **home county** on the line under Clear and Log, as a help.
+- For a station on a county line type both, with a slash: ATLA/BERG (at most 2). The log gets one line for each, and each counts.
+- Contacts made outside the event period are **practice**: they are kept but not scored or exported.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this event's log. Double-click a contact to edit it.
+
+## Mobiles and other stations on the move
+- A mobile or rover that changes county can be worked again on the same band and mode. Type its new county and log it. The QTH of a call ending in /M, /R or /P is not filled in for you.
+- If you are the one moving, choose such a category in Event settings. The window then has a **My county** box. Change it when you enter a new county: every contact keeps the one you were in, and you can work everyone again. On a line type both, such as ATLA/BERG.
+
+## Map and checklist
+The right side shows the 21 counties and, below them, a checklist of what counts as a multiplier for you. A place is red until a contact with it is logged, then green. A long checklist scrolls.
+
+- **Band**, **Op** and **Mode** above the map show only the contacts made on one band, by one operator, or on one mode.
+- Click a place to see its name and the stations worked there. Small counties show no names until the window is larger.
+- Before the event, practice contacts color the map so you can try it; during and after the event only event contacts count.
+
+**View > Small screen** fits the window on a 1366 x 768 screen. The **Map** menu shows the contacts on the world map.
+
+## Score
+QSO points (phone 1, CW 2 and digital 2, before what is special above) times multipliers times power.
+@Stations in New Jersey | The multipliers are the 21 counties, the 49 other states, the 13 Canadian provinces and territories and one for DX, each counted once.
+@Stations outside | The multipliers are the 21 counties, each counted once.
+- The District of Columbia is counted as Maryland here; the rules we read do not say how it counts.
+- Alaska and Hawaii are states. Puerto Rico and the US Virgin Islands are DX.
+- In the list, **Mult** says **new** for the contacts that brought a multiplier. **File > Score details** shows how the score is made up.
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log with the contest name NJQP. Practice contacts are left out.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the event contacts to your main log, with state and county, skipping any already there.
+
+E-mail it to NewJerseyQSOParty@gmail.com. Logs are due by October 1 in 2027 if the time allowed stays the same. Check the date with the sponsor.
+
+## On a network
+When computers share a log (Network menu), they also share this log, and the dupe check covers all of them. Set different **Operator initials** on each computer. If the server cannot be reached, contacts cannot be logged until it is back.

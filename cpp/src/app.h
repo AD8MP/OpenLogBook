@@ -15,7 +15,7 @@ struct SpotView;
 Str fmt_freq(const Str& f);
 bool is_confirmed(const Row& q);
 extern const StrVec US_STATES;
-StrVec contest_guides();          // contests.cpp: the user guide topics of the contest modules
+std::vector<std::pair<Str, Str>> contest_guides();   // contests.cpp: the user guide topics of the contest modules, with the submenu each is in
 
 class App : public ui::Window {
 public:
@@ -102,7 +102,7 @@ public:
 private:
     // form
     std::map<Str, HWND> fld;              // FORM_FIELDS + "notes"
-    HWND realtime_, dupe_, clock_utc_, clock_loc_, weather_, act_lbl_, qrz_live_, info_, count_lbl_;
+    HWND realtime_, dupe_, clock_utc_, clock_loc_, weather_, wind_, act_lbl_, qrz_live_, info_, count_lbl_;
     HWND search_, filter_, status_, rig_lbl_, utc_lbl_, net_lbl_ = nullptr;
     int net_timer_ = 0;
     bool restart_ = false;

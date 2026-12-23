@@ -39,8 +39,8 @@ click 64 154; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 
 xdotool key F1; sleep 4; shot 10-guide; xdotool key Escape; sleep 1
 click 347 41 1; shot 11-menu; xdotool key Down Down Down Down Return; sleep 3; shot 12-settings; for t in 1 2 3 4; do xdotool key ctrl+Tab; sleep 1; shot 12-settings$t; done; xdotool key Escape; sleep 2
 click 123 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sleep 1
-# Contest is the 9th menu, the modules come first in it: ARRL Field Day, then Michigan QSO Party (opened on Ubuntu 22.04)
-xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Right Right Right Right Right Right Down; grep -q 22.04 /etc/os-release && xdotool key Down; sleep 1; xdotool key Return; sleep 6
+# Contest is the 9th menu, the modules come first in it: ARRL Field Day, Winter Field Day, then State QSO Parties (its first is opened on Ubuntu 22.04)
+xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Right Right Right Right Right Right Down; grep -q 22.04 /etc/os-release && xdotool key Down Down Right; sleep 1; xdotool key Return; sleep 6
 echo "contest window: $(xdotool search --onlyvisible --name 'module [0-9]' getwindowname || echo NONE)"; shot 13-contest; wins
 xdotool key Escape; sleep 1; xdotool key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1
 click 300 572; click 1014 529 5; shot 14-qsl; wins; xdotool key Escape; sleep 1

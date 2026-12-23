@@ -25,6 +25,26 @@ StrVec module_files() {
     return v;
 }
 
+// text a module keeps in its file, read without running anything in it. GROUP: the submenu it belongs in ("State QSO Parties").
+Str module_text(const Str& file, const wchar_t* what) {
+    Str t;
+    HMODULE h = LoadLibraryExW(u::W(u::path_join(contest_dir(), file)).c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+    if (!h) return t;
+    if (HRSRC r = FindResourceW(h, what, MAKEINTRESOURCEW(10)))
+        if (HGLOBAL g = LoadResource(h, r)) if (auto* p = (const char*)LockResource(g)) t.assign(p, SizeofResource(h, r));
+    FreeLibrary(h);
+    return t;
+}
+Str module_group(const Str& file) {
+    static std::map<Str, Str> seen;   // by file, size and date
+    const Str path = u::path_join(contest_dir(), file);
+    WIN32_FILE_ATTRIBUTE_DATA d{};
+    GetFileAttributesExW(u::W(path).c_str(), GetFileExInfoStandard, &d);
+    const Str key = file + u::fmt("|%lu|%lu|%lu", d.nFileSizeLow, d.ftLastWriteTime.dwHighDateTime, d.ftLastWriteTime.dwLowDateTime);
+    auto it = seen.find(key);
+    return it != seen.end() ? it->second : seen[key] = u::trim(module_text(file, L"GROUP").c_str());
+}
+
 Json row_json(const Row& q) {   // empty fields are left out
     Json j = Json::object();
     for (auto& [k, v] : q) if (!v.empty()) j[k] = v;
@@ -80,7 +100,9 @@ bool request(Module* mod, const Str& op, const Json& a, Str& out) {
     } else if (op == "form") r["value"] = app->form_value(a["key"].str());
     else if (op == "status") app->status(a["text"].str());
     else if (op == "previous") r = rows_json(app->log->previous_qsos(a["call"].str()));
-    else if (op == "lookup") {
+    else if (op == "country") {
+        if (auto e = app->resolver->resolve(a["call"].str())) { r["country"] = e->country; r["dxcc"] = e->dxcc; r["cont"] = e->cont; r["prefix"] = e->prefix; }
+    } else if (op == "lookup") {
         auto lk = app->lookup;
         auto qz = app->qrz;   // a lookup still running keeps it
         const Str call = a["call"].str(), grid = u::get(s, "my_gridsquare");
@@ -162,27 +184,37 @@ int host_call(const OlbHost* self, const char* op, const char* args, OlbOut out,
 }
 }  // namespace
 
-StrVec contest_guides() {   // each module's topics for the user guide, read without running anything in it
-    StrVec v;
+std::vector<std::pair<Str, Str>> contest_guides() {   // each module's topics for the user guide
+    std::vector<std::pair<Str, Str>> v;
     for (auto& f : module_files()) {
-        HMODULE h = LoadLibraryExW(u::W(u::path_join(contest_dir(), f)).c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
-        if (!h) continue;
-        if (HRSRC r = FindResourceW(h, L"GUIDE", MAKEINTRESOURCEW(10)))
-            if (HGLOBAL g = LoadResource(h, r)) if (auto* p = (const char*)LockResource(g)) v.push_back(Str(p, SizeofResource(h, r)));
-        FreeLibrary(h);
+        Str t = module_text(f, L"GUIDE");
+        if (!t.empty()) v.push_back({module_group(f), t});
     }
     return v;
 }
 
 void App::fill_contest_menu() {   // each time it opens, so a module copied in is there at once
-    while (GetMenuItemCount(contest_menu_) > 0) DeleteMenu(contest_menu_, 0, MF_BYPOSITION);
+    while (GetMenuItemCount(contest_menu_) > 0) DeleteMenu(contest_menu_, 0, MF_BYPOSITION);   // submenus go with it
     StrVec files = module_files();
     if (files.size() > 90) files.resize(90);
+    std::map<Str, HMENU> groups;
+    std::map<Str, int> sizes;
+    for (auto& f : files) sizes[module_group(f)]++;
     for (size_t i = 0; i < files.size(); i++) {
-        AppendMenuW(contest_menu_, MF_STRING, M_CONTEST + i, u::W(u::replace_all(u::stem(files[i]), "&", "&&") + "...").c_str());
-        Str f = files[i];
+        const Str f = files[i], group = module_group(f);
+        HMENU m = contest_menu_;
+        if (!group.empty()) {
+            auto& g = groups[group];
+            if (!g) g = CreatePopupMenu();
+            m = g;
+        }
+        // a long submenu has two columns, so it fits on a small screen
+        const int n = GetMenuItemCount(m), all = sizes[group];
+        const UINT next_column = !group.empty() && all > 20 && n == (all + 1) / 2 ? MF_MENUBARBREAK : 0;
+        AppendMenuW(m, MF_STRING | next_column, M_CONTEST + i, u::W(u::replace_all(u::stem(f), "&", "&&") + "...").c_str());
         on_menu(M_CONTEST + (int)i, [this, f]() { open_contest(f); });
     }
+    for (auto& [name, m] : groups) AppendMenuW(contest_menu_, MF_POPUP, (UINT_PTR)m, u::W(u::replace_all(name, "&", "&&")).c_str());
     if (files.empty()) AppendMenuW(contest_menu_, MF_STRING | MF_GRAYED, M_CONTEST + 99, L"(no contest modules installed)");
     AppendMenuW(contest_menu_, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(contest_menu_, MF_STRING, M_CONTEST_WEB, L"Get contest modules (web page)");

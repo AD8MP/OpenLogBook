@@ -511,6 +511,7 @@ void App::build_ui() {
     clock_utc_ = label("", f_mono_big);
     clock_loc_ = label("", f_mono_big);
     weather_ = label("", f_mono_bold, SS_ENDELLIPSIS | SS_NOPREFIX);
+    wind_ = label("", f_mono_bold, SS_ENDELLIPSIS | SS_NOPREFIX);
     ent("freq", "Freq (MHz)");
     cmb("band", "Band", BAND_NAMES());
     cmb("mode", "Mode", MODES());
@@ -733,10 +734,11 @@ void App::layout_form(bool docked) {
     put(0, 3, "date", 11);
     put(0, 4, "time_off", 8);
     g->add(realtime_, 1, 5, text_w("Real-time") + S(26), eh, W_, 1, 1, {S(3), 0, 0, S(6)});
-    Grid* clk = docked ? dock_->add_grid(0, 0, EW, 1, 1, {S(10), 0, 0, S(4)}) : g->add_grid(0, 6, NSEW, 3, 2, {S(10), 0, 0, S(6)});
+    Grid* clk = docked ? dock_->add_grid(0, 0, EW, 1, 1, {S(10), 0, 0, S(4)}) : g->add_grid(0, 6, NSEW, 3, 2, {S(10), 0, 0, S(small_ ? 1 : 6)});
     clk->add(clock_utc_, 0, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
     clk->add(clock_loc_, 1, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
-    clk->add(weather_, 2, 0, text_w("-14xF / -26xC  Wind WNW 25 mph  Clouds 100%", f_mono_bold), line_h(f_mono_bold) + S(2), EW);
+    clk->add(weather_, 2, 0, text_w("-14xF / -26xC  Clouds 100%", f_mono_bold), line_h(f_mono_bold), EW);
+    clk->add(wind_, 3, 0, text_w("Wind WNW 125, gusting up to 150 km/h", f_mono_bold), line_h(f_mono_bold) + S(2), EW);
     put(1, 0, "freq", 10);
     put(1, 1, "band", 7);
     put(1, 2, "mode", 9);
@@ -1127,7 +1129,7 @@ void App::tick() {
         set("time_on", "");
     }
 }
-// "39°F / 4°C  Wind S 10 mph  Clouds 75%" from Open-Meteo (free, no key). Only the station's position to 0.1 degree is sent.
+// "39°F / 4°C  Clouds 75%" and under it "Wind S 10, gusting up to 25 mph", from Open-Meteo (free, no key). Only the station's position to 0.1 degree is sent.
 void App::update_weather() {
     Str grid = u::get(settings, "my_gridsquare");
     bool metric = u::get(settings, "units", "mi") == "km";
@@ -1137,13 +1139,14 @@ void App::update_weather() {
         wx_key_ = key;
         wx_next_ = wx_time_ = 0;
         ui::set_text(weather_, grid.empty() ? "Weather: set your grid square" : "Weather: loading...");
+        ui::set_text(wind_, "");
     }
     if (wx_busy_ || now < wx_next_) return;
     auto at = grid_to_latlon(grid);
     if (!at) return;
     wx_busy_ = true;
     Str url = "https://api.open-meteo.com/v1/forecast?latitude=" + u::fmt("%.1f", at->lat) + "&longitude=" + u::fmt("%.1f", at->lon) +
-              "&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m&temperature_unit=celsius&wind_speed_unit=kmh";
+              "&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&temperature_unit=celsius&wind_speed_unit=kmh";
     ui::run_bg<Str>(
         [url, metric]() -> Str {
             HttpResult r = http_get(url, 15000);
@@ -1155,9 +1158,15 @@ void App::update_weather() {
             double t = c["temperature_2m"].num(), w = c["wind_speed_10m"].num() / (metric ? 1 : KM_PER_MI);
             long f = std::lround(t * 9 / 5 + 32), deg_c = std::lround(t), speed = std::lround(w);
             Str s = std::to_string(f) + "\xC2\xB0" "F / " + std::to_string(deg_c) + "\xC2\xB0" "C";
-            if (c["wind_direction_10m"].t == Json::Num)
-                s += speed < 1 ? Str("  Wind calm") : "  Wind " + compass(c["wind_direction_10m"].num()) + " " + std::to_string(speed) + (metric ? " km/h" : " mph");
             if (c["cloud_cover"].t == Json::Num) s += "  Clouds " + std::to_string(std::lround(c["cloud_cover"].num())) + "%";
+            s += "\n";
+            if (c["wind_direction_10m"].t == Json::Num) {
+                const char* unit = metric ? " km/h" : " mph";
+                long gust = c["wind_gusts_10m"].t == Json::Num ? std::lround(c["wind_gusts_10m"].num() / (metric ? 1 : KM_PER_MI)) : 0;
+                bool gusty = gust > speed;
+                s += speed < 1 ? Str("Wind calm") : "Wind " + compass(c["wind_direction_10m"].num()) + " " + std::to_string(speed) + (gusty ? "" : unit);
+                if (gusty) s += ", gusting up to " + std::to_string(gust) + unit;
+            }
             return s;
         },
         [this, key](Str s) {
@@ -1165,8 +1174,15 @@ void App::update_weather() {
             double t = u::mono_seconds();
             if (key != wx_key_) return;   // settings changed meanwhile: tick() asks again
             wx_next_ = t + (s.empty() ? 120 : 900);
-            if (!s.empty()) { wx_time_ = t; ui::set_text(weather_, s); }
-            else if (!wx_time_ || t - wx_time_ > 3600) ui::set_text(weather_, "Weather: not available");   // never show old readings
+            size_t nl = s.find('\n');
+            if (nl != Str::npos) {
+                wx_time_ = t;
+                ui::set_text(weather_, s.substr(0, nl));
+                ui::set_text(wind_, s.substr(nl + 1));
+            } else if (!wx_time_ || t - wx_time_ > 3600) {   // never show old readings
+                ui::set_text(weather_, "Weather: not available");
+                ui::set_text(wind_, "");
+            }
         },
         [this](const Str&) { wx_busy_ = false; wx_next_ = u::mono_seconds() + 120; });
 }

@@ -1,5 +1,5 @@
 # Michigan QSO Party
-Choose **Contest > Michigan QSO Party** for a logging window made for the event, following the MiQP rules (miqp.org). It works for stations in Michigan and outside it. Each year's event has its own log, separate from your main log.
+Choose **Contest > State QSO Parties > Michigan QSO Party** for a logging window made for the event, following the MiQP rules (miqp.org). It works for stations in Michigan and outside it. Each year's event has its own log, separate from your main log.
 
 The event is on the Saturday of the third full weekend in April, from 1600Z to 0400Z (noon to midnight in Detroit), on CW and SSB, on 80, 40, 20, 15 and 10 m.
 

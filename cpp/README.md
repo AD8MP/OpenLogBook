@@ -86,7 +86,9 @@ One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, g
 | module | the module's side of it in C++ (`host::` settings, log with undo, lookup, map, ADIF export) |
 | fieldday | the logging window for class + section contests; a `Rules` struct says what differs. `HAMLOG_WFD_TEST` pretends the event is on now |
 | qsoparty | the logging window for state QSO parties (report + county, state, province or DX; multipliers per mode; mobiles and rovers), with a county map; its `QsoPartyRules` say which state |
-| michigan_counties.inc | outlines of the counties of Michigan, from the US Census Bureau file cb_2023_us_county_5m |
+| michigan_counties.inc, counties/*.inc | outlines of the counties, from the US Census Bureau file cb_2023_us_county_5m (Hawaii: districts, dividing lines approximate) |
 | sectmap | ARRL/RAC section map and checklist |
+
+A module with an RCDATA resource named `GROUP` is listed in that submenu of the Contest menu and in that group of the user guide (`State QSO Parties`). A state QSO party is a `QsoPartyRules` struct (`shared/qsoparty.h`): bands, points, what counts as a multiplier and how often, powers, categories, bonus functions.
 
 A new contest of another kind writes its own window with `module` and `../../src/ui`, and returns a `ContestModule` from `contest_module()`.

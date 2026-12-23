@@ -16,7 +16,7 @@ Press **F1** for the user guide.
 2. `tar -xzf OpenLogBook-Linux.tar.gz`, then run `./openlogbook.sh` in the new folder. See `README.txt` there for radios and the applications menu.
 
 ## Contests
-Winter Field Day, ARRL Field Day and Michigan QSO Party are separate downloads on the same page. Copy the .dll file from the zip to a folder named `contest` beside `openlogbook.exe`, then use the **Contest** menu.
+Winter Field Day, ARRL Field Day and 43 state QSO parties are separate downloads on the same page. Copy the .dll file from the zip to a folder named `contest` beside `openlogbook.exe`, then use the **Contest** menu.
 
 ## Updating
 Close OpenLogBook and replace the program files with the new ones. Your log and settings are in the `data` folder and are not touched.

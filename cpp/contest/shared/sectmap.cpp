@@ -242,6 +242,7 @@ const COLORREF WORKED_FILL = RGB(0x66, 0xbb, 0x6a), NEEDED_FILL = RGB(0xef, 0x9a
 
 LRESULT CALLBACK canvas_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     auto* c = (Canvas*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if ((m == WM_SIZE || m == WM_VSCROLL || m == WM_MOUSEWHEEL) && c && c->message(m, wp, lp)) return 0;
     switch (m) {
         case WM_ERASEBKGND: return 1;
         case WM_SIZE: InvalidateRect(h, nullptr, FALSE); return 0;
@@ -270,7 +271,9 @@ LRESULT CALLBACK canvas_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN:
             if (c && c->on_pick) c->on_pick(c->hit((short)LOWORD(lp), (short)HIWORD(lp)));
             return 0;
-        case WM_SETCURSOR: SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE;
+        case WM_SETCURSOR:
+            if (LOWORD(lp) != HTCLIENT) break;   // the scroll bar
+            SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE;
     }
     return DefWindowProcW(h, m, wp, lp);
 }

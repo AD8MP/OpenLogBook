@@ -100,6 +100,14 @@ HWND window() { return H->window; }
 Str form(const Str& key) { return ask("form", {{"key", key}})["value"].str(); }
 void status(const Str& text) { ask("status", {{"text", text}}); }
 std::vector<Row> previous(const Str& call) { return to_rows(ask("previous", {{"call", call}})); }
+Row country(const Str& call) {
+    static std::map<Str, Row> seen;
+    auto it = seen.find(call);
+    if (it != seen.end()) return it->second;
+    Row q;
+    try { q = to_row(ask("country", {{"call", call}})); } catch (Error&) {}   // OpenLogBook before 1.67.0 cannot tell
+    return seen[call] = q;
+}
 void lookup(const Str& call, std::function<void(const Row&)> done) {
     ask("lookup", {{"call", call}, {"id", wait_for([done](const Json& e) { done(to_row(e["row"])); })}});
 }

@@ -24,6 +24,7 @@ public:
     HWND hwnd = nullptr;
     virtual void paint(void* graphics, int w, int h) = 0;
     virtual Str hit(int x, int y) = 0;
+    virtual bool message(UINT, WPARAM, LPARAM) { return false; }   // scrolling; true = done
 protected:
     std::map<Str, int> counts_;
     Str sel_;

@@ -1,0 +1,75 @@
+# Virginia QSO Party
+Choose **Contest > State QSO Parties > Virginia QSO Party** for a logging window made for the event. It works for stations in Virginia and outside it. Each year's event has its own log, separate from your main log.
+
+The 2027 event is Saturday, March 20, 1400Z to Sunday, March 21, 0400Z and Sunday, March 21, 1200Z to 2400Z. It is on the third full weekend of March each year; the module works out the date of other years from that.
+
+Bands: 160, 80, 40, 20, 15, 10 m, 6 m, 2 m, 1.25 m and 70 cm. Modes: phone, CW and digital.
+
+## Whose rules
+**This module follows the rules of 2026** (qsl.net/sterling). The 2027 rules were not out in December 2026. Read the party's web site before the event. When the new rules are out, look for a newer version of this module.
+This help is a summary in our own words. The sponsor's rules decide.
+
+## What is special here
+- The exchange is a **serial number** (1 for your first contact) and the QTH, without a signal report.
+- Virginia's independent cities count like counties: 95 counties and 38 cities. A city's abbreviation often ends in X, such as FXX for Fairfax City and FFX for Fairfax county.
+- A contact with a Virginia mobile, rover or expedition is worth 3 points on any mode. The score recognizes them by /M, /R, /P or /E after the call.
+- Virginia mobiles, rovers and expeditions get 100 points for each county or city they make a contact from.
+- The bonus stations (50 points each, once) are announced on the party's web page each year, so the score here leaves them out.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Event year | Each year has its own log.
+@Callsign used | The call you use for the event, yours or the club's.
+@Your station is | In Virginia or outside it. Stations in Virginia work everyone; stations outside work only Virginia stations.
+@Your QTH | Your county or city, state or province, or DX. This is what you send.
+@Category | How you operate. Choose a category that moves (mobile, rover, portable or expedition) if you will be in more than one county or city or on a county or city line.
+@Power | High - over 150 W; Low - up to 150 W; QRP - up to 5 W.
+@Club, Operators, Soapbox | Go into the Cabrillo file.
+@Operator initials | Who is using this computer. Fills the Op box here and on the main New Contact form.
+
+Your exchange is shown at the top of the window.
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the QTH box.
+2. Type what they send: the official abbreviation of their county or city (for example KWM), their state or province, or DX. For a DX station type DX, or the prefix it sends. Anything not on the list turns the bar red and cannot be logged. **VA** is refused too: ask for the county or city.
+3. Type the number they send in **Nr rcvd**. **Nr sent** counts up by itself. Change it if you sent another number.
+4. Band, frequency and mode follow your radio, through the main window. Change them if needed.
+5. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once per band and mode. As you type, the bar below says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- **NEW MULTIPLIER** in the bar names what this contact would add.
+- A station already worked today has its QTH filled in. The QTH is never filled in from the callbook: type what the station sends. The callbook's county is shown as **home county** on the line under Clear and Log, as a help.
+- For a station on a county line type both, with a slash: ACC/ALB (at most 2). The log gets one line for each, and each counts.
+- Contacts made outside the event period are **practice**: they are kept but not scored or exported.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this event's log. Double-click a contact to edit it.
+
+## Mobiles and other stations on the move
+- A mobile or rover that changes county or city can be worked again on the same band and mode. Type its new county or city and log it. The QTH of a call ending in /M, /R or /P is not filled in for you.
+- If you are the one moving, choose such a category in Event settings. The window then has a **My county or city** box. Change it when you enter a new county or city: every contact keeps the one you were in, and you can work everyone again. On a line type both, such as ACC/ALB.
+
+## Map and checklist
+The right side shows the 133 counties and cities and, below them, a checklist of what counts as a multiplier for you. A place is red until a contact with it is logged, then green. A long checklist scrolls.
+
+- **Band**, **Op** and **Mode** above the map show only the contacts made on one band, by one operator, or on one mode.
+- Click a place to see its name and the stations worked there. Small counties and cities show no names until the window is larger.
+- Before the event, practice contacts color the map so you can try it; during and after the event only event contacts count.
+
+**View > Small screen** fits the window on a 1366 x 768 screen. The **Map** menu shows the contacts on the world map.
+
+## Score
+QSO points (phone 1, CW 2 and digital 2, before what is special above) times multipliers, plus bonus points.
+@Stations in Virginia | The multipliers are the 133 counties and cities, the 49 other states, the 13 Canadian provinces and territories and each DX country, each counted once.
+@Stations outside | The multipliers are the 133 counties and cities, each counted once.
+- The District of Columbia is counted as Maryland here; the rules we read do not say how it counts.
+- Alaska and Hawaii are states. Puerto Rico and the US Virgin Islands are DX.
+- In the list, **Mult** says **new** for the contacts that brought a multiplier. **File > Score details** shows how the score is made up.
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log with the contest name VA-QSO-PARTY. Practice contacts are left out.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the event contacts to your main log, with state and county, skipping any already there.
+
+Send it through the party's web page (qsl.net/sterling). Logs are due by April 15 in 2027 if the time allowed stays the same. Check the date with the sponsor.
+
+## On a network
+When computers share a log (Network menu), they also share this log, and the dupe check covers all of them. Set different **Operator initials** on each computer. If the server cannot be reached, contacts cannot be logged until it is back.

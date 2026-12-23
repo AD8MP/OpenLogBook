@@ -8,7 +8,7 @@
 #include <windows.h>
 #include <stddef.h>
 
-#define OLB_CONTEST_API 1
+#define OLB_CONTEST_API 2
 
 // a result handed back: copy it, it is gone after the call
 typedef void (*OlbOut)(void* ctx, const char* data, size_t len);
@@ -26,6 +26,7 @@ struct OlbHost {
     //   form         {key}                     {value}: a box of the New Contact form (freq and mode follow the radio)
     //   status       {text}                    the main window's status line
     //   previous     {call}                    [rows]: contacts with this station in the main log, newest first
+    //   country      {call}                    {country, dxcc, cont, prefix}, empty if not known (since OpenLogBook 1.67.0, api 2)
     //   lookup       {call, id}                later an event {event: "reply", id, row}
     //   map          {title, rows}             the world map
     //   outline      {name}                    outline of a country, state or province: "lon lat lon lat ...;lon lat ..."

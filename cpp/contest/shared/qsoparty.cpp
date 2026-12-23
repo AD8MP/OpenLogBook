@@ -13,12 +13,9 @@ QsoPartyRules K;   // this module's contest
 const StrVec FILL = {"name", "qth", "state", "cnty", "country", "gridsquare", "dxcc", "cqz", "ituz", "cont", "iota", "qsl_via", "email"};
 
 // ---------------------------------------------------------------- places: counties, states, provinces, DX
-struct Place { Str code, name; char kind; };   // kind: C county, S state, P province, D DX
-const std::vector<Place>& places() {
-    static std::vector<Place> v;
-    if (!v.empty()) return v;
-    for (auto& c : K.counties) v.push_back({c.code, c.name, 'C'});
-    static const char* st[][2] = {
+struct Place { Str code, name; char kind; Str state; };   // kind: C county, S state, P province, R other, D DX, G grid square
+const std::vector<PlaceName>& default_states() {
+    static const std::vector<PlaceName> v = {
         {"AK", "Alaska"}, {"AL", "Alabama"}, {"AR", "Arkansas"}, {"AZ", "Arizona"}, {"CA", "California"}, {"CO", "Colorado"},
         {"CT", "Connecticut"}, {"DC", "District of Columbia"}, {"DE", "Delaware"}, {"FL", "Florida"}, {"GA", "Georgia"}, {"HI", "Hawaii"},
         {"IA", "Iowa"}, {"ID", "Idaho"}, {"IL", "Illinois"}, {"IN", "Indiana"}, {"KS", "Kansas"}, {"KY", "Kentucky"}, {"LA", "Louisiana"},
@@ -28,35 +25,91 @@ const std::vector<Place>& places() {
         {"OK", "Oklahoma"}, {"OR", "Oregon"}, {"PA", "Pennsylvania"}, {"RI", "Rhode Island"}, {"SC", "South Carolina"},
         {"SD", "South Dakota"}, {"TN", "Tennessee"}, {"TX", "Texas"}, {"UT", "Utah"}, {"VA", "Virginia"}, {"VT", "Vermont"},
         {"WA", "Washington"}, {"WI", "Wisconsin"}, {"WV", "West Virginia"}, {"WY", "Wyoming"}};
-    for (auto& s : st) if (s[0] != K.state) v.push_back({s[0], s[1], 'S'});
-    static const char* pr[][2] = {
+    return v;
+}
+const std::vector<PlaceName>& default_provinces() {
+    static const std::vector<PlaceName> v = {
         {"AB", "Alberta"}, {"BC", "British Columbia"}, {"MB", "Manitoba"}, {"NB", "New Brunswick"}, {"NL", "Newfoundland and Labrador"},
         {"NS", "Nova Scotia"}, {"NT", "Northwest Territories"}, {"NU", "Nunavut"}, {"ON", "Ontario"}, {"PE", "Prince Edward Island"},
         {"QC", "Quebec"}, {"SK", "Saskatchewan"}, {"YT", "Yukon"}};
-    for (auto& p : pr) v.push_back({p[0], p[1], 'P'});
-    v.push_back({"DX", "outside the US and Canada", 'D'});
     return v;
 }
+bool has(const StrVec& v, const Str& x) { return std::find(v.begin(), v.end(), x) != v.end(); }
+const StrVec& own_states() {   // the state of the party, or its states
+    static StrVec v;
+    if (v.empty()) {
+        for (auto& c : K.counties) { Str s = c.state ? c.state : K.state; if (!has(v, s)) v.push_back(s); }
+        std::sort(v.begin(), v.end());
+    }
+    return v;
+}
+bool own_state(const Str& s) { return has(own_states(), s); }
+const std::vector<Place>& places() {
+    static std::vector<Place> v;
+    if (!v.empty()) return v;
+    for (auto& c : K.counties) v.push_back({c.code, c.name, 'C', c.state ? c.state : K.state});
+    for (auto& s : K.states.empty() ? default_states() : K.states) v.push_back({s.code, s.name, 'S', s.code});
+    for (auto& p : K.provinces.empty() && K.states.empty() ? default_provinces() : K.provinces) v.push_back({p.code, p.name, 'P', p.code});
+    for (auto& p : K.others) v.push_back({p.code, p.name, 'R', ""});
+    v.push_back({"DX", "outside the US and Canada", 'D', ""});
+    return v;
+}
+bool is_grid(const Str& c) { return c.size() == 4 && c[0] >= 'A' && c[0] <= 'R' && c[1] >= 'A' && c[1] <= 'R' && isdigit((unsigned char)c[2]) && isdigit((unsigned char)c[3]); }
 const Place* place(const Str& code) {
-    for (auto& p : places()) if (p.code == code) return &p;
+    static std::map<Str, Place> all, grids;
+    if (all.empty()) for (auto& p : places()) all.insert({p.code, p});
+    auto it = all.find(code);
+    if (it != all.end()) return &it->second;
+    if (!K.grid_modes.empty() && is_grid(code)) return &grids.insert({code, {code, "grid square " + code, 'G', ""}}).first->second;
     return nullptr;
 }
+StrVec parts_of(const Str& s) { return u::split(s, '/', true); }   // ADA/BOI, from a county line
 bool is_county(const Str& code) { auto* p = place(code); return p && p->kind == 'C'; }
 Str my_loc() { return u::get(host::settings, K.key("loc")); }          // the county, state... the station is in now
-bool inside_state() { return my_loc().empty() ? u::upper(u::get(host::settings, "my_state")) == K.state : is_county(my_loc()); }
+bool inside_state() {
+    StrVec v = parts_of(my_loc());
+    return v.empty() ? own_state(u::upper(u::get(host::settings, "my_state"))) : is_county(v[0]);
+}
 const Category& category() {
     Str k = u::get(host::settings, K.key("cat"));
     for (auto& c : K.categories) if (k == c.key) return c;
     return K.categories[0];
 }
 bool moving() { return category().moves; }
+const Power* power() {
+    if (K.powers.empty()) return nullptr;
+    Str k = u::get(host::settings, K.key("pwr"));
+    for (auto& p : K.powers) if (k == Str(1, p.key)) return &p;
+    for (auto& p : K.powers) if (p.key == 'L') return &p;
+    return &K.powers[0];
+}
+Station my_station() {
+    Station s;
+    s.inside = inside_state();
+    s.moving = moving();
+    s.category = category().key;
+    if (!parts_of(my_loc()).empty()) s.at = parts_of(my_loc())[0];
+    if (auto* p = power()) s.power = p->key;
+    return s;
+}
 // where the station was for this contact: a mobile's or rover's contact keeps it, otherwise it is the one in Event settings
 Str loc_of(const Row& q) { Str s = u::upper(u::get(q, "stx_string")); return moving() && !s.empty() ? s : my_loc(); }
 Str qth_of(const Row& q) { return u::upper(u::trim(u::get(q, "srx_string"))); }
-// stations in the state work everyone, the others only stations in the state
-bool workable(const Str& code) { auto* p = place(code); return p && (p->kind == 'C' || inside_state()); }
+// stations in the state work everyone, the others only stations in the state. A state of the party alone is not enough.
+bool workable(const Str& code) {
+    auto* p = place(code);
+    if (!p || (p->kind == 'S' && (own_state(code) || has(K.with_county, code)))) return false;
+    if (p->kind == 'G') return inside_state() || K.grids_out.empty() || has(K.grids_out, code);
+    return p->kind == 'C' || inside_state() || K.all_work;
+}
 StrVec workable_codes() { StrVec v; for (auto& p : places()) if (workable(p.code)) v.push_back(p.code); return v; }
-StrVec own_places(bool in) { StrVec v; for (auto& p : places()) if ((p.kind == 'C') == in) v.push_back(p.code); return v; }
+StrVec own_places(bool in) {
+    StrVec v;
+    for (auto& p : places()) if ((p.kind == 'C') == in && !(p.kind == 'S' && (own_state(p.code) || has(K.with_county, p.code)))) v.push_back(p.code);
+    return v;
+}
+bool counts_in(char kind) { return K.count_in.find(kind) != Str::npos; }
+bool all_places() { return inside_state() || K.all_work; }   // more than the counties count
 
 Str county_key(Str n) {   // "MI,Saint Clair", "St. Clair" -> "stclair"
     n = u::lower(n);
@@ -68,20 +121,26 @@ Str county_key(Str n) {   // "MI,Saint Clair", "St. Clair" -> "stclair"
     for (char ch : n) if (isalpha((unsigned char)ch)) o += ch;
     return o;
 }
-Str county_code(const Str& state, const Str& cnty) {
-    if (u::upper(state) != K.state || cnty.empty()) return "";
-    for (auto& c : K.counties) if (county_key(c.name) == county_key(cnty)) return c.code;
+Str county_code(const Str& state0, const Str& cnty) {
+    const Str state = u::upper(state0);
+    if (!own_state(state) || cnty.empty() || K.unit == "district") return "";
+    for (auto& c : K.counties) if ((c.state ? Str(c.state) : K.state) == state && county_key(c.name) == county_key(cnty)) return c.code;
     return "";
 }
 Str adif_county(const Str& code) {   // "STCL" -> "MI,Saint Clair", as in the main log
-    Str n = place(code)->name;
-    return K.state + "," + (u::starts(n, "St. ") ? "Saint " + n.substr(4) : n);
+    auto* p = place(code);
+    Str n = p->name;
+    if (K.unit == "district") return "";   // Hawaii: not counties
+    if (p->state == "DC") return "DC," + n;
+    return p->state + "," + (u::starts(n, "St. ") ? "Saint " + n.substr(4) : n);
 }
 // state and county as sent; what the callbook says about another place (a station away from home) is left out
 void set_place(Row& q, const Str& code) {
     auto* p = place(code);
-    if (!p || p->kind == 'D') return;
-    Str st = p->kind == 'C' ? K.state : code, was = u::upper(u::get(q, "state")), cn = u::get(q, "cnty");
+    if (!p || p->kind == 'D' || p->kind == 'R') return;
+    if (p->kind == 'G') { if (!u::starts(u::upper(u::get(q, "gridsquare")), code)) q["gridsquare"] = code; return; }
+    if (p->kind == 'S' && !K.states.empty()) return;   // sections
+    Str st = p->kind == 'C' ? p->state : p->code == "NF" || p->code == "LB" ? Str("NL") : code, was = u::upper(u::get(q, "state")), cn = u::get(q, "cnty");
     bool same = was == st && (p->kind != 'C' || cn.empty() || county_code(was, cn) == code);
     if (!same) for (auto k : {"qth", "gridsquare", "cnty", "lat", "lon"}) q[k] = "";
     q["state"] = st;
@@ -89,51 +148,70 @@ void set_place(Row& q, const Str& code) {
 }
 
 bool band_ok(const Str& b) { return std::find(K.bands.begin(), K.bands.end(), b) != K.bands.end(); }
-// "CW", "PH", or "" for what the contest does not use
-Str mode_group(const Str& display) {
+// the name of the mode group, or "" for what the contest does not use
+const Group* group_for(const Str& display) {
     Str m = u::upper(u::trim(display));
-    return m == "CW" ? "CW" : m == "SSB" || m == "USB" || m == "LSB" ? "PH" : "";
+    for (auto& g : K.groups) if (has(g.modes, m)) return &g;
+    return nullptr;
 }
-Str group_of(const Row& q) { return mode_group(adif_to_display_mode(u::get(q, "mode"), u::get(q, "submode"))); }
-Str group_name(const Str& g) { return g == "CW" ? "CW" : g == "PH" ? "SSB" : "?"; }
-int points(const Str& g) { return g == "PH" ? 1 : g == "CW" ? 2 : 0; }
+Str mode_group(const Str& display) { auto* g = group_for(display); return g ? g->name : Str(); }
+Str mode_of(const Row& q) { return adif_to_display_mode(u::get(q, "mode"), u::get(q, "submode")); }
+Str group_of(const Row& q) { return mode_group(mode_of(q)); }
+Str shown_mode(const Str& mode) {   // as in the Mode box: USB is SSB
+    Str m = u::upper(mode);
+    if (has(K.modes, m)) return m;
+    if (auto* g = group_for(m)) for (auto& x : K.modes) if (has(g->modes, x)) return x;
+    return K.modes[0];
+}
 
 int64_t epoch(int y, int mo, int d, int h, int mi, int s) {
     u::DT x;
     x.year = y; x.mon = mo; x.day = d; x.hour = h; x.min = mi; x.sec = s;
     return u::to_epoch(x);
 }
+const char* MONTHS[] = {"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 struct Event {
     int year = 0;
     int64_t start = 0, end = 0;
+    std::vector<std::pair<int64_t, int64_t>> on;   // first and last second of each part
     Str name() const { return K.log + "-" + std::to_string(year); }
+    bool in(int64_t t) const { for (auto& p : on) if (t >= p.first && t <= p.second) return true; return false; }
     Str when() const {
-        u::DT a = u::from_epoch(start), b = u::from_epoch(end + 1);
-        static const char* mon[] = {"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-        return u::fmt("%s %d %02d00Z to %s %d %02d%02dZ", mon[a.mon], a.day, a.hour, mon[b.mon], b.day, b.hour, b.min);
+        Str o;
+        for (auto& p : on) {
+            u::DT a = u::from_epoch(p.first), b = u::from_epoch(p.second + 1);
+            if (!o.empty()) o += " and ";
+            o += u::fmt("%s %d %02d%02dZ to ", MONTHS[a.mon], a.day, a.hour, a.min);
+            if (b.day != a.day && b.hour == 0 && b.min == 0 && p.second + 1 - p.first <= 86400) o += "2400Z";
+            else o += u::fmt("%s %d %02d%02dZ", MONTHS[b.mon], b.day, b.hour, b.min);
+        }
+        return o;
     }
 };
 Event event_for(int year) {
     Event e;
     e.year = year;
-    for (int d = 1, full = 0; d <= 28; d++) {
-        int64_t t = epoch(year, K.month, d, K.start_hour, 0, 0);
-        if ((t / 86400 + 4) % 7 == 6 && ++full == K.week) {   // Saturday (1970-01-01 was a Thursday)
-            e.start = t;
-            e.end = t + K.hours * 3600 - 1;
-            break;
-        }
+    const int days = K.month == 2 ? (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28) : K.month == 4 || K.month == 6 || K.month == 9 || K.month == 11 ? 30 : 31;
+    std::vector<int64_t> sat;
+    for (int d = 1; d <= days; d++) {
+        int64_t t = epoch(year, K.month, d, 0, 0, 0);
+        if ((t / 86400 + 4) % 7 == 6 && (K.week != -2 || d < days)) sat.push_back(t);   // Saturday (1970-01-01 was a Thursday)
     }
+    const int64_t s = K.week > 0 ? sat[K.week - 1] : sat.back();
+    for (auto& p : K.periods) e.on.push_back({s + (int64_t)(p.start * 3600), s + (int64_t)((p.start + p.hours) * 3600) - 1});
+    e.start = e.on.front().first;
+    e.end = e.on.back().second;
     return e;
 }
 Str due(const Event& e) {
-    u::DT d = u::from_epoch(e.end + 1 + K.days * 86400);
-    static const char* mon[] = {"", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    return u::fmt("%s %d %02d00Z", mon[d.mon], d.day, d.hour);
+    u::DT d = u::from_epoch(e.end + (K.due_hour ? 1 : 0) + (int64_t)K.days * 86400);
+    Str t = u::fmt("%s %d", MONTHS[d.mon], d.day);
+    return K.due_hour ? t + u::fmt(" %02d%02dZ", d.hour, d.min) : t;
 }
 int default_year() {   // this year's event until its logs are in, then next year's
-    u::DT n = u::utc_now();
-    return n.mon <= K.last_month ? n.year : n.year + 1;
+    int64_t now = u::to_epoch(u::utc_now());
+    int y = u::utc_now().year;
+    return now <= event_for(y).end + (int64_t)(K.days + 7) * 86400 ? y : y + 1;
 }
 int64_t qso_time(const Row& q) {
     Str d = u::get(q, "qso_date"), t = u::get(q, "time_on") + "000000";
@@ -142,7 +220,10 @@ int64_t qso_time(const Row& q) {
                  std::stoi(t.substr(2, 2)), std::stoi(t.substr(4, 2)));
 }
 
-Str cab_freq(const Row& q) {   // kHz
+Str cab_freq(const Row& q) {   // kHz; above 30 MHz the band
+    static const std::map<Str, Str> vhf = {{"6m", "50"}, {"2m", "144"}, {"1.25m", "222"}, {"70cm", "432"}};
+    auto v = vhf.find(u::get(q, "band"));
+    if (v != vhf.end()) return v->second;
     auto f = u::to_double(u::get(q, "freq"));
     if (f) return std::to_string((long long)(*f * 1000 + 0.5));
     for (auto& b : BANDS) if (b.name == u::get(q, "band")) return std::to_string((long long)(b.lo * 1000));
@@ -151,8 +232,8 @@ Str cab_freq(const Row& q) {   // kHz
 
 // ---------------------------------------------------------------- the county map and the checklist
 typedef std::vector<Gdiplus::PointF> Ring;
-struct Area { Str code; std::vector<Ring> rings; Gdiplus::PointF label{0, 0}; double lat = 0, lon = 0; };
-struct Geo { std::vector<Area> areas; Gdiplus::RectF frame{0, 0, 0, 0}; double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; };
+struct Area { Str code; std::vector<Ring> rings; Gdiplus::PointF label{0, 0}; double lat = 0, lon = 0, wide = 0, size = 0; };
+struct Geo { std::vector<Area> areas; Gdiplus::RectF frame{0, 0, 0, 0}; double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, wide = 0.35; };
 double ring_centre(const Ring& r, Gdiplus::PointF& c) {   // its area
     double a = 0, cx = 0, cy = 0, ox = r[0].X, oy = r[0].Y;
     for (size_t i = 0; i < r.size(); i++) {
@@ -167,6 +248,7 @@ const Geo& geo() {   // map units: degrees of latitude, y up
     static Geo g;
     if (!g.areas.empty()) return g;
     double mid = 0; int n = 0;
+    std::vector<double> widths;
     for (auto& c : K.counties) { const char* s = strchr(c.outline, ' '); mid += atof(s) / 1000; n++; }
     const double kx = std::cos(mid / n * 3.14159265358979 / 180);
     double fx0 = 1e9, fy0 = 1e9, fx1 = -1e9, fy1 = -1e9;
@@ -191,10 +273,20 @@ const Geo& geo() {   // map units: degrees of latitude, y up
             Gdiplus::PointF ctr;
             double ar = r.size() < 3 ? 0 : ring_centre(r, ctr);
             if (ar > best) { best = ar; a.label = ctr; a.lat = ctr.Y; a.lon = ctr.X / kx; }
+            if (ar > 0 && ar == best) {
+                double l = 1e9, m = -1e9;
+                for (auto& p : r) { l = std::min(l, (double)p.X); m = std::max(m, (double)p.X); }
+                a.wide = m - l;
+            }
             if (ar > 0) a.rings.push_back(std::move(r));
         }
+        a.size = best;
+        widths.push_back(a.wide);
         g.areas.push_back(std::move(a));
     }
+    std::stable_sort(g.areas.begin(), g.areas.end(), [](const Area& a, const Area& b) { return a.size > b.size; });
+    std::sort(widths.begin(), widths.end());
+    g.wide = 0.7 * widths[widths.size() / 2];   // room for a name in a county of middling width
     if (fx1 > fx0) {
         const double pad = 0.05;
         g.frame = Gdiplus::RectF((Gdiplus::REAL)(fx0 - pad), (Gdiplus::REAL)(fy0 - pad), (Gdiplus::REAL)(fx1 - fx0 + 2 * pad), (Gdiplus::REAL)(fy1 - fy0 + 2 * pad));
@@ -236,27 +328,33 @@ public:
         }
         if (selected) for (auto& r : selected->rings) { Ring p = px(r); g.DrawPolygon(&hl, p.data(), (INT)p.size()); }
         // names, unless the counties are too small for them
-        REAL fs = (REAL)std::min(14.0, 0.35 * s_ / 3.1);
+        REAL fs = (REAL)std::min(14.0, G.wide * s_ / (0.78 * (double)G.areas[0].code.size()));
         if (fs < 6.5) return;
         g.SetTextRenderingHint(TextRenderingHintAntiAlias);   // the narrow counties need exact widths
         Font font(L"Segoe UI", fs, FontStyleBold, UnitPixel);
         StringFormat sf(StringFormatFlagsNoWrap | StringFormatFlagsNoClip);
         sf.SetAlignment(StringAlignmentCenter);
         sf.SetLineAlignment(StringAlignmentCenter);
+        std::vector<RectF> used;   // in a crowd of small counties the larger ones get their names; a click shows the others
         for (auto& a : G.areas) {
             std::wstring t = u::W(a.code);
+            const REAL tw = fs * 0.66f * (REAL)t.size(), cx = (REAL)(ox_ + a.label.X * s_), cy = (REAL)(oy_ - a.label.Y * s_);
+            const RectF box(cx - tw / 2, cy - fs * 0.42f, tw, fs * 0.84f);
+            if (std::any_of(used.begin(), used.end(), [&](const RectF& r) { return r.IntersectsWith(box); })) continue;
+            used.push_back(box);
             g.DrawString(t.c_str(), -1, &font, PointF((REAL)(ox_ + a.label.X * s_), (REAL)(oy_ - a.label.Y * s_)), &sf, &ink);
         }
     }
     Str hit(int x, int y) override {
         if (s_ <= 0) return "";
         double mx = (x - ox_) / s_, my = (oy_ - y) / s_;
-        for (auto& a : geo().areas)
-            for (auto& r : a.rings) {
+        const auto& areas = geo().areas;
+        for (auto it = areas.rbegin(); it != areas.rend(); ++it)
+            for (auto& r : it->rings) {
                 bool in = false;
                 for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
                     if ((r[i].Y > my) != (r[j].Y > my) && mx < (r[j].X - r[i].X) * (my - r[i].Y) / (r[j].Y - r[i].Y) + r[i].X) in = !in;
-                if (in) return a.code;
+                if (in) return it->code;
             }
         return "";
     }
@@ -267,13 +365,38 @@ private:
 class CheckList : public sectmap::Canvas {
 public:
     bool compact = false;
+    int top = 0;            // scrolled so far; a long list has a scroll bar
+    void scroll(int y) {
+        RECT r;
+        GetClientRect(hwnd, &r);
+        const int full = height_for(r.right), page = r.bottom;
+        y = std::max(0, std::min(y, full - page));
+        SCROLLINFO si{sizeof si, SIF_RANGE | SIF_PAGE | SIF_POS, 0, full - 1, (UINT)page, y, 0};
+        SetScrollInfo(hwnd, SB_VERT, &si, TRUE);
+        if (y != top) { top = y; InvalidateRect(hwnd, nullptr, FALSE); }
+    }
+    bool message(UINT m, WPARAM wp, LPARAM) override {
+        if (m == WM_SIZE) { scroll(top); return false; }
+        if (m == WM_MOUSEWHEEL) { scroll(top - GET_WHEEL_DELTA_WPARAM(wp) * S(60) / WHEEL_DELTA); return true; }
+        if (m != WM_VSCROLL) return false;
+        SCROLLINFO si{sizeof si, SIF_ALL, 0, 0, 0, 0, 0};
+        GetScrollInfo(hwnd, SB_VERT, &si);
+        switch (LOWORD(wp)) {
+            case SB_LINEUP: scroll(top - S(20)); break;
+            case SB_LINEDOWN: scroll(top + S(20)); break;
+            case SB_PAGEUP: scroll(top - (int)si.nPage); break;
+            case SB_PAGEDOWN: scroll(top + (int)si.nPage); break;
+            case SB_THUMBTRACK: case SB_THUMBPOSITION: scroll(si.nTrackPos); break;
+        }
+        return true;
+    }
     int height_for(int w) { int lines = 0; for (auto& [t, c] : groups()) lines += ((int)c.size() + per(w) - 1) / per(w); return lines * S(bh() + gap()) + S(4); }
     void paint(void* gp, int w, int) override {
         using namespace Gdiplus;
         Graphics& g = *(Graphics*)gp;
         g.Clear(rgb(ui::theme.bg));
         boxes_.clear();
-        int y = S(2);
+        int y = S(2) - top;
         Font lf(L"Segoe UI", (REAL)S(compact ? 11 : 12), FontStyleBold, UnitPixel), bf(L"Segoe UI", (REAL)S(compact ? 10 : 11), FontStyleBold, UnitPixel);
         SolidBrush ink(rgb(RGB(0x20, 0x20, 0x20))), white(Color(255, 255, 255, 255)), on(rgb(RGB(0x2e, 0x7d, 0x32))), off(rgb(RGB(0xc6, 0x28, 0x28)));
         Pen sel(rgb(RGB(0x0d, 0x47, 0xa1)), 3);
@@ -302,16 +425,37 @@ public:
     }
 private:
     static constexpr int LBL = 62;
-    int bw() const { return compact ? 34 : 41; }
+    static int extra() { return K.counties[0].code[3] && K.counties[0].code[4] ? 7 : 0; }   // five letters
+    int bw() const { return (compact ? 34 : 41) + extra(); }
     int bh() const { return compact ? 15 : 17; }
     int gap() const { return compact ? 2 : 3; }
     int per(int w) const { return std::max(1, (w - S(LBL)) / S(bw() + gap())); }
-    static std::vector<std::pair<Str, StrVec>> groups() {
-        std::vector<std::pair<Str, StrVec>> v = {{"Counties", {}}, {"States", {}}, {"Canada", {}}, {"DX", {}}};
-        for (auto& p : places()) if (workable(p.code)) v[p.kind == 'C' ? 0 : p.kind == 'S' ? 1 : p.kind == 'P' ? 2 : 3].second.push_back(p.code);
-        if (!v[3].second.empty()) { v[2].second.push_back("DX"); v[2].first = "VE / DX"; }
-        v.pop_back();
-        while (!v.empty() && v.back().second.empty()) v.pop_back();
+    static const std::vector<std::pair<Str, StrVec>>& groups() {   // what counts as a multiplier for this station
+        static std::vector<std::pair<Str, StrVec>> v;
+        static int made = -1;
+        const bool all = all_places();
+        if (made == (int)all) return v;
+        made = (int)all;
+        v.clear();
+        std::map<Str, StrVec> own;   // counties by state
+        StrVec st, pr, ot;
+        for (auto& p : places()) {
+            if (p.kind == 'C') { if (!all || counts_in('C')) own[p.state].push_back(p.code); }
+            else if (!all || has(K.no_mult, p.code)) continue;
+            else if (p.kind == 'S' && counts_in('S') && (K.own_state || !own_state(p.code)) && !(K.dc_is_md && p.code == "DC")) st.push_back(p.code);
+            else if (p.kind == 'P' && counts_in('P')) pr.push_back(p.code);
+            else if (p.kind == 'R' && counts_in('R')) ot.push_back(p.code);
+        }
+        if (own_states().size() < 3 && !own.empty()) {   // one list (Maryland and DC)
+            StrVec c;
+            for (auto& p : places()) if (p.kind == 'C') c.push_back(p.code);
+            v.push_back({K.units.size() <= 9 ? (char)toupper(K.units[0]) + K.units.substr(1) : K.units.substr(0, 8) == "counties" ? Str("Counties") : Str("Places"), c});
+        } else for (auto& [s, c] : own) v.push_back({s, c});
+        if (!st.empty()) v.push_back({K.states.empty() ? "States" : "Sections", st});
+        for (auto& x : ot) pr.push_back(x);
+        const bool dx = all && K.dx;
+        if (dx) pr.push_back("DX");
+        if (!pr.empty()) v.push_back({dx ? "VE / DX" : "Canada", pr});
         return v;
     }
     std::vector<std::pair<RECT, Str>> boxes_;
@@ -323,13 +467,13 @@ std::vector<Row> for_map(const std::vector<Row>& rows) {
     std::vector<Row> v;
     for (Row q : rows) {
         auto* p = place(qth_of(q));
-        if (p && p->kind != 'D' && u::get(q, "gridsquare").empty() && u::get(q, "lat").empty()) {
+        if (p && p->kind != 'D' && p->kind != 'R' && p->kind != 'G' && u::get(q, "gridsquare").empty() && u::get(q, "lat").empty()) {
             if (!mid.count(p->code)) {
                 std::pair<double, double> c{0, 0};
                 if (p->kind == 'C') { for (auto& a : geo().areas) if (a.code == p->code) c = {a.lat, a.lon}; }
                 else {
                     double best = 0;
-                    for (auto& ring : map_feature_rings(p->code == "QC" ? "Qu\u00e9bec" : p->name)) {   // as the map spells it
+                    for (auto& ring : map_feature_rings(p->code == "QC" ? "Qu\u00e9bec" : p->code == "NF" || p->code == "LB" ? "Newfoundland and Labrador" : p->name)) {   // as the map spells it
                         Ring r;
                         for (auto& [x, y] : ring) r.push_back(Gdiplus::PointF(x, y));
                         Gdiplus::PointF ctr;
@@ -348,50 +492,161 @@ std::vector<Row> for_map(const std::vector<Row>& rows) {
 }
 
 Str qth_help() {
-    return inside_state() ? "QTH is their " + K.state_name + " county (for example " + K.counties[0].code + "), state, province, or DX."
-                          : "QTH is their " + K.state_name + " county, for example " + K.counties[0].code + ". Stations outside " + K.state_name +
-                                " work only " + K.state_name + " stations.";
+    const Str eg = K.counties[K.counties.size() / 2].code, what = K.state_name + " " + K.unit;
+    if (all_places()) return "QTH is their " + what + " (for example " + eg + "), " + (K.states.empty() ? "state, province" : "ARRL or RAC section") + ", or DX" +
+                             (K.grid_modes.empty() ? Str(".") : ", or on " + u::join(K.grid_modes, " and ") + " a grid square.");
+    return "QTH is their " + what + ", for example " + eg + (K.grid_modes.empty() ? Str() : ", or on " + u::join(K.grid_modes, " and ") + " their grid square") +
+           ". Stations outside " + K.state_name + " work only " + K.state_name + " stations.";
 }
 Str bad_qth(const Str& q) {   // why it is refused, for the bar
-    if (q == K.state) return K.state + " alone is not enough: which county?";
-    if (place(q)) return q + ": outside " + K.state_name + " you can work only " + K.state_name + " stations";
-    return q + " is not on the " + K.brief + " list";
+    for (auto& x : parts_of(q)) {
+        if (workable(x)) continue;
+        if ((own_state(x) || has(K.with_county, x)) && !is_county(x)) return x + " alone is not enough: which " + K.unit + "?";
+        if (place(x)) return x + ": outside " + K.state_name + " you can work only " + K.state_name + " stations";
+        return x + " is not on the " + K.brief + " list";
+    }
+    return "At most " + std::to_string(K.line_max) + (K.line_max == 1 ? " " + K.unit : " " + K.units) + " in one contact";
+}
+bool good_qth(const Str& q) {   // one place, or several counties of a county line
+    StrVec v = parts_of(q);
+    if (v.empty() || (int)v.size() > std::max(1, K.line_max)) return false;
+    for (auto& x : v) if (!workable(x) || (v.size() > 1 && !is_county(x))) return false;
+    return true;
+}
+Str country_of(const Row& q) {   // for contacts with DX
+    Str c = u::get(q, "country");
+    if (c.empty()) c = u::get(host::country(u::upper(u::get(q, "call"))), "country");
+    if (c.empty()) { for (char ch : base_call(u::upper(u::get(q, "call")))) { if (isdigit((unsigned char)ch) && !c.empty()) break; c += ch; } }
+    return c;
+}
+// what was typed, as on the list: MRN is INMRN, a prefix sent by a DX station is DX
+Str as_listed(const Str& call, const Str& typed) {
+    StrVec v = parts_of(u::upper(u::trim(typed)));
+    for (auto& x : v) {
+        if (place(x)) continue;
+        if (!K.short_code.empty() && place(K.short_code + x)) x = K.short_code + x;
+        else if (all_places() && call.size() >= 3 && v.size() == 1 && x == u::upper(u::get(host::country(call), "prefix"))) x = "DX";
+    }
+    return u::join(v, "/");
 }
 // "" when the contact can be logged, otherwise what to fix
 Str contact_problem(const Str& call, const Str& qth, const Str& band, const Str& f, const Str& mode, const Str& mine) {
     if (!call_valid(call)) return "Enter the station's callsign.";
     if (call == mine) return "That is your own callsign.";
-    if (!workable(qth)) return qth_help();
+    if (!good_qth(qth)) return qth_help();
     if (!band_ok(band)) return K.title + " uses " + u::join(K.bands, ", ") + ".";
     if (!f.empty() && freq_to_band(f) != band) return "The frequency is not in the " + band + " band.";
-    if (mode_group(mode).empty()) return "The modes are SSB and CW.";
+    if (mode_group(mode).empty()) return "The modes are " + u::join(K.modes, ", ") + ".";
+    if (auto* p = place(qth)) if (p->kind == 'G' && !has(K.grid_modes, u::upper(mode))) return "QTH: a grid square is sent only on " + u::join(K.grid_modes, " and ") + ".";
     return "";
 }
 
 // ---------------------------------------------------------------- score
-struct Score { int ph = 0, cw = 0, practice = 0, pts = 0, mph = 0, mcw = 0; long long claimed = 0; };
-struct Tally { Score s; std::map<long long, Str> pts, mult; };   // for the list, by contact id
+struct Score {
+    std::map<Str, int> qsos;              // by mode group
+    std::map<Str, int> per;               // multipliers by mode group, when they count again on each mode
+    std::map<char, int> kinds;            // multipliers by kind; X: anything else
+    int practice = 0, mults = 0;
+    double pts = 0, factor = 1, bonus = 0;
+    Extras more, bonuses;                 // extra multipliers and bonus points
+    long long claimed = 0;
+    int all() const { int n = 0; for (auto& x : qsos) n += x.second; return n; }
+};
+struct Tally { Score s; std::map<long long, Str> pts, mult; std::set<Str> have; };   // for the list, by contact id
+char per_what(bool in) { return in || K.all_work ? K.per_in : K.per_out; }
+// the multipliers a contact brings: a place code, a country or something of the party's own, and where it counts again
+StrVec mult_keys(const Contact& c, const Station& st) {
+    StrVec v;
+    auto put = [&](const Str& code) { if (!has(K.no_mult, code)) v.push_back(code); };
+    if (!st.inside && !K.all_work) { if (c.kind == 'C') put(c.qth); }
+    else if (c.kind == 'C') {
+        if (counts_in('C')) put(c.qth);
+        if (K.own_state && counts_in('S')) put(place(c.qth)->state);
+        for (auto& x : K.with_county) put(x);
+    } else if (c.kind == 'D') {
+        if (K.dx == 1) put("DX");
+        if (K.dx == 2) put("country:" + c.country);
+    } else if (c.kind != 'G' && counts_in(c.kind)) put(K.dc_is_md && c.qth == "DC" ? Str("MD") : c.qth);
+    if (K.mults) K.mults(c, st, v);
+    const char how = per_what(st.inside);
+    const Str again = how == 'M' ? "|" + c.group : how == 'B' ? "|" + c.band : how == 'X' ? "|" + c.band + " " + c.group : Str();
+    for (auto& x : v) if (x.find('|') == Str::npos) x += again;
+    return v;
+}
+Str mult_name(const Str& key) {   // "MACO|CW" -> "Macomb on CW"
+    size_t bar = key.find('|');
+    Str code = key.substr(0, bar);
+    auto* p = place(code);
+    Str n = p ? p->name : code.substr(code.find(':') == Str::npos ? 0 : code.find(':') + 1);
+    return bar == Str::npos || bar + 1 == key.size() ? n : n + " on " + key.substr(bar + 1);
+}
+Contact contact_of(const Row& q) {
+    Contact c;
+    c.call = u::upper(u::get(q, "call"));
+    c.qth = qth_of(q);
+    c.mine = loc_of(q);
+    c.band = u::get(q, "band");
+    c.mode = mode_of(q);
+    c.group = mode_group(c.mode);
+    if (auto* p = place(c.qth)) c.kind = p->kind;
+    if (c.kind == 'D') c.country = country_of(q);
+    c.when = qso_time(q);
+    return c;
+}
+// what is scored by itself and then added: each county of a mobile, or a part the party makes; usually ""
+Str part_of(const Contact& c, const Station& st) { return K.by_county && st.inside && st.moving ? c.mine : K.part ? K.part(c) : Str(); }
 Tally tally(const std::vector<Row>& rows, const Event& ev) {
     Tally t;
+    const Station st = my_station();
     std::vector<const Row*> v;
     for (auto& q : rows) v.push_back(&q);
     std::stable_sort(v.begin(), v.end(), [](const Row* a, const Row* b) { return qso_time(*a) < qso_time(*b); });
-    std::set<Str> seen, mults;
+    std::set<Str> seen, dx;
+    Contacts good;
+    std::map<Str, std::pair<double, int>> part;   // points and multipliers of each county, when they are scored apart
     for (auto* p : v) {
         const Row& q = *p;
         long long id = u::to_int(u::get(q, "id")).value_or(0);
-        int64_t when = qso_time(q);
-        if (when < ev.start || when > ev.end) { t.s.practice++; t.pts[id] = "practice"; continue; }
-        Str g = group_of(q), qth = qth_of(q);
-        if (g.empty() || !workable(qth) || !band_ok(u::get(q, "band"))) { t.pts[id] = "0"; continue; }
+        if (!ev.in(qso_time(q))) { t.s.practice++; t.pts[id] = "practice"; continue; }
+        Contact c = contact_of(q);
+        if (c.group.empty() || !workable(c.qth) || !band_ok(c.band)) { t.pts[id] = "0"; continue; }
         // a station counts once per band and mode, again from each county (theirs or yours)
-        if (!seen.insert(u::upper(u::get(q, "call")) + "|" + u::get(q, "band") + "|" + g + "|" + qth + "|" + loc_of(q)).second) { t.pts[id] = "dupe 0"; continue; }
-        (g == "PH" ? t.s.ph : t.s.cw)++;
-        t.s.pts += points(g);
-        t.pts[id] = std::to_string(points(g));
-        if (mults.insert(g + qth).second) { (g == "PH" ? t.s.mph : t.s.mcw)++; t.mult[id] = "new"; }
+        if (!seen.insert(c.call + "|" + c.band + "|" + c.group + "|" + c.qth + "|" + c.mine).second) { t.pts[id] = "dupe 0"; continue; }
+        double pts = 0;
+        for (auto& g : K.groups) if (g.name == c.group) pts = g.points;
+        if (K.points) pts = K.points(c, st, pts);
+        t.s.qsos[c.group]++;
+        t.s.pts += pts;
+        t.pts[id] = u::fmt("%g", pts);
+        const Str label = part_of(c, st);
+        auto& here = part[label];
+        here.first += pts;
+        for (auto& k : mult_keys(c, st)) {
+            const Str key = label.empty() ? k : label + ">" + k;
+            if (t.have.count(key) || (K.max_in && st.inside && here.second >= K.max_in)) continue;
+            if (K.dx_max && u::starts(k, "country:")) {
+                if ((int)dx.size() >= K.dx_max && !dx.count(k)) continue;
+                dx.insert(k);
+            }
+            t.have.insert(key);
+            t.mult[id] = "new";
+            t.s.mults++;
+            here.second++;
+            if (per_what(st.inside) == 'M') t.s.per[c.group]++;
+            auto* pl = place(k.substr(0, k.find('|')));
+            t.s.kinds[pl ? pl->kind : u::starts(k, "country:") ? 'D' : 'X']++;
+        }
+        good.push_back(std::move(c));
     }
-    t.s.claimed = (long long)t.s.pts * (t.s.mph + t.s.mcw);
+    if (K.more_mults) K.more_mults(good, st, t.s.more);
+    for (auto& x : t.s.more) { t.s.mults += (int)x.points; part[Str()].second += (int)x.points; }
+    if (K.bonus) K.bonus(good, st, t.s.bonuses);
+    for (auto& x : t.s.bonuses) t.s.bonus += x.points;
+    if (auto* p = power()) t.s.factor *= p->factor;
+    t.s.factor *= category().factor;
+    double sum = 0;
+    for (auto& [k, x] : part) sum += x.second || !K.points_alone ? x.first * x.second : x.first;
+    t.s.claimed = (long long)(sum * t.s.factor + t.s.bonus + 0.5);
     return t;
 }
 
@@ -433,11 +688,22 @@ public:
         row("Your station is", side_, edit_w(18) + S(18));
         loc_ = combo({}, false);
         row("Your QTH", loc_, S(300), "sent in your exchange");
+        if (K.name) {
+            Str n = u::upper(u::trim(u::get(s, "my_name")));
+            name_ = edit(u::get(s, K.key("name"), n.substr(0, n.find(' '))), ES_UPPERCASE);
+            row("Your name", name_, edit_w(12), "sent in your exchange");
+        }
         fill_places();
         StrVec cats;
         for (auto& c : K.categories) cats.push_back(c.text);
         cat_ = combo(cats, false, category().text);
         row("Category", cat_, S(300));
+        if (!K.powers.empty()) {
+            StrVec pw;
+            for (auto& p : K.powers) pw.push_back(p.text);
+            pwr_ = combo(pw, false, power()->text);
+            row("Power", pwr_, S(300));
+        }
         club_ = edit(u::get(s, K.key("club")));
         row("Club", club_, S(300));
         ops_ = edit(u::get(s, K.key("ops")));
@@ -464,10 +730,11 @@ public:
 
 private:
     std::function<void()> done_;
-    HWND year_, call_, side_, loc_, cat_, club_, ops_, soap_, ini_;
+    HWND year_, call_, side_, loc_, name_ = nullptr, cat_, pwr_ = nullptr, club_, ops_, soap_, ini_;
     bool in_state() { return u::starts(combo_text(side_), "in "); }
     void fill_places() {
-        Str st = u::upper(u::get(host::settings, "my_state")), now = my_loc();
+        StrVec mine = parts_of(my_loc());
+        Str st = u::upper(u::get(host::settings, "my_state")), now = mine.empty() ? Str() : mine[0];
         if (now.empty() && !in_state()) now = st;
         StrVec v;
         Str pick;
@@ -480,17 +747,23 @@ private:
         Str call = u::upper(u::trim(text(call_))), ini = u::upper(u::trim(text(ini_))), loc = combo_text(loc_), cat;
         if (!call_valid(call)) { warn(this, "Enter the callsign used for the event."); return; }
         loc = loc.substr(0, loc.find(' '));
-        if (!place(loc)) { warn(this, in_state() ? "Choose your county." : "Choose your state or province, or DX."); return; }
+        if (!place(loc)) { warn(this, in_state() ? "Choose your " + K.unit + "." : K.states.empty() ? Str("Choose your state or province, or DX.") : Str("Choose your section, or DX.")); return; }
+        StrVec was = parts_of(my_loc());
+        if (!was.empty() && was[0] == loc) loc = my_loc();   // still on the county line
+        if (name_ && u::trim(text(name_)).empty()) { warn(this, "Enter the name you send."); return; }
         for (char ch : ini) if (!isalnum((unsigned char)ch)) { warn(this, "Operator initials: letters or digits, for example DMP."); return; }
         for (auto& c : K.categories) if (combo_text(cat_) == c.text) cat = c.key;
-        host::save({{K.key("year"), combo_text(year_)},
+        Settings v = {{K.key("year"), combo_text(year_)},
                     {K.key("call"), call == u::upper(u::trim(u::get(host::settings, "station_callsign"))) ? Str() : call},
                     {K.key("loc"), loc},
                     {K.key("cat"), cat},
                     {K.key("club"), u::trim(text(club_))},
                     {K.key("ops"), u::upper(u::trim(text(ops_)))},
                     {K.key("soapbox"), u::trim(text(soap_))},
-                    {"op_initials", ini}});
+                    {"op_initials", ini}};
+        if (name_) v[K.key("name")] = u::upper(u::trim(text(name_)));
+        if (pwr_) for (auto& p : K.powers) if (combo_text(pwr_) == p.text) v[K.key("pwr")] = Str(1, p.key);
+        host::save(v);
         auto d = done_;
         close();
         if (d) d();
@@ -529,12 +802,24 @@ public:
         row("Band", band_, edit_w(6) + S(18));
         freq_ = edit(u::get(q_, "freq"));
         row("Freq (MHz)", freq_, edit_w(10));
-        mode_ = combo({"SSB", "CW"}, false, group_name(group_of(q_)));
+        mode_ = combo(K.modes, false, shown_mode(mode_of(q_)));
         row("Mode", mode_, edit_w(8) + S(18));
-        rsts_ = edit(u::get(q_, "rst_sent"));
-        row("RST sent", rsts_, edit_w(5));
-        rstr_ = edit(u::get(q_, "rst_rcvd"));
-        row("RST rcvd", rstr_, edit_w(5));
+        if (K.rst) {
+            rsts_ = edit(u::get(q_, "rst_sent"));
+            row("RST sent", rsts_, edit_w(5));
+            rstr_ = edit(u::get(q_, "rst_rcvd"));
+            row("RST rcvd", rstr_, edit_w(5));
+        }
+        if (K.serial) {
+            nrs_ = edit(u::get(q_, "stx"), ES_NUMBER);
+            row("Number sent", nrs_, edit_w(6));
+            nrr_ = edit(u::get(q_, "srx"), ES_NUMBER);
+            row("Number rcvd", nrr_, edit_w(6));
+        }
+        if (K.name) {
+            name_ = edit(u::get(q_, "name"), ES_UPPERCASE);
+            row("Name", name_, edit_w(14));
+        }
         pwr_ = edit(u::get(q_, "tx_pwr"));
         row("Power (W)", pwr_, edit_w(5));
         op_ = edit(u::get(q_, "n3fjp_initials"), ES_UPPERCASE);
@@ -564,21 +849,24 @@ private:
     long long id_ = 0;
     std::function<Str(long long, const Row&)> dupe_;
     std::function<void()> saved_;
-    HWND date_, time_, call_, qth_, mine_ = nullptr, band_, freq_, mode_, rsts_, rstr_, pwr_, op_, notes_;
+    HWND date_, time_, call_, qth_, mine_ = nullptr, band_, freq_, mode_, rsts_ = nullptr, rstr_ = nullptr, nrs_ = nullptr, nrr_ = nullptr, name_ = nullptr, pwr_, op_, notes_;
     void save() {
         Str d = parse_date(text(date_)), t = parse_time(text(time_));
-        Str call = u::upper(u::trim(text(call_))), qth = u::upper(u::trim(combo_text(qth_)));
+        Str call = u::upper(u::trim(text(call_))), qth = as_listed(call, combo_text(qth_));
         Str band = combo_text(band_), mode = u::upper(u::trim(combo_text(mode_))), f = u::trim(text(freq_));
         if (d.empty()) { warn(this, "Date: for example 2027-04-17."); SetFocus(date_); return; }
         if (t.empty()) { warn(this, "Time: UTC, for example 16:05."); SetFocus(time_); return; }
         Str p = contact_problem(call, qth, band, f, mode, my_call());
+        if (p.empty() && parts_of(qth).size() > 1) p = "One " + K.unit + " in each contact of the list.";
         if (!p.empty()) { warn(this, p); return; }
         for (char ch : u::trim(text(op_))) if (!isalnum((unsigned char)ch)) { warn(this, "Operator initials: letters or digits."); return; }
         auto mp = mode_to_adif(mode);
         Row v = {{"qso_date", d}, {"time_on", t}, {"call", call}, {"srx_string", qth},
-                 {"band", band}, {"freq", f}, {"mode", mp.mode}, {"submode", mp.submode}, {"rst_sent", u::trim(text(rsts_))},
-                 {"rst_rcvd", u::trim(text(rstr_))}, {"tx_pwr", u::trim(text(pwr_))}, {"n3fjp_initials", u::upper(u::trim(text(op_)))},
+                 {"band", band}, {"freq", f}, {"mode", mp.mode}, {"submode", mp.submode}, {"tx_pwr", u::trim(text(pwr_))}, {"n3fjp_initials", u::upper(u::trim(text(op_)))},
                  {"notes", u::trim(text(notes_))}};
+        if (rsts_) { v["rst_sent"] = u::trim(text(rsts_)); v["rst_rcvd"] = u::trim(text(rstr_)); }
+        if (nrs_) { v["stx"] = u::trim(text(nrs_)); v["srx"] = u::trim(text(nrr_)); }
+        if (name_) v["name"] = u::trim(text(name_));
         if (mine_) { v["stx_string"] = combo_text(mine_); if (is_county(v["stx_string"])) v["my_cnty"] = adif_county(v["stx_string"]); }
         Row x = q_;
         for (auto& [k, val] : v) x[k] = val;
@@ -587,7 +875,7 @@ private:
             for (auto k : {"state", "cnty", "qth", "gridsquare", "lat", "lon"}) if (u::get(x, k) != u::get(q_, k)) v[k] = u::get(x, k);
         }
         Str dup = dupe_(id_, x);
-        if (!dup.empty()) { warn(this, dup + ".\n\nA station counts once per band and mode, and again after moving to another county."); return; }
+        if (!dup.empty()) { warn(this, dup + ".\n\nA station counts once per band and mode, and again after moving to another " + K.unit + "."); return; }
         try {
             log_->update(id_, v, "edit of " + u::get(q_, "call"));
         } catch (host::Offline&) {
@@ -634,18 +922,25 @@ public:
         field("Callsign", call_, edit_w(10) + S(20));
         codes_ = workable_codes();
         qth_ = combo(codes_, true);
-        field(inside_state() ? "QTH" : "County", qth_, edit_w(6) + S(18));
+        const int code_w = edit_w(K.line_max > 1 ? 9 : 6) + S(18);
+        const Str unit = Str(1, (char)toupper(K.unit[0])) + K.unit.substr(1);
+        field(all_places() ? "QTH" : unit.size() > 8 ? Str("QTH") : unit, qth_, code_w);
+        if (K.name) { name_ = edit("", ES_UPPERCASE); field("Name", name_, edit_w(9)); }
+        if (K.serial) { nrr_ = edit("", ES_NUMBER); field("Nr rcvd", nrr_, edit_w(5)); }
         band_ = combo(K.bands, false, "20m", [this]() { band_picked(); });
         field("Band", band_, edit_w(6) + S(18));
         freq_ = edit("");
         field("Freq (MHz)", freq_, edit_w(9));
-        mode_ = combo({"SSB", "CW"}, false, "SSB", [this]() { mode_picked(); });
-        field("Mode", mode_, edit_w(5) + S(18));
-        rsts_ = edit("59");
-        field("Sent", rsts_, edit_w(4));
-        rstr_ = edit("59");
-        field("Rcvd", rstr_, edit_w(4));
-        pwr_ = edit(Str(category().key) == "SO-QRP" ? "5" : u::get(host::settings, "tx_pwr", "100"), ES_NUMBER);
+        mode_ = combo(K.modes, false, K.modes[0], [this]() { mode_picked(); });
+        field("Mode", mode_, edit_w(K.modes.size() > 2 ? 6 : 5) + S(18));
+        if (K.rst) {
+            rsts_ = edit("59");
+            field("Sent", rsts_, edit_w(4));
+            rstr_ = edit("59");
+            field("Rcvd", rstr_, edit_w(4));
+        }
+        if (K.serial) { nrs_ = edit("", ES_NUMBER); field("Nr sent", nrs_, edit_w(5)); }
+        pwr_ = edit(Str(category().key) == "SO-QRP" || (power() && power()->key == 'Q') ? "5" : u::get(host::settings, "tx_pwr", "100"), ES_NUMBER);
         field("Power (W)", pwr_, edit_w(5));
         op_ = edit(u::get(host::settings, "op_initials"), ES_UPPERCASE);
         SendMessageW(op_, EM_LIMITTEXT, 6, 0);
@@ -653,12 +948,12 @@ public:
         moving_ = moving();
         inside_ = inside_state();
         if (moving_) {   // mobile or rover: where you are now, sent and saved with each contact
-            here_ = combo(own_places(inside_), false, my_loc(), [this]() {
-                host::save({{K.key("loc"), combo_text(here_)}});
-                refresh();
-                tick();
+            here_ = combo(own_places(inside_), inside_ && K.line_max > 1, my_loc());
+            on_command(here_, [this](int code) {
+                if (code == CBN_SELCHANGE) after(1, [this]() { here_changed(); });
+                if (code == CBN_KILLFOCUS) here_changed();
             });
-            field(inside_ ? "My county" : "My QTH", here_, edit_w(6) + S(18));
+            field(inside_ && K.unit.size() <= 8 ? "My " + K.unit : Str("My QTH"), here_, code_w);
         }
         e->col_weight(c, 1);
         // Notes on its own line under the callsign
@@ -687,8 +982,16 @@ public:
         L->add(score_, 4, 0, S(500), line_h() + S(6), EW, 1, 1, {0, S(6), 0, S(2)});
         list_.attach(this, listview());
         list_.then_by[0] = 1;   // by date and time
-        list_.columns({"Date", "UTC", "Call", "QTH", "Band", "Mode", "Freq", "Sent", "Rcvd", "My QTH", "W", "Op", "Points", "Mult", "Notes"},
-                      {84, 48, 96, 56, 54, 52, 74, 44, 44, 62, 40, 46, 60, 44, 180});
+        {
+            StrVec t = {"Date", "UTC", "Call", "QTH", "Band", "Mode", "Freq"};
+            std::vector<int> w = {84, 48, 96, 56, 54, 52, 74};
+            auto col = [&](const char* n, int px) { t.push_back(n); w.push_back(px); };
+            if (K.rst) { col("Sent", 44); col("Rcvd", 44); }
+            if (K.serial) { col("Nr sent", 56); col("Nr rcvd", 56); }
+            if (K.name) col("Name", 80);
+            col("My QTH", 62); col("W", 40); col("Op", 46); col("Points", 60); col("Mult", 44); col("Notes", 180);
+            list_.columns(t, w);
+        }
         L->add(list_.hwnd, 5, 0, S(500), small_ ? S(120) : S(200), NSEW);
         // menus in place of the buttons that were under the list
         {
@@ -699,6 +1002,8 @@ public:
                 on_menu(id, fn);
             };
             item(fm, 101, "Event settings...", [this]() { new EventSettings(this, [this]() { settings_saved(); }); });
+            AppendMenuW(fm, MF_SEPARATOR, 0, nullptr);
+            item(fm, 106, "Score details...", [this]() { score_details(); });
             AppendMenuW(fm, MF_SEPARATOR, 0, nullptr);
             item(fm, 102, "Export Cabrillo...", [this]() { export_file(true); });
             item(fm, 103, "Export ADIF...", [this]() { export_file(false); });
@@ -734,10 +1039,13 @@ public:
         R->row_weight(1, 1);
         Grid* fr = R->add_grid(0, 0, EW);
         fr->hgap = S(6);
-        fr->add(label("County map", f_bold, SS_CENTERIMAGE), 0, 0, text_w("County map", f_bold) + S(8), edit_h(), W_);
+        const Str map_name = unit + " map";
+        fr->add(label(map_name, f_bold, SS_CENTERIMAGE), 0, 0, text_w(map_name, f_bold) + S(8), edit_h(), W_);
         fr->col_weight(1, 1);
         fr->add(label("Mode", nullptr, SS_CENTERIMAGE), 0, 6, text_w("Mode") + S(2), edit_h(), E_, 1, 1, {S(6), 0, 0, 0});
-        map_mode_ = combo({"Both modes", "CW", "SSB"}, false, "Both modes", [this]() { update_map(); });
+        StrVec by_mode = {K.groups.size() == 2 ? "Both modes" : "All modes"};
+        for (auto& g : K.groups) by_mode.push_back(g.name);
+        map_mode_ = combo(by_mode, false, by_mode[0], [this]() { update_map(); });
         fr->add(map_mode_, 0, 7, edit_w(11) + S(18), edit_h(), E_);
         fr->add(label("Band", nullptr, SS_CENTERIMAGE), 0, 2, text_w("Band") + S(2), edit_h(), E_);
         StrVec bands = {"All bands"};
@@ -750,14 +1058,16 @@ public:
         map_.create(this);
         map_.on_pick = [this](const Str& code) { pick(code); };
         R->add(map_.hwnd, 1, 0, RW, small_ ? S(250) : S(430), NSEW, 1, 1, {0, S(4), 0, 0});
-        detail_ = label("Click a county for the stations worked there.", nullptr, SS_NOPREFIX | SS_ENDELLIPSIS);
+        detail_ = label("Click a " + K.unit + " for the stations worked there.", nullptr, SS_NOPREFIX | SS_ENDELLIPSIS);
         R->add(detail_, 2, 0, RW, line_h() + S(4), EW, 1, 1, {0, S(4), 0, 0});
         worked_lbl_ = label("", f_bold, SS_NOPREFIX | SS_ENDELLIPSIS);
         R->add(worked_lbl_, 3, 0, RW, line_h(f_bold) + S(4), EW, 1, 1, {0, S(6), 0, S(2)});
         block_.create(this);
         block_.on_pick = [this](const Str& code) { pick(code); };
         block_.compact = small_;
-        R->add(block_.hwnd, 4, 0, RW, block_.height_for(RW), EW);
+        const int tall = block_.height_for(RW), room = small_ ? S(170) : S(230);   // a longer list scrolls
+        if (tall > room) SetWindowLongPtrW(block_.hwnd, GWL_STYLE, GetWindowLongPtrW(block_.hwnd, GWL_STYLE) | WS_VSCROLL);
+        R->add(block_.hwnd, 4, 0, RW, std::min(tall, room), EW);
 
         // as tall as the map column needs (the checklist is at the bottom); Window::show then keeps it on the screen
         {
@@ -782,10 +1092,11 @@ public:
                     if (i >= 0 && i < (int)codes_.size()) v = codes_[i];
                 }
                 check_dupe(&v);
-                if (workable(v) && v != sel_) pick(v);
+                v = as_listed(u::upper(u::trim(text(call_))), v);
+                if (place(v) && workable(v) && place(v)->kind != 'G' && v != sel_) pick(v);
             }
             if (code == CBN_KILLFOCUS) {
-                Str v = u::upper(u::trim(combo_text(qth_)));
+                Str v = as_listed(u::upper(u::trim(text(call_))), combo_text(qth_));
                 if (v != combo_text(qth_)) set_text(qth_, v);
                 check_dupe();
             }
@@ -846,7 +1157,10 @@ private:
     Row found_;          // what the lookup found for found_call_
     Str found_call_;
     int lk_seq_ = 0;
-    HWND head_, call_, qth_, band_, freq_, mode_, rsts_, rstr_, pwr_, op_, notes_, info_, log_btn_, score_;
+    HWND head_, call_, qth_, band_, freq_, mode_, pwr_, op_, notes_, info_, log_btn_, score_;
+    HWND rsts_ = nullptr, rstr_ = nullptr, nrs_ = nullptr, nrr_ = nullptr, name_ = nullptr;   // those the exchange has
+    std::set<Str> have_;                 // the multipliers so far
+    Tally tally_;
     Str main_freq_, main_mode_;
     bool really_close_ = false;
 
@@ -867,6 +1181,7 @@ private:
             int64_t now = u::to_epoch(u::utc_now());
             ev_.start = now - 3600;
             ev_.end = now + 86400;
+            ev_.on = {{ev_.start, ev_.end}};
         }
         log_.reset();
         log_ = std::make_unique<host::Log>(ev_.name());
@@ -888,10 +1203,52 @@ private:
             return m >= 1440 ? u::fmt("%lld d %lld h", m / 1440, (m % 1440) / 60) : u::fmt("%lld h %02lld min", m / 60, m % 60);
         };
         if (now < ev_.start) when = "starts in " + span(ev_.start - now) + " - contacts now are practice";
-        else if (now <= ev_.end) when = "ON THE AIR - " + span(ev_.end - now) + " left";
+        else if (now <= ev_.end) {
+            for (auto& p : ev_.on) {
+                if (now > p.second) continue;
+                when = now >= p.first ? "ON THE AIR - " + span(p.second - now) + " left" : "break - starts again in " + span(p.first - now);
+                break;
+            }
+        }
         else when = "over - logs are due by " + due(ev_);
-        set_text(head_, my_call() + "   sends  " + (mode_group(combo_text(mode_)) == "CW" ? "599 " : "59 ") + my_loc() + "      " + ev_.when() + "      " + when);
+        set_text(head_, my_call() + "   sends  " + exchange(combo_text(mode_), nrs_ ? u::trim(text(nrs_)) : Str(), my_loc(), " ") + "      " + ev_.when() + "      " + when);
         follow_main(false);
+    }
+    // what the station sends: report, number, name and place, as far as the party asks for them
+    Str exchange(const Str& mode, const Str& nr, const Str& loc, const Str& gap) {
+        StrVec v;
+        if (K.rst) v.push_back(default_rst(mode));
+        if (K.serial) v.push_back(nr.empty() ? "nr" : nr);
+        if (K.name) v.push_back(my_name());
+        v.push_back(has(K.grid_modes, u::upper(mode)) ? u::upper(u::get(host::settings, "my_gridsquare")).substr(0, 4) : loc);
+        return u::join(v, gap);
+    }
+    static Str my_name() {
+        Str n = u::upper(u::trim(u::get(host::settings, "my_name")));
+        return u::get(host::settings, K.key("name"), n.substr(0, n.find(' ')));
+    }
+    void here_changed() {   // a station on the move is somewhere else now, or on a county line
+        Str v = u::upper(u::trim(combo_text(here_)));
+        if (v == my_loc()) return;
+        StrVec p = parts_of(v), all = own_places(inside_);
+        if (inside_ && !K.short_code.empty()) for (auto& x : p) if (!place(x) && place(K.short_code + x)) x = K.short_code + x;
+        bool ok = !p.empty() && (int)p.size() <= std::max(1, K.line_max);
+        for (auto& x : p) if (!has(all, x)) ok = false;
+        if (!ok) {
+            set_combo(here_, my_loc());
+            host::status(K.brief + ": " + v + " is not on the list; you are still in " + my_loc() + ".");
+            return;
+        }
+        host::save({{K.key("loc"), u::join(p, "/")}});
+        set_combo(here_, my_loc());
+        refresh();
+        tick();
+    }
+    int next_number() {   // after the highest sent; practice contacts have their own count
+        const bool now = ev_.in(u::to_epoch(u::utc_now()));
+        long long n = 0;
+        for (auto& q : rows_) if (ev_.in(qso_time(q)) == now) n = std::max(n, u::to_int(u::get(q, "stx")).value_or(0));
+        return (int)n + 1;
     }
     // the main window's frequency and mode follow the radio: use them here too, unless typed over
     void follow_main(bool first) {
@@ -906,7 +1263,7 @@ private:
         }
         if (first || m != main_mode_) {
             main_mode_ = m;
-            if (!mode_group(m).empty() && GetFocus() != mode_) { set_combo(mode_, group_name(mode_group(m))); mode_picked(); }
+            if (!mode_group(m).empty() && GetFocus() != mode_) { set_combo(mode_, shown_mode(m)); mode_picked(); }
         }
         if (!first) check_dupe();
     }
@@ -916,10 +1273,7 @@ private:
         check_dupe();
     }
     void mode_picked() {
-        Str g = mode_group(combo_text(mode_));
-        Str rst = g == "PH" ? "59" : "599";
-        set_text(rsts_, rst);
-        set_text(rstr_, rst);
+        if (rsts_) for (HWND h : {rsts_, rstr_}) set_text(h, default_rst(combo_text(mode_)));
         check_dupe();
     }
     // Space moves on, as in other contest loggers
@@ -941,6 +1295,8 @@ private:
         if (call.size() >= 3 && u::trim(combo_text(qth_)).empty()) {
             Str at = usual_qth(call);
             if (!at.empty()) { set_text(qth_, at); auto_call_ = call; auto_qth_ = at; }
+            if (name_ && u::trim(text(name_)).empty())
+                for (auto& q : rows_) if (u::upper(u::get(q, "call")) == call) { set_text(name_, u::upper(u::get(q, "name"))); break; }
         }
         check_dupe();
         if (call != found_call_) { found_.clear(); found_call_.clear(); set_text(found_lbl_, ""); }
@@ -949,7 +1305,7 @@ private:
     }
     // where a station was worked from in this log; "" when not worked, or when it moves (a mobile or rover)
     Str usual_qth(const Str& call) {
-        if (u::ends(call, "/M") || u::ends(call, "/R")) return "";
+        if (on_the_move(call)) return "";
         Str at;
         for (auto& q : rows_) {
             if (u::upper(u::get(q, "call")) != call) continue;
@@ -1000,16 +1356,26 @@ private:
         if (!sources.empty()) parts.push_back("(" + sources + ")");
         set_text(found_lbl_, u::join(parts, "  -  "));
     }
-    bool in_event(int64_t t) const { return t >= ev_.start && t <= ev_.end; }
+    bool in_event(int64_t t) const { return ev_.in(t); }
     // "" or why this contact would be a dupe. A station that moved to another county counts again, and so do all when you move.
     Str dupe_of(const Str& call, const Str& band, const Str& g, const Str& qth, const Str& mine, long long skip_id = -1, int64_t when = 0) {
         if (!in_event(when ? when : u::to_epoch(u::utc_now()))) return "";   // practice: no dupe check
         for (auto& q : rows_) {
             if (!in_event(qso_time(q)) || (skip_id >= 0 && u::to_int(u::get(q, "id")).value_or(0) == skip_id)) continue;
             if (u::upper(u::get(q, "call")) == call && u::get(q, "band") == band && group_of(q) == g && qth_of(q) == qth && loc_of(q) == mine)
-                return "DUPE: " + call + " (" + qth + ") was worked on " + band + " " + group_name(g) + " at " + fmt_time(u::get(q, "time_on")) + "Z";
+                return "DUPE: " + call + " (" + qth + ") was worked on " + band + " " + g + " at " + fmt_time(u::get(q, "time_on")) + "Z";
         }
         return "";
+    }
+    // the same for contacts across a county line: a dupe only when every pair of counties is one
+    Str all_dupes(const Str& call, const Str& band, const Str& g, const Str& qth) {
+        Str first;
+        for (auto& a : parts_of(qth)) for (auto& b : parts_of(my_loc())) {
+            Str d = dupe_of(call, band, g, a, b);
+            if (d.empty()) return "";
+            if (first.empty()) first = d;
+        }
+        return first;
     }
     // "" or why this may be a dupe although it can be logged: the same station in another county or with another prefix or
     // suffix, or, while practicing, a practice contact on the same band and mode
@@ -1018,19 +1384,19 @@ private:
         for (auto& q : rows_) {
             Str c = u::upper(u::get(q, "call"));
             if (in_event(qso_time(q)) == practice || base_call(c) != base_call(call) || u::get(q, "band") != band || group_of(q) != g ||
-                loc_of(q) != my_loc()) continue;
-            Str t = "Possible dupe: " + c + " (" + qth_of(q) + ") on " + band + " " + group_name(g);
+                !has(parts_of(my_loc()), loc_of(q))) continue;
+            Str t = "Possible dupe: " + c + " (" + qth_of(q) + ") on " + band + " " + g;
             if (practice) return t + " (practice) - OK to log";
-            return t + (qth == qth_of(q) ? " - OK to log" : " - OK only from a new county");
+            return t + (qth == qth_of(q) ? " - OK to log" : " - OK only from a new " + K.unit);
         }
         return "";
     }
     void check_dupe(const Str* typed = nullptr) {   // typed: what the QTH box is about to hold
         Str call = u::upper(u::trim(text(call_))), band = combo_text(band_), g = mode_group(combo_text(mode_));
-        Str qth = typed ? *typed : u::upper(u::trim(combo_text(qth_)));
+        Str qth = as_listed(call, typed ? *typed : combo_text(qth_));
         Str msg, f = u::trim(text(freq_)), fb = freq_to_band(f);
         bool bad = false;
-        Str dupe = call.size() >= 3 ? dupe_of(call, band, g, qth, my_loc()) : Str();
+        Str dupe = call.size() >= 3 ? all_dupes(call, band, g, qth) : Str();
         Str maybe = call.size() >= 3 && dupe.empty() ? possible_dupe(call, band, g, qth) : Str();
         bool red = !maybe.empty() || !dupe.empty();
         if (red != call_red_) {
@@ -1039,8 +1405,10 @@ private:
             else { uncolor(call_); InvalidateRect(call_, nullptr, TRUE); }
         }
         bool at_qth = GetFocus() == qth_ || GetParent(GetFocus()) == qth_;
-        bool more = std::any_of(codes_.begin(), codes_.end(), [&](const Str& v) { return u::starts(v, qth); });   // still being typed
-        if (!qth.empty() && !workable(qth) && !(at_qth && more)) { msg = bad_qth(qth); bad = true; }
+        Str last = qth.substr(qth.rfind('/') == Str::npos ? 0 : qth.rfind('/') + 1);   // still being typed?
+        bool more = std::any_of(codes_.begin(), codes_.end(), [&](const Str& v) { return u::starts(v, last) || (!K.short_code.empty() && u::starts(v, K.short_code + last)); }) ||
+                    (!K.grid_modes.empty() && last.size() < 4 && !last.empty() && isalpha((unsigned char)last[0])) || (all_places() && last.size() == 1);
+        if (!qth.empty() && !good_qth(qth) && !(at_qth && more)) { msg = bad_qth(qth); bad = true; }
         else if (!f.empty() && fb != band) {
             msg = fb.empty() || band_ok(fb) ? "The frequency is not in the " + band + " band" : fb + " is not used in the " + K.title;
             bad = true;
@@ -1050,13 +1418,28 @@ private:
         else if (call.size() >= 3) {
             StrVec worked;
             for (auto& q : rows_)
-                if (u::upper(u::get(q, "call")) == call && in_event(qso_time(q))) worked.push_back(u::get(q, "band") + " " + group_name(group_of(q)));
+                if (u::upper(u::get(q, "call")) == call && in_event(qso_time(q))) worked.push_back(u::get(q, "band") + " " + group_of(q));
             msg = worked.empty() ? "New station" : "Worked on " + u::join(worked, ", ") + " - OK to log";
         }
-        if (!bad && workable(qth)) {
-            bool have = false;
-            for (auto& q : rows_) if (counts_now(q) && qth_of(q) == qth && group_of(q) == g) have = true;
-            if (!have) msg += (msg.empty() ? "" : "  -  ") + Str("NEW MULTIPLIER on ") + group_name(g) + ": " + place(qth)->name;
+        if (!bad && good_qth(qth) && call.size() >= 3) {
+            StrVec fresh;
+            const Station st = my_station();
+            for (auto& x : parts_of(qth)) {
+                Contact c;
+                c.call = call; c.qth = x; c.band = band; c.group = g; c.mode = combo_text(mode_);
+                c.mine = parts_of(my_loc()).empty() ? Str() : parts_of(my_loc())[0];
+                c.kind = place(x)->kind;
+                if (c.kind == 'D') c.country = country_of({{"call", call}});
+                c.when = u::to_epoch(u::utc_now());
+                const Str label = part_of(c, st);
+                for (auto& k : mult_keys(c, st)) {
+                    if (have_.count(label.empty() ? k : label + ">" + k)) continue;
+                    if (K.max_in && st.inside && tally_.s.mults >= K.max_in) continue;
+                    if (K.dx_max && c.kind == 'D' && tally_.s.kinds['D'] >= K.dx_max && per_what(st.inside) == '1') continue;
+                    fresh.push_back(mult_name(k));
+                }
+            }
+            if (!fresh.empty()) msg += (msg.empty() ? "" : "  -  ") + Str("NEW MULTIPLIER: ") + u::join(fresh, ", ");
         }
         set_text(info_, msg);
         if (bad) color(info_, RGB(0xFF, 0xFF, 0xFF), RGB(0xC0, 0x30, 0x30));
@@ -1064,7 +1447,7 @@ private:
         enable(log_btn_, !bad);
     }
     void clear() {
-        for (HWND h : {call_, notes_}) set_text(h, "");
+        for (HWND h : {call_, notes_, nrr_, name_}) if (h) set_text(h, "");
         auto_call_.clear();
         found_.clear();
         found_call_.clear();
@@ -1074,7 +1457,7 @@ private:
         SetFocus(call_);
     }
     void log_it() {
-        Str call = u::upper(u::trim(text(call_))), qth = u::upper(u::trim(combo_text(qth_)));
+        Str call = u::upper(u::trim(text(call_))), qth = as_listed(call, combo_text(qth_));
         Str band = combo_text(band_), mode = u::upper(u::trim(combo_text(mode_))), f = u::trim(text(freq_));
         Str g = mode_group(mode);
         auto fail = [&](const Str& m, HWND h) { warn(this, m); SetFocus(h); };
@@ -1085,9 +1468,11 @@ private:
             return fail(prob, h);
         }
         if (my_loc().empty()) return fail("Choose where you are first: File > Event settings.", call_);
+        if (nrr_ && u::trim(text(nrr_)).empty()) return fail("Enter the number they send.", nrr_);
+        if (name_ && u::trim(text(name_)).empty()) return fail("Enter the name they send.", name_);
         refresh();   // another computer may have just logged it
-        Str d = dupe_of(call, band, g, qth, my_loc());
-        if (!d.empty()) { check_dupe(); return fail(d + ".\n\nA station counts once per band and mode, and again after moving to another county.", call_); }
+        Str d = all_dupes(call, band, g, qth);
+        if (!d.empty()) { check_dupe(); return fail(d + ".\n\nA station counts once per band and mode, and again after moving to another " + K.unit + ".", call_); }
         auto mp = mode_to_adif(mode);
         Row q;
         q["call"] = call;
@@ -1097,29 +1482,38 @@ private:
         q["freq"] = f;
         q["mode"] = mp.mode;
         q["submode"] = mp.submode;
-        q["rst_sent"] = u::trim(text(rsts_));
-        q["rst_rcvd"] = u::trim(text(rstr_));
+        if (rsts_) { q["rst_sent"] = u::trim(text(rsts_)); q["rst_rcvd"] = u::trim(text(rstr_)); }
+        if (nrs_) { q["stx"] = u::trim(text(nrs_)); q["srx"] = u::trim(text(nrr_)); }
         q["tx_pwr"] = u::trim(text(pwr_));
-        q["srx_string"] = qth;
-        q["stx_string"] = my_loc();
         q["contest_id"] = K.id;
         q["station_callsign"] = my_call();
         if (!moving()) q["my_gridsquare"] = u::get(host::settings, "my_gridsquare");
-        if (is_county(my_loc())) { q["my_state"] = K.state; q["my_cnty"] = adif_county(my_loc()); }
-        else if (my_loc() != "DX") q["my_state"] = my_loc();
         q["n3fjp_initials"] = u::upper(u::trim(text(op_)));
         q["notes"] = u::trim(text(notes_));
         if (found_call_ == call)
             for (auto& k : FILL) if (!u::get(found_, k).empty()) q[k] = u::get(found_, k);
-        set_place(q, qth);
+        if (name_) q["name"] = u::trim(text(name_));
+        int added = 0;
         try {
-            log_->add(q);
+            for (auto& theirs : parts_of(qth)) for (auto& mine : parts_of(my_loc())) {   // several from a county line, one line each
+                if (!dupe_of(call, band, g, theirs, mine).empty()) continue;
+                Row x = q;
+                x["srx_string"] = theirs;
+                x["stx_string"] = mine;
+                auto* p = place(mine);
+                if (p->kind == 'C') { x["my_state"] = p->state; x["my_cnty"] = adif_county(mine); }
+                else if (p->kind == 'P' || (p->kind == 'S' && K.states.empty())) x["my_state"] = mine == "NF" || mine == "LB" ? Str("NL") : mine;
+                set_place(x, theirs);
+                if (place(theirs)->kind == 'D') for (auto& [k, v] : host::country(call)) if (k != "prefix" && u::get(x, k).empty()) x[k] = v;
+                log_->add(x);
+                added++;
+            }
         } catch (host::Offline&) {
             warn(this, "The server computer cannot be reached, so " + call + " was not logged. Write it down and log it when the "
                        "server is back.");
             return;
         }
-        host::status(K.brief + ": logged " + call + " " + qth + " on " + band + " " + group_name(g) +
+        host::status(K.brief + ": logged " + call + " " + qth + " on " + band + " " + g + (added > 1 ? " (" + std::to_string(added) + " contacts)" : Str()) +
                      (in_event(u::to_epoch(u::utc_now())) ? Str() : " (practice)"));
         clear();
         refresh();
@@ -1131,13 +1525,16 @@ private:
         std::vector<StrVec> out;
         std::vector<long long> ids;
         Tally t = tally(rows_, ev_);
+        have_ = t.have;
         for (auto& q : rows_) {
             long long id = u::to_int(u::get(q, "id")).value_or(0);
             ids.push_back(id);
-            out.push_back({fmt_date(u::get(q, "qso_date")), fmt_time(u::get(q, "time_on")), u::get(q, "call"), qth_of(q), u::get(q, "band"),
-                           adif_to_display_mode(u::get(q, "mode"), u::get(q, "submode")), u::get(q, "freq"), u::get(q, "rst_sent"),
-                           u::get(q, "rst_rcvd"), loc_of(q), u::get(q, "tx_pwr"), u::get(q, "n3fjp_initials"), t.pts[id], t.mult[id],
-                           u::get(q, "notes")});
+            StrVec r = {fmt_date(u::get(q, "qso_date")), fmt_time(u::get(q, "time_on")), u::get(q, "call"), qth_of(q), u::get(q, "band"), mode_of(q), u::get(q, "freq")};
+            if (K.rst) for (auto k : {"rst_sent", "rst_rcvd"}) r.push_back(u::get(q, k));
+            if (K.serial) for (auto k : {"stx", "srx"}) r.push_back(u::get(q, k));
+            if (K.name) r.push_back(u::get(q, "name"));
+            for (auto& x : {loc_of(q), u::get(q, "tx_pwr"), u::get(q, "n3fjp_initials"), t.pts[id], t.mult[id], u::get(q, "notes")}) r.push_back(x);
+            out.push_back(r);
         }
         list_.set_rows(out, ids);
         std::set<Str> ini;
@@ -1160,10 +1557,44 @@ private:
         set_combo(map_op_, ini.count(mop) ? mop : Str("All operators"));
         update_map();
         const Score& sc = t.s;
-        set_text(score_, u::fmt("CW %d  -  SSB %d   =   %d QSO points   x   %d multipliers (CW %d, SSB %d)   =   claimed score %s", sc.cw, sc.ph,
-                                sc.pts, sc.mcw + sc.mph, sc.mcw, sc.mph, u::commas(sc.claimed).c_str()) + (sc.practice ? "      Practice contacts: " + std::to_string(sc.practice) : Str()) +
-                             (host::server_lost() ? "      SERVER NOT REACHABLE" : Str()));
+        StrVec n, m;
+        for (auto& g : K.groups) {
+            auto count = [&](const std::map<Str, int>& x) { auto i = x.find(g.name); return g.name + " " + std::to_string(i == x.end() ? 0 : i->second); };
+            n.push_back(count(sc.qsos));
+            m.push_back(count(sc.per));
+        }
+        Str line = u::join(n, "  -  ") + "   =   " + u::fmt("%g", sc.pts) + " QSO points   x   " + std::to_string(sc.mults) + " multipliers";
+        if (per_what(inside_state()) == 'M' && sc.more.empty()) line += " (" + u::join(m, ", ") + ")";
+        if (sc.factor != 1) line += "   x   " + u::fmt("%g", sc.factor);
+        if (sc.bonus > 0) line += "   +   " + u::commas((long long)sc.bonus) + " bonus";
+        if (K.by_county && inside_state() && moving()) line = u::join(n, "  -  ") + "   =   " + u::fmt("%g", sc.pts) + " QSO points, scored by " + K.unit;
+        line += "   =   claimed score " + u::commas(sc.claimed);
+        if (sc.practice) line += "      Practice contacts: " + std::to_string(sc.practice);
+        if (host::server_lost()) line += "      SERVER NOT REACHABLE";
+        set_text(score_, line);
+        if (nrs_ && GetFocus() != nrs_) set_text(nrs_, std::to_string(next_number()));
+        tally_ = std::move(t);
         check_dupe();
+    }
+    void score_details() {
+        refresh();
+        const Score& sc = tally_.s;
+        const Str Units = Str(1, (char)toupper(K.units[0])) + K.units.substr(1);
+        Str o = "Contacts that count: " + std::to_string(sc.all()) + "\n";
+        for (auto& g : K.groups) if (sc.qsos.count(g.name)) o += "    " + g.name + ": " + std::to_string(sc.qsos.at(g.name)) + "\n";
+        o += "QSO points: " + u::fmt("%g", sc.pts) + "\n\nMultipliers: " + std::to_string(sc.mults) + "\n";
+        for (auto& [k, n] : sc.kinds)
+            o += "    " + (k == 'C' ? Units : k == 'S' ? (K.states.empty() ? Str("States") : Str("Sections")) : k == 'P' ? Str("Provinces and territories") : k == 'D' ? Str("DX") : Str("Others")) + ": " + std::to_string(n) + "\n";
+        for (auto& x : sc.more) o += "    " + x.text + ": " + u::fmt("%g", x.points) + "\n";
+        const char how = per_what(inside_state());
+        o += how == 'M' ? "    (counted again on each mode)\n" : how == 'B' ? "    (counted again on each band)\n" : how == 'X' ? "    (counted again on each band and mode)\n" : "    (each counted once)\n";
+        if (auto* p = power()) if (p->factor != 1) o += "Power, " + Str(p->text) + ": x " + u::fmt("%g", p->factor) + "\n";
+        if (category().factor != 1) o += "Category, " + Str(category().text) + ": x " + u::fmt("%g", category().factor) + "\n";
+        if (!sc.bonuses.empty()) o += "\nBonus points: " + u::commas((long long)sc.bonus) + "\n";
+        for (auto& x : sc.bonuses) o += "    " + x.text + ": " + u::fmt("%g", x.points) + "\n";
+        if (K.by_county && inside_state() && moving()) o += "\nEach " + K.unit + " is scored by itself, and the scores are added.\n";
+        o += "\nClaimed score: " + u::commas(sc.claimed);
+        info(this, o);
     }
     // contacts that count towards the map: the event's, or before the event the practice ones
     bool counts_now(const Row& q) const {
@@ -1175,34 +1606,50 @@ private:
         Str band = combo_text(map_band_), op = combo_text(map_op_), mode = combo_text(map_mode_);
         Str i = u::upper(u::get(q, "n3fjp_initials"));
         return counts_now(q) && (u::starts(band, "All") || band.empty() || u::get(q, "band") == band) &&
-               (u::starts(mode, "Both") || mode.empty() || group_name(group_of(q)) == mode) &&
+               (u::starts(mode, "Both") || u::starts(mode, "All") || mode.empty() || group_of(q) == mode) &&
                (u::starts(op, "All") || op.empty() || i == op || (i.empty() && op == "(none)"));
     }
     void update_map() {
         std::map<Str, int> n;
-        for (auto& q : rows_) if (on_map(q) && !group_of(q).empty()) n[qth_of(q)]++;
+        for (auto& q : rows_) {
+            if (!on_map(q) || group_of(q).empty()) continue;
+            Str at = qth_of(q);
+            auto* p = place(at);
+            if (!p) continue;
+            n[K.dc_is_md && at == "DC" ? Str("MD") : at]++;
+            if (p->kind == 'C' && K.own_state) n[p->state]++;
+            if (p->kind == 'C') for (auto& x : K.with_county) n[x]++;
+        }
         map_.set(n, sel_);
         block_.set(n, sel_);
-        int have[4] = {0, 0, 0, 0}, all[4] = {0, 0, 0, 0};
-        for (auto& c : codes_) {
-            int k = (int)Str("CSPD").find(place(c)->kind);
-            all[k]++;
-            if (n.count(c)) have[k]++;
+        StrVec said;
+        std::map<char, std::pair<int, int>> have;
+        for (auto& p : places()) {
+            if (p.kind == 'S' && ((own_state(p.code) && !K.own_state) || (K.dc_is_md && p.code == "DC"))) continue;
+            if (has(K.no_mult, p.code)) continue;
+            have[p.kind].second++;
+            if (n.count(p.code)) have[p.kind].first++;
         }
-        Str t = u::fmt("Worked: %d of %d counties", have[0], all[0]);
-        if (all[1]) t += u::fmt(", %d of %d states and DC, %d of %d provinces, DX %s", have[1], all[1], have[2], all[2], have[3] ? "yes" : "no");
-        set_text(worked_lbl_, t);
+        auto of = [&](char k, const Str& what) { said.push_back(std::to_string(have[k].first) + " of " + std::to_string(have[k].second) + " " + what); };
+        of('C', K.units);
+        if (all_places()) {
+            if (counts_in('S')) of('S', K.states.empty() ? (K.dc_is_md ? "states" : "states and DC") : "sections");
+            if (counts_in('P')) of('P', "provinces");
+            if (have.count('R')) of('R', "regions");
+            if (K.dx) said.push_back(Str("DX ") + (have['D'].first ? "yes" : "no"));
+        }
+        set_text(worked_lbl_, "Worked: " + u::join(said, ", "));
         if (!sel_.empty()) show_detail();
     }
     void pick(const Str& code) {
         sel_ = code;
         update_map();
-        if (code.empty()) set_text(detail_, "Click a county for the stations worked there.");
+        if (code.empty()) set_text(detail_, "Click a " + K.unit + " for the stations worked there.");
     }
     void show_detail() {
         StrVec who;
         for (auto& q : rows_)
-            if (on_map(q) && qth_of(q) == sel_) who.push_back(u::get(q, "call") + " " + u::get(q, "band") + " " + group_name(group_of(q)));
+            if (on_map(q) && qth_of(q) == sel_) who.push_back(u::get(q, "call") + " " + u::get(q, "band") + " " + group_of(q));
         set_text(detail_, sel_ + " - " + place(sel_)->name + ":  " + (who.empty() ? Str("not worked yet") : u::join(who, ", ")));
     }
     void edit_sel() {
@@ -1283,7 +1730,7 @@ private:
         Str call = my_call();
         if (rows.empty() && !ask(this, "There are no contacts from the event period (practice contacts are left out). Export anyway?")) return;
         Str fname = u::replace_all(call, "/", "-") + (cabrillo ? ".log" : ".adi");
-        Str path = save_file(this, (cabrillo ? "Export Cabrillo for " : "Export ADIF for ") + K.site,
+        Str path = save_file(this, (cabrillo ? "Export Cabrillo for the " : "Export ADIF for the ") + K.title,
                              cabrillo ? "Cabrillo|*.log;*.txt|All|*.*" : "ADIF|*.adi|All|*.*", cabrillo ? "log" : "adi", fname);
         if (path.empty()) return;
         try {
@@ -1295,30 +1742,57 @@ private:
                 Str o = "START-OF-LOG: 3.0\r\n";
                 o += "CONTEST: " + K.id + "\r\n";
                 o += "CALLSIGN: " + call + "\r\n";
-                o += "LOCATION: " + (inside_state() ? K.state : my_loc()) + "\r\n";
-                for (auto& x : u::split(category().cabrillo, '|', true)) o += x + "\r\n";
+                const Str at = parts_of(my_loc()).empty() ? Str() : parts_of(my_loc())[0];
+                o += "LOCATION: " + (is_county(at) && !K.county_location ? place(at)->state : at) + "\r\n";
+                std::set<Str> used;
+                for (auto& q : rows) used.insert(group_of(q));
+                used.erase("");
+                const Str cat_mode = used.size() != 1 ? Str("MIXED") : *used.begin() == "CW" ? Str("CW") : *used.begin() == "Phone" || *used.begin() == "SSB" ? Str("SSB") : Str("DIGI");
+                if (K.header) for (auto& x : K.header(my_station(), cat_mode)) o += x + "\r\n";
+                else {
+                    for (auto& x : u::split(category().cabrillo, '|', true)) o += x + "\r\n";
+                    if (auto* p = power()) o += Str(p->cabrillo) + "\r\n";
+                    if (K.mode_line) o += "CATEGORY-MODE: " + cat_mode + "\r\nCATEGORY-BAND: ALL\r\n";
+                }
                 o += "CLAIMED-SCORE: " + std::to_string(sc.claimed) + "\r\n";
                 if (!u::get(s, K.key("club")).empty()) o += "CLUB: " + u::get(s, K.key("club")) + "\r\n";
                 Str ops = u::get(s, K.key("ops"));
                 o += "OPERATORS: " + (ops.empty() ? call : ops) + "\r\n";
                 if (!u::get(s, K.key("soapbox")).empty()) o += "SOAPBOX: " + u::get(s, K.key("soapbox")) + "\r\n";
                 o += "CREATED-BY: " + host::program() + "\r\n";
-                for (auto& q : rows) {   // freq, mode, date, time, then call, report and QTH of both
-                    Str d = u::get(q, "qso_date"), t = u::get(q, "time_on"), g = group_of(q), rst = g == "CW" ? "599" : "59";
-                    Str rs = u::get(q, "rst_sent"), rr = u::get(q, "rst_rcvd");
+                for (auto& q : rows) {   // freq, mode, date, time, then call and exchange of both
+                    Str d = u::get(q, "qso_date"), t = u::get(q, "time_on"), m = mode_of(q), g = group_of(q), sent, got;
                     if (g.empty()) continue;
-                    o += u::fmt("QSO: %5s %s %s-%s-%s %s %-13s %-3s %-4s %-13s %-3s %s\r\n", cab_freq(q).c_str(), g.c_str(),
+                    const Str cab = m == "CW" ? Str("CW") : m == "RTTY" ? K.rtty : default_rst(m) == "59" ? Str("PH") : K.digital;
+                    const auto* p = place(qth_of(q));
+                    if (K.rst) {
+                        Str a = u::get(q, "rst_sent"), b = u::get(q, "rst_rcvd"), rst = default_rst(m);
+                        sent += u::fmt("%-3s ", (a.empty() ? rst : a).c_str());
+                        got += u::fmt("%-3s ", (b.empty() ? rst : b).c_str());
+                    }
+                    if (K.serial) {
+                        Str a = u::get(q, "stx"), b = u::get(q, "srx");
+                        sent += u::fmt("%4s ", (a.empty() ? "0" : a).c_str());
+                        got += u::fmt("%4s ", (b.empty() ? "0" : b).c_str());
+                    }
+                    if (K.name) {
+                        auto one = [](Str n) { n = u::upper(u::trim(n)); n = n.substr(0, n.find(' ')); return n.empty() ? Str("NIL") : n; };
+                        sent += u::fmt("%-10s ", one(my_name()).c_str());
+                        got += u::fmt("%-10s ", one(u::get(q, "name")).c_str());
+                    }
+                    const Str grid = u::upper(u::get(s, "my_gridsquare")).substr(0, 4);
+                    sent += u::fmt("%-4s", (p && p->kind == 'G' && !grid.empty() ? grid : u::get(q, "stx_string")).c_str());
+                    o += u::fmt("QSO: %5s %s %s-%s-%s %s %-13s %s %-13s %s%s\r\n", cab_freq(q).c_str(), cab.c_str(),
                                 d.substr(0, 4).c_str(), d.substr(4, 2).c_str(), d.substr(6, 2).c_str(), t.substr(0, 4).c_str(),
-                                call.c_str(), (rs.empty() ? rst : rs).c_str(), u::get(q, "stx_string").c_str(),
-                                u::upper(u::get(q, "call")).c_str(), (rr.empty() ? rst : rr).c_str(), qth_of(q).c_str());
+                                call.c_str(), sent.c_str(), u::upper(u::get(q, "call")).c_str(), got.c_str(), qth_of(q).c_str());
                 }
                 o += "END-OF-LOG:\r\n";
                 if (!u::write_file(path, o)) throw std::runtime_error("Cannot write " + path);
             }
         } catch (std::exception& e) { error(this, e.what()); return; }
         info(this, "Saved " + std::to_string(rows.size()) + " contact(s) to\n" + path +
-                       "\n\n" + (cabrillo ? "Upload it at " + K.site + " (Submit Log) by " + due(ev_) + ". Choose there:\nCategory: " + category().text +
-                                      "\nLocation: " + (moving() ? Str("Mobile or Rover") : place(my_loc())->name) + "\nand your club, if any." : Str("The practice contacts are left out.")));
+                       "\n\n" + (cabrillo ? K.send + " by " + due(ev_) + ". If it asks:\nCategory: " + category().text + (power() ? "\nPower: " + Str(power()->text) : Str()) +
+                                      "\nLocation: " + (moving() ? Str("on the move") : my_loc().empty() ? Str() : place(parts_of(my_loc())[0])->name) + "\nand your club, if any." : Str("The practice contacts are left out.")));
     }
     void copy_main() {
         refresh();
@@ -1340,9 +1814,40 @@ void open_window() {
 }
 }  // namespace
 
+// ---------------------------------------------------------------- for the contests' own files
+bool is_station(const Str& call, const Str& station) { return call == station || (station.find('/') == Str::npos && base_call(call) == station); }
+bool on_the_move(const Str& call) {
+    for (auto x : {"/M", "/P", "/R", "/MM", "/PM", "/RM", "/E"}) if (u::ends(call, x)) return true;
+    size_t bar = call.find('/');   // K5CM/MUS: the county after the call
+    return bar != Str::npos && is_county(call.substr(bar + 1));
+}
+void bonus_stations(const Contacts& v, Extras& out, const StrVec& calls, double pts, int how) {
+    for (auto& s : calls) {
+        std::set<Str> n;
+        for (auto& c : v)
+            if (is_station(c.call, s))
+                n.insert(how == ONCE ? Str() : how == PER_MODE ? c.group : how == PER_BAND_MODE ? c.band + c.group : std::to_string(n.size()));
+        if (!n.empty()) out.push_back({s, pts * (double)n.size()});
+    }
+}
+void bonus_activated(const Contacts& v, const Station& s, Extras& out, int min, double pts) {
+    if (!s.inside || !s.moving) return;
+    std::map<Str, int> n;
+    for (auto& c : v) n[c.mine]++;
+    int k = 0;
+    for (auto& x : n) k += x.second >= min && is_county(x.first);
+    if (k) out.push_back({std::to_string(k) + " " + (k == 1 ? K.unit : K.units) + " with " + std::to_string(min) + " or more contacts", k * pts});
+}
+int counties_worked(const Contacts& v) {
+    std::set<Str> n;
+    for (auto& c : v) if (c.kind == 'C') n.insert(c.qth);
+    return (int)n.size();
+}
+
 ContestModule qsoparty_module(QsoPartyRules rules) {
     K = std::move(rules);
     ContestModule m;
+    if (K.modes.empty()) for (auto& g : K.groups) K.modes.push_back(g.modes[0]);
     m.prefix = K.prefix;
     m.open = open_window;
     m.settings_changed = []() { if (g_window && g_window->hwnd) g_window->settings_changed(); };

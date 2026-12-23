@@ -20,12 +20,18 @@ void add_topics(std::vector<Topic>& v, const Str& text) {
 std::vector<Topic> load_topics() {
     std::vector<Topic> v;
     add_topics(v, load_resource(L"GUIDE"));
-    // the contest modules' own topics, after the one about them
+    // the contest modules' own topics, after the one about them; those of a submenu (the state QSO parties) as a group of their own
     std::vector<Topic> c;
-    for (auto& t : contest_guides()) add_topics(c, t);
+    std::map<Str, std::vector<Topic>> groups;
+    for (auto& [group, t] : contest_guides()) add_topics(group.empty() ? c : groups[group], t);
     auto at = std::find_if(v.begin(), v.end(), [](const Topic& t) { return t.title == "Contest modules"; });
     if (at != v.end()) ++at;
-    v.insert(at, c.begin(), c.end());
+    at = v.insert(at, c.begin(), c.end());
+    at = std::find_if(at, v.end(), [](const Topic& t) { return t.group; });
+    for (auto& [name, topics] : groups) {
+        at = v.insert(at, {name, {}, "", true}) + 1;
+        at = v.insert(at, topics.begin(), topics.end()) + (long)topics.size();
+    }
     return v;
 }
 

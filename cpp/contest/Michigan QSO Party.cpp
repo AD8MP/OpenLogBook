@@ -9,11 +9,15 @@ ContestModule contest_module() {
     r.id = "MI-QSO-PARTY";
     r.log = "MIQP";
     r.prefix = "miqp_";
-    r.site = "miqp.org";
+    r.send = "Upload it at miqp.org (Submit Log)";
     r.state = "MI";
     r.state_name = "Michigan";
-    r.month = 4; r.week = 3; r.start_hour = 16; r.hours = 12; r.last_month = 4;   // noon to midnight in Detroit
-    r.days = 7;
+    r.month = 4; r.week = 3;
+    r.periods = {{16, 12}};   // noon to midnight in Detroit
+    r.days = 7; r.due_hour = true;
+    r.modes = {"SSB", "CW"};
+    r.groups = {{"CW", {"CW"}, 2}, {"SSB", {"SSB", "USB", "LSB"}, 1}};
+    r.mode_line = false;
     r.bands = {"80m", "40m", "20m", "15m", "10m"};
     r.counties = {
 #include "shared/michigan_counties.inc"

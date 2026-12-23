@@ -251,7 +251,7 @@ This panel fills in as you type a callsign. It shows:
 **Source** tells where the details came from: QRZ, the offline lists, or only the callsign prefix.
 
 # Clocks and weather
-Above the right side of the form are the time in **UTC** and your local time. Under them is the weather at your station: temperature in Fahrenheit and Celsius, wind direction and speed, and cloud cover.
+Above the right side of the form are the time in **UTC** and your local time. Under them is the weather at your station: temperature in Fahrenheit and Celsius and cloud cover, then the wind direction and speed and what it is **gusting up to**.
 
 The weather comes from Open-Meteo and is updated every 15 minutes. It uses the grid square in **Settings > Station**, rounded to about 10 km. If the line asks for your grid square, enter it there. Wind speed is in mph or km/h, following the **Distance units** setting.
 
@@ -705,7 +705,7 @@ Keep it with your station records; it is not sent to the FCC. Evaluate again whe
 
 = Events and teamwork
 # Contest modules
-Each contest is a separate file, a **contest module**, so you install only the ones you want and each can be updated on its own. The **Contest** menu lists the modules you have, by the name of the contest. Choose one to open its logging window.
+Each contest is a separate file, a **contest module**, so you install only the ones you want and each can be updated on its own. The **Contest** menu lists the modules you have, by the name of the contest. Choose one to open its logging window. The state QSO parties are together under **Contest > State QSO Parties**.
 
 ## Adding a contest
 1. Choose **Contest > Get contest modules** to open the OpenLogBook download page, and download the module.
