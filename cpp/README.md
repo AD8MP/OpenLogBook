@@ -85,6 +85,8 @@ One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, g
 | contest_api.h | the link with the program: one C function each way, JSON both ways. Only ever added to, with a higher number, so old modules keep working |
 | module | the module's side of it in C++ (`host::` settings, log with undo, lookup, map, ADIF export) |
 | fieldday | the logging window for class + section contests; a `Rules` struct says what differs. `HAMLOG_WFD_TEST` pretends the event is on now |
+| qsoparty | the logging window for state QSO parties (report + county, state, province or DX; multipliers per mode; mobiles and rovers), with a county map; its `QsoPartyRules` say which state |
+| michigan_counties.inc | outlines of the counties of Michigan, from the US Census Bureau file cb_2023_us_county_5m |
 | sectmap | ARRL/RAC section map and checklist |
 
 A new contest of another kind writes its own window with `module` and `../../src/ui`, and returns a `ContestModule` from `contest_module()`.

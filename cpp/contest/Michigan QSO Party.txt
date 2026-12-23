@@ -1,0 +1,57 @@
+# Michigan QSO Party
+Choose **Contest > Michigan QSO Party** for a logging window made for the event, following the MiQP rules (miqp.org). It works for stations in Michigan and outside it. Each year's event has its own log, separate from your main log.
+
+The event is on the Saturday of the third full weekend in April, from 1600Z to 0400Z (noon to midnight in Detroit), on CW and SSB, on 80, 40, 20, 15 and 10 m.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Event year | Each year has its own Michigan QSO Party log.
+@Callsign used | The call you use for the event, yours or the club's.
+@Your station is | In Michigan or outside it. Stations in Michigan work everyone; stations outside work only Michigan.
+@Your QTH | Your county, state or province, or DX. This is what you send after the signal report.
+@Category | As on the MiQP log page. Choose Mobile or Rover if you will operate from more than one county.
+@Club, Operators, Soapbox | Go into the Cabrillo file.
+@Operator initials | Who is using this computer. Fills the Op box here and on the main New Contact form.
+
+Your exchange is shown at the top of the window, for example "599 WASH".
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the QTH box (named **County** if you are outside Michigan).
+2. Type what they send: the official abbreviation of their county (for example OAKL, KZOO, GRTR), their state or province, or DX. Anything not on the MiQP list turns the bar red and cannot be logged. **MI** is refused too: ask for the county.
+3. Band, frequency and mode follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once per band and mode. As you type, the bar below says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- **NEW MULTIPLIER** in the bar means the county, state or province is not worked yet on this mode.
+- A station already worked today has its QTH filled in. The QTH is never filled in from the callbook or earlier years: type what the station sends. The callbook's county is shown as **home county** on the line under Clear and Log, as a help.
+- KP2 and KP4 count as DX. Hawaii and Alaska are states.
+- Contacts made outside the event period are **practice**: they are kept but not scored or exported.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this event's log. Double-click a contact to edit it.
+
+## Mobiles and rovers
+- **Stations on the move:** a mobile or rover that changes county can be worked again on the same band and mode. Type its new county and log it. While the county is still the old one it is a dupe. The QTH of a call ending in /M or /R is not filled in for you.
+- **If you are the mobile or rover:** choose that category in Event settings. The window then has a **My county** box. Change it when you enter a new county: every contact keeps the county you were in, and you can work everyone again. Multipliers count once for the whole log, not again in each county.
+- The rules ask you to move at least 500 feet before you claim a new county, and you can be in only one county at a time.
+
+## County map and checklist
+The right side shows the 83 counties and, below them, a checklist of the counties and, for stations in Michigan, the states, provinces and DX. A place is red until a contact with it is logged, then green.
+
+- **Band**, **Op** and **Mode** above the map show only the contacts made on one band, by one operator, or on one mode. Multipliers count once on each mode, so choose **CW** or **SSB** to see what is still needed there.
+- Click a county or a box to see the stations worked there.
+- Isle Royale, part of Keweenaw county, is drawn in a box, closer than it really is.
+- Before the event, practice contacts color the map so you can try it; during and after the event only event contacts count.
+
+**View > Small screen** fits the window on a 1366 x 768 screen. The **Map** menu shows the contacts on the world map; those without a grid square are placed in the middle of their county or state.
+
+## Score
+QSO points (SSB 1, CW 2) times multipliers. Each county, state, province and DX counts once on CW and once on SSB. Outside Michigan only the counties count. In the list, **Mult** says **new** for the contacts that brought a multiplier.
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log in the format miqp.org asks for. The message afterwards says which category and location to choose on the page.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the event contacts to your main log, with state and county, skipping any already there.
+
+Upload the Cabrillo file at miqp.org (Submit Log) within 7 days after the event.
+
+## On a network
+When computers share a log (Network menu), they also share the Michigan QSO Party log, and the dupe check covers all of them. Set different **Operator initials** on each computer. If the server cannot be reached, contacts cannot be logged until it is back.
