@@ -57,6 +57,11 @@ long long update_pota_parks(CallbookDB& cb, StatusFn status = nullptr, ProgressF
 void refresh_pota_parks(CallbookDB& cb, StatusFn status = nullptr, ProgressFn progress = nullptr, std::atomic<bool>* cancel = nullptr);
 std::map<Str, ParkInfo> all_pota_parks(CallbookDB& cb);
 
+// The areas of World Wide Flora and Fauna, from the directory on wwff.co (over 30 days old: downloaded again). Active ones only.
+struct WwffArea { Str ref, name, from, to; double lat = 0, lon = 0; };   // from, to: YYYYMMDD or ""
+void refresh_wwff(CallbookDB& cb, StatusFn status = nullptr, ProgressFn progress = nullptr, std::atomic<bool>* cancel = nullptr);
+std::vector<WwffArea> all_wwff(CallbookDB& cb);
+
 // Data > Update ALL offline data automatically. every: never, daily, weekly, 2weeks, monthly; day: 0 = Monday ... 6 = Sunday
 // (weekly and 2weeks). A list last updated before this moment is due: UTC "YYYY-MM-DD HH:MM", as callbook.db keeps its dates;
 // "" = never. ymd is the local date: {year, month, day}.

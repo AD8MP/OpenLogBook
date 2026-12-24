@@ -26,7 +26,7 @@ Close OpenLogBook and run the new installer, or replace the program files with t
 ## Features
 - Callsign lookup: offline FCC, Canadian and country lists, QRZ.com, HamQTH
 - Radio control: Icom, Kenwood, Yaesu, flrig, rigctld
-- DX spots, POTA, SOTA and WWFF, WSJT-X and JTDX
+- DX spots, POTA, SOTA, WWFF and Tiles on the Air, WSJT-X and JTDX
 - Maps, awards, statistics, QSL cards, eQSL.cc and QRZ Logbook
 - ADIF import and export, automatic backups, one log shared on a local network
 

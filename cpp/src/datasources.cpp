@@ -17,6 +17,7 @@ const std::vector<DownloadSource>& download_sources() {
         {"ised", "Canada callsigns (ISED)", "https://apc-cap.ic.gc.ca/datafiles/amateur_delim.zip", "ISED amateur list, a small zip"},
         {"cty", "Country prefixes", "https://www.country-files.com/cty/cty.csv", "cty.csv from country-files.com"},
         {"pota_parks", "POTA park list", "https://pota.app/all_parks_ext.csv", "every POTA park, used by Update grids from POTA parks"},
+        {"wwff", "WWFF directory", "https://wwff.co/wwff-data/wwff_directory.csv", "every WWFF area, used by Fill in My WWFF from POTA parks"},
         {"solar", "Solar data", "https://www.hamqsl.com/solarxml.php", "solar flux and band conditions from N0NBH (hamqsl.com)"}};
     return v;
 }
@@ -501,6 +502,60 @@ std::map<Str, ParkInfo> all_pota_parks(CallbookDB& cb) {
     auto conn = cb.connect();
     for (auto& r : conn->query("SELECT * FROM pota_parks")) m[u::get(r, "ref")] = park_row(r);
     return m;
+}
+
+// ---------- WWFF areas ----------
+void refresh_wwff(CallbookDB& cb, StatusFn status, ProgressFn progress, std::atomic<bool>* cancel) {
+    if (!status) status = [](const Str&) {};
+    if (u::to_epoch(u::utc_now()) - u::to_int(u::get(cb.get_meta(), "wwff_epoch")).value_or(0) < 30 * 86400) return;
+    auto conn = cb.connect();
+    conn->exec("CREATE TABLE IF NOT EXISTS wwff_areas (ref TEXT PRIMARY KEY, name TEXT, lat REAL, lon REAL, valid_from TEXT, valid_to TEXT)");
+    status("Downloading the WWFF directory (about 25 MB)...");
+    Str path = u::path_join(downloads_dir(), "wwff_directory.csv"), raw;
+    download(download_url("wwff"), path, progress, cancel);
+    if (!u::read_file(path, raw)) throw std::runtime_error("Cannot read " + path);
+    status("Reading the directory...");
+    StrVec lines = u::split(raw, '\n', true);
+    if (lines.size() < 30000) throw std::runtime_error("The WWFF directory looks incomplete - not used");
+    std::map<Str, size_t> col;
+    StrVec head = u::csv_parse_line(u::trim(lines[0]));
+    for (size_t i = 0; i < head.size(); i++) col[head[i]] = i;
+    size_t need = 0;
+    for (auto k : {"reference", "status", "name", "notes", "latitude", "longitude", "validFrom", "validTo"}) {
+        if (!col.count(k)) throw std::runtime_error("The WWFF directory has changed its layout - not used");
+        need = std::max(need, col[k]);
+    }
+    auto day = [](const Str& s) { Str d = u::replace_all(s, "-", ""); return d.size() == 8 && d.substr(0, 4) != "0000" ? d : Str(); };
+    {
+        Tx tx(*conn);
+        conn->exec("DELETE FROM wwff_areas");
+        Stmt st(*conn, "INSERT OR REPLACE INTO wwff_areas VALUES (?,?,?,?,?,?)");
+        for (size_t i = 1; i < lines.size(); i++) {
+            if (cancel && *cancel) throw Cancelled();
+            StrVec f = u::csv_parse_line(lines[i]);
+            if (f.size() <= need || f[col["status"]] != "active") continue;
+            auto lat = u::to_double(f[col["latitude"]]), lon = u::to_double(f[col["longitude"]]);
+            if (!lat || !lon || (*lat == 0 && *lon == 0)) continue;
+            Str name = f[col["name"]], kind = f[col["notes"]];   // "Acadia" + "National Park"
+            if (kind.size() > 3 && kind.size() < 40 && !u::icontains(name, kind)) name += " " + kind;
+            st.bind({u::upper(f[col["reference"]]), name, *lat, *lon, day(f[col["validFrom"]]), day(f[col["validTo"]])});
+            st.step();
+            st.reset();
+        }
+        const long long n = u::to_int(conn->scalar("SELECT COUNT(*) FROM wwff_areas", {}, "0")).value_or(0);
+        if (n < 20000) throw std::runtime_error("The WWFF directory looks incomplete - not used");
+        set_meta(*conn, "wwff_epoch", std::to_string(u::to_epoch(u::utc_now())));
+        tx.commit();
+    }
+    u::remove_file(path);
+}
+std::vector<WwffArea> all_wwff(CallbookDB& cb) {
+    std::vector<WwffArea> v;
+    auto conn = cb.connect();
+    for (auto& r : conn->query("SELECT * FROM wwff_areas"))
+        v.push_back({u::get(r, "ref"), u::get(r, "name"), u::get(r, "valid_from"), u::get(r, "valid_to"),
+                     u::to_double(u::get(r, "lat")).value_or(0), u::to_double(u::get(r, "lon")).value_or(0)});
+    return v;
 }
 
 // ---------- the automatic update ----------

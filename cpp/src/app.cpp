@@ -117,7 +117,7 @@ enum MenuId {
     M_QRZ_UP_SEL, M_QRZ_UP_PENDING, M_QRZ_REUP, M_QRZ_IMPORT, M_QRZ_TEST, M_QRZ_SET,
     M_DATA_ALL, M_DATA_CTY, M_DATA_FCC, M_DATA_ISED, M_DATA_FCCZIP, M_DATA_STATUS,
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
-    M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS,
+    M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS, M_EXP_WWFF, M_EXP_TILES, M_WWFF_MATCH,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_UNUSED1, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_UNUSED2, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
     M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
@@ -215,6 +215,8 @@ void App::build_menu() {
     sep(f);
     add(f, M_EXP_POTA, "Export POTA activation logs (pota.app upload)...");
     add(f, M_EXP_SOTA, "Export SOTA log (ADIF / CSV V2)...");
+    add(f, M_EXP_WWFF, "Export WWFF activation logs...");
+    add(f, M_EXP_TILES, "Export Tiles on the Air activation logs...");
     sep(f);
     HMENU bk = CreatePopupMenu();
     add(bk, M_BACKUP_NOW, "Back up now (to backup folder)");
@@ -318,6 +320,7 @@ void App::build_menu() {
     AppendMenuW(d, MF_POPUP, (UINT_PTR)au, L"Update ALL offline data automatically");
     sep(d);
     add(d, M_GRIDS, "Update grids from POTA parks...");
+    add(d, M_WWFF_MATCH, "Fill in My WWFF from POTA parks...");
     sep(d);
     add(d, M_DATA_STATUS, "Offline database status");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)d, L"Data");
@@ -363,6 +366,9 @@ void App::build_menu() {
     on_menu(M_EXP_CSV, [this]() { export_csv(); });
     on_menu(M_EXP_POTA, [this]() { open_pota_export(this); });
     on_menu(M_EXP_SOTA, [this]() { open_sota_export(this); });
+    on_menu(M_EXP_WWFF, [this]() { open_wwff_export(this); });
+    on_menu(M_EXP_TILES, [this]() { open_tiles_export(this); });
+    on_menu(M_WWFF_MATCH, [this]() { open_wwff_match(this); });
     on_menu(M_BACKUP_NOW, [this]() { auto_backup("manual", true); });
     on_menu(M_BACKUP_AS, [this]() { backup_db(); });
     on_menu(M_RESTORE, [this]() {

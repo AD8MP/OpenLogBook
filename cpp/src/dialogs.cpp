@@ -57,7 +57,7 @@ HWND hint(Window* w, Grid* g, int r, int c, const Str& t, int span = 1, int widt
     return h;
 }
 Str json_list(const StrVec& v) { return Json::from(v).dump(); }
-// Grow (never shrink) a window so everything in its root grid fits, then re-centre it on its owner.
+}  // namespace
 void fit_window(Window* w) {
     SIZE need = w->root.measure();
     RECT cr;
@@ -69,7 +69,6 @@ void fit_window(Window* w) {
     SetWindowPos(w->hwnd, nullptr, 0, 0, wr.right - wr.left, wr.bottom - wr.top, SWP_NOMOVE | SWP_NOZORDER);
     if (HWND o = GetWindow(w->hwnd, GW_OWNER)) if (Window* ow = Window::from(o)) w->center_on(ow);
 }
-}  // namespace
 
 // ====================================================================== QSO editor
 class QSOEditor : public Window {

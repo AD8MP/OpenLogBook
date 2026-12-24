@@ -178,6 +178,87 @@ std::vector<std::pair<Str, int>> export_pota(const Str& folder, const Str& stati
     }
     return written;
 }
+// ---------- WWFF and Tiles on the Air ----------
+static std::vector<Activation> group_activations(const std::vector<Row>& qsos, const Str& station_call,
+                                                 const std::function<StrVec(const Row&)>& places) {
+    std::map<std::tuple<Str, Str, Str>, std::vector<Row>> m;   // by date, place and callsign used
+    for (auto& q : qsos) {
+        Str call = u::upper(u::get(q, "station_callsign"));
+        if (call.empty()) call = station_call;
+        StrVec seen;
+        for (auto& p : places(q)) {
+            if (std::find(seen.begin(), seen.end(), p) != seen.end()) continue;
+            seen.push_back(p);
+            m[{u::get(q, "qso_date"), p, call}].push_back(q);
+        }
+    }
+    std::vector<Activation> out;
+    for (auto& [k, v] : m) {
+        std::stable_sort(v.begin(), v.end(), by_time);
+        out.push_back({std::get<1>(k), std::get<0>(k), std::get<2>(k), v});
+    }
+    return out;
+}
+std::vector<Activation> wwff_activations(const std::vector<Row>& qsos, const Str& station_call) {
+    return group_activations(qsos, station_call, [](const Row& q) { return refs(u::get(q, "my_wwff_ref")); });
+}
+Str tile_of(const Str& grid) {
+    static const std::regex rx("^[A-R]{2}[0-9]{2}[A-X]{2}");
+    const Str g = u::upper(u::trim(grid));
+    return std::regex_search(g, rx) ? g.substr(0, 6) : "";
+}
+std::vector<Activation> tiles_activations(const std::vector<Row>& qsos, const Str& station_call, const Str& tile, int& no_tile) {
+    no_tile = 0;
+    return group_activations(qsos, station_call, [&](const Row& q) {
+        const Str t = tile.empty() ? tile_of(u::get(q, "my_gridsquare")) : tile_of(tile);
+        if (t.empty()) no_tile++;
+        return t.empty() ? StrVec() : StrVec{t};
+    });
+}
+static Fields public_base(const Row& q, const Str& call) {   // these logs can be read by others: no names in them
+    Fields f = base(q, call), out;
+    for (auto& kv : f) if (kv.first != "NAME") out.push_back(kv);
+    out[0].second = call;
+    return out;
+}
+// WWFF asks for "CALL @ REF YYYYMMDD.adi", MY_SIG / MY_SIG_INFO, and SIG / SIG_INFO for park to park
+Str write_wwff(const Str& folder, const Activation& a) {
+    Str s = header("WWFF activation log " + a.ref);
+    for (auto& q : a.qsos) {
+        StrVec their = refs(u::get(q, "wwff_ref"));
+        if (their.empty()) their.push_back("");
+        for (auto& t : their) {   // a station in two areas: an entry for each
+            Fields f = public_base(q, a.call);
+            f.insert(f.end(), {{"MY_SIG", "WWFF"}, {"MY_SIG_INFO", a.ref}, {"MY_WWFF_REF", a.ref}});
+            if (!t.empty()) f.insert(f.end(), {{"SIG", "WWFF"}, {"SIG_INFO", t}, {"WWFF_REF", t}});
+            s += rec(f);
+        }
+    }
+    const Str path = u::path_join(folder, u::replace_all(a.call, "/", "-") + " @ " + a.ref + " " + a.date + ".adi");
+    write_or_throw(path, s);
+    return path;
+}
+// Tiles reads STATION_CALLSIGN and MY_GRIDSQUARE; a grid that is not in the tile gives way to it
+Str write_tiles(const Str& folder, const Activation& a) {
+    static const std::regex theirs("Tiles on the Air ([A-R]{2}[0-9]{2}[A-X]{2})", std::regex::icase);
+    Str s = header("Tiles on the Air activation log " + a.ref);
+    for (auto& q : a.qsos) {
+        Fields f = public_base(q, a.call);
+        if (tile_of(u::get(q, "my_gridsquare")) != a.ref)
+            for (auto& kv : f) {
+                if (kv.first == "MY_GRIDSQUARE") kv.second = a.ref.substr(0, 4) + u::lower(a.ref.substr(4));
+                if (kv.first == "MY_STATE" || kv.first == "MY_CNTY") kv.second.clear();   // those of the other grid
+            }
+        f.insert(f.end(), {{"MY_SIG", "TILES"}, {"MY_SIG_INFO", a.ref}});
+        std::smatch m;
+        const Str comment = u::get(q, "comment");
+        if (std::regex_search(comment, m, theirs)) f.insert(f.end(), {{"SIG", "TILES"}, {"SIG_INFO", u::upper(m[1].str())}});
+        s += rec(f);
+    }
+    const Str path = u::path_join(folder, u::replace_all(a.call, "/", "-") + "@" + a.ref + "-" + a.date + ".adi");
+    write_or_throw(path, s);
+    return path;
+}
 int write_pota_hunter(const Str& path, const Str& station_call, const std::vector<Row>& qsos) {
     Str s = header("POTA hunter log");
     int n = 0;

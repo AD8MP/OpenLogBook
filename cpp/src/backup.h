@@ -20,6 +20,14 @@ Str pota_filename(const Str& station_call, const Str& park, const Str& date);
 int write_pota_file(const Str& path, const Str& station_call, const Str& park, const std::vector<Row>& qsos);
 std::vector<std::pair<Str, int>> export_pota(const Str& folder, const Str& station_call,
                                              const std::map<ActKey, std::vector<Row>>& acts, const std::vector<ActKey>& keys);
+// WWFF and Tiles on the Air: one file for each area or tile, UTC day and station callsign
+struct Activation { Str ref, date, call; std::vector<Row> qsos; };
+std::vector<Activation> wwff_activations(const std::vector<Row>& qsos, const Str& station_call);
+// tile: used in place of My Grid when given. no_tile counts the contacts left out for want of a 6-character grid.
+std::vector<Activation> tiles_activations(const std::vector<Row>& qsos, const Str& station_call, const Str& tile, int& no_tile);
+Str tile_of(const Str& grid);   // "EN82nm55" -> "EN82NM"; "" if it is not a 6-character grid
+Str write_wwff(const Str& folder, const Activation& a);    // the path written
+Str write_tiles(const Str& folder, const Activation& a);
 int write_pota_hunter(const Str& path, const Str& station_call, const std::vector<Row>& qsos);
 std::vector<Row> sota_select(const std::vector<Row>& qsos, const Str& role);   // activator / chaser / all
 int write_sota_adif(const Str& path, const Str& station_call, const std::vector<Row>& qsos);

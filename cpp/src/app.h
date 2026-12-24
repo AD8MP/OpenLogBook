@@ -288,7 +288,11 @@ void open_stats(App* app);
 void open_qsl_card(App* app, std::vector<long long> ids);   // qsl.cpp
 void open_spot_dialog(App* app, const std::vector<long long>& ids);   // spotpost.cpp
 void open_guide();                                          // guide.cpp
-void open_grid_update(App* app);                            // grids.cpp
+void open_grid_update(App* app);
+void fit_window(ui::Window* w);     // grow it (never shrink) so that everything in its root grid fits, then centre it on its owner
+void open_wwff_export(App* app);
+void open_tiles_export(App* app);
+void open_wwff_match(App* app);     // Data > Fill in My WWFF from POTA parks                            // grids.cpp
 void open_lookup_methods(App* app, ui::Window* owner);      // logtools.cpp
 void open_bulk_update(App* app);
 void open_fill_blanks(App* app);                            // fillblanks.cpp

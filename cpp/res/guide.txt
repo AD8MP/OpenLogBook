@@ -106,7 +106,7 @@ The **Data** menu downloads free public lists, so OpenLogBook can look up statio
 **Update ALL offline data** gets all of them now. They are also updated by themselves, every Monday unless you choose otherwise, see below.
 
 ## Download addresses
-**Settings > Downloads** shows where each list comes from: the FCC, ISED and country files, the POTA park list, and the solar data. If a source moves, type its new address there and press **Save**. **Default** puts back the address OpenLogBook came with, and **Check addresses** asks each server whether the file is there, without downloading it.
+**Settings > Downloads** shows where each list comes from: the FCC, ISED and country files, the POTA park list, the WWFF directory, and the solar data. If a source moves, type its new address there and press **Save**. **Default** puts back the address OpenLogBook came with, and **Check addresses** asks each server whether the file is there, without downloading it.
 
 ## Automatic updates
 **Data > Update ALL offline data automatically** sets how often OpenLogBook downloads all the lists: countries, Canada, POTA parks and the USA. Each new list replaces the old one. To begin with it is every Monday.
@@ -277,6 +277,29 @@ Enter the reference in the **My** box. It stays there for each following contact
 @File > Export POTA activation logs | Lists each park and UTC day in your log. Highlight the ones you want and press **Export selected**. The files are ready to upload at pota.app. A contact with a station in several parks (US-1234,US-5678) is written once for each of their parks, which is how POTA credits them all, and it is counted that way in the list. Your log still has it as one contact.
 @Hunter log | In the same window. Saves all your contacts with other people's parks in one file, also with an entry for each park.
 @File > Export SOTA log | Choose activator, chaser or all, the file format and the dates. The CSV format is the one for the SOTA database website.
+@File > Export WWFF activation logs | One file for each area and UTC day, from the contacts with **My WWFF** filled in, named the way WWFF asks. Send them to the WWFF log manager of the country you were in, with a photo of the activation; the addresses are on wwff.co. The list shows how many contacts you have in all at each area: 44 are needed for full credit, on one day or several.
+@File > Export Tiles on the Air activation logs | See below.
+
+## Tiles on the Air
+A tile is a 6-character grid square, such as EN82nr. The export takes yours from **My Grid**, and makes one file for each tile and UTC day.
+
+1. Highlight the contacts in the log, or leave that and use a date and time range.
+2. Choose **File > Export Tiles on the Air activation logs**. Choose **Contacts highlighted in the log**, or **Contacts in a date and time range** and type the start and end in UTC.
+3. If My Grid in those contacts is not where you were, type the right tile in **Tile, if not My Grid**. It goes in the files only; your log stays as it is.
+4. Press **Export selected** and choose a folder.
+5. At tilesontheair.com choose **Activations > New Activation** and import the file.
+
+- Tiles is for portable operating, and takes activations from 30 days before you registered there. One contact is enough. A note in the list asks when a tile is your home grid.
+- A tile of theirs, which a Tiles spot puts in **Comment**, is included, so the site can find tile-to-tile contacts.
+- The stations you worked get their credit from your file. For contacts you made from home with someone in a tile there is nothing to send.
+- The names of the stations you worked are not in the WWFF and Tiles files, because others can read them.
+
+## Finding the WWFF areas of your parks
+Many POTA parks are WWFF areas too, with a KFF number in the USA. **Data > Fill in My WWFF from POTA parks** looks for them, for contacts where you were activating and **My WWFF** is empty. It downloads the directory of wwff.co (about 25 MB, at most once in 30 days).
+
+- The list shows each of your parks beside the area with the same name nearby. Those that agree in name, place and number are ticked. Look at the ones marked **Check** and tick them if they are the same place: double-click, or **Space** for the highlighted ones.
+- Contacts from before an area counted for WWFF are left out.
+- Press **Fill in**. A backup is made first, and **Edit > Undo** takes it back.
 
 ## Correcting grids in older contacts
 **Data > Update grids from POTA parks** compares the grids in your log with the parks listed in each contact.
@@ -800,6 +823,7 @@ OpenLogBook works offline. When you use these features, it contacts:
 @WSJT-X / JTDX | Messages between the programs on your own computer or network only
 @Open-Meteo | Your approximate position, for the weather
 @pota.app | Park numbers, to find their grid and name, and spots you send
+@wwff.co | The directory of WWFF areas, when you fill in My WWFF from your parks
 @DX clusters | The ones you turn on see your callsign while connected; also the spots you send
 @Spothole | DX spots, and the names of summits and WWFF areas
 @Map server | When you open the online map
