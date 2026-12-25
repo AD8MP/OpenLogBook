@@ -580,10 +580,12 @@ void App::build_ui() {
     btn("Map (F6)", [this]() { map_current(); });
     btn("QRZ.com page", [this]() { open_qrz_page(); });
     btn("Tune rig", [this]() { tune_rig(true); });
+    btn("Rig Control", [this]() { open_rig_panel(this); });
+    rig_btn_ = bt->items.back().hwnd;
     bt->col_weight(col, 1);
-    qrz_live_ = check("Upload to QRZ Logbook on save", u::get(settings, "qrz_upload_live") == "1",
+    qrz_live_ = check("Also send to QRZ", u::get(settings, "qrz_upload_live") == "1",
                       [this]() { live_upload_changed(); });
-    bt->add(qrz_live_, 0, col, text_w("Upload to QRZ Logbook on save") + S(26), bh, E_);
+    bt->add(qrz_live_, 0, col, text_w("Also send to QRZ") + S(26), bh, E_);
 
     // info panel
     Grid* ig = top->add_group(infobox, 0, 1, NSEW);
@@ -2591,7 +2593,7 @@ void App::upload_one(long long id) {
 void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids) {
     if (log->remote()) {
         ui::info(this, "This computer uses the log on " + lan::client_server() + ". QRZ uploads are done there: the server uploads "
-                       "contacts logged here when its \"Upload to QRZ Logbook on save\" box is ticked, and its Online Logs menu uploads the rest.");
+                       "contacts logged here when its \"Also send to QRZ\" box is ticked, and its Online Logs menu uploads the rest.");
         return;
     }
     Str key = u::get(settings, "qrz_logbook_key");
@@ -2975,6 +2977,7 @@ static const int RIG_RETRY_DELAY_MS = 5000;
 void App::color_rig_label(COLORREF bg, COLORREF fg) { color(rig_lbl_, fg, bg); }
 
 void App::stop_rig() {
+    rig_panel_receive();
     rig_gen_++;
     if (rig_stop_) {
         rig_stop_->store(true);
@@ -2998,7 +3001,10 @@ void App::stop_rig() {
 }
 
 void App::start_rig() {
+    if (rig_left_alone()) close_rig_panel();   // WSJT-X has the radio
+    ui::enable(rig_btn_, !rig_left_alone());
     stop_rig();
+    rig_panel_changed(this);
     Str kind = u::get(settings, "rig_type", "none");
     if (kind == "none" || kind.empty()) return;
     if (rig_left_alone()) {   // the other program controls the radio: don't open its port, and don't report it as lost
@@ -3469,6 +3475,7 @@ void App::on_exit() {
             if (!ui::ask(this, "The shutdown backup failed:\n" + ui::text(status_) + "\n\nExit anyway?")) return;
         }
     }
+    close_rig_panel();
     if (rig_stop_) { rig_stop_->store(true); if (rig_cv_) rig_cv_->notify_all(); }
     rig_gen_++;
     if (map_win && map_win->hwnd) DestroyWindow(map_win->hwnd);

@@ -13,6 +13,8 @@ public:
     std::function<void(int, int)> dblclick;          // none: a double click is a second click
     std::function<void(int delta, bool ctrl)> wheel; // mouse wheel
     std::function<void(int code)> vscroll;           // WM_VSCROLL request (with WS_VSCROLL in extra_style)
+    std::function<void()> up;                        // the button was let go (after click, the box has the mouse until then)
+    std::function<void(int vk)> key;                 // arrows and other keys: the box can have the focus (with WS_TABSTOP)
     HWND create(ui::Window* parent, DWORD extra_style = 0) {
         static bool reg = false;
         if (!reg) {
@@ -59,7 +61,22 @@ private:
                 EndPaint(h, &ps);
                 return 0;
             }
+            case WM_LBUTTONUP:
+                if (b && b->up) { if (GetCapture() == h) ReleaseCapture(); b->up(); }
+                return 0;
+            case WM_GETDLGCODE:
+                if (b && b->key) return DLGC_WANTARROWS;
+                break;
+            case WM_KEYDOWN:
+                if (b && b->key) { b->key((int)wp); return 0; }
+                break;
+            case WM_SETFOCUS:
+            case WM_KILLFOCUS:
+                if (b && b->key) InvalidateRect(h, nullptr, FALSE);
+                break;
             case WM_LBUTTONDOWN:
+                if (b && b->key) SetFocus(h);
+                if (b && b->up) SetCapture(h);
                 if (b && b->click) b->click((short)LOWORD(lp), (short)HIWORD(lp));
                 return 0;
             case WM_LBUTTONDBLCLK:

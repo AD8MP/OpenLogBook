@@ -93,6 +93,30 @@ The S meter bar is **red** up to S4, **yellow** from S5 to S7 and **green** from
 
 If the connection drops, OpenLogBook tries again three times. After that the lamp turns red: click it to reconnect.
 
+# Rig Control
+The **Rig Control** button, next to **Tune rig**, opens a window that shows what the connected radio tells and lets you change what it accepts. It works with every radio in the list, and with flrig and rigctld. When it opens it asks the radio about each command its make uses, and shows only what the radio answers: an older radio shows less than a new one.
+## Frequency, band and mode
+- Turn the mouse wheel over a digit of the frequency to change that digit. A click on the upper half of a digit raises it, on the lower half lowers it.
+- **Radio > Type a frequency** takes MHz or kHz.
+- **Band** goes to where the radio was last on that band when the radio tells it, otherwise to a usual frequency.
+- The **Radio** menu also has the two VFOs, scanning and turning the radio off.
+## Changing a value
+- Drag a slider, or click a switch or a box. Once you clicked one, the arrow keys change it too, **Page Up** and **Page Down** by ten steps, and the space bar opens a list.
+- The mouse wheel only scrolls here, so nothing is changed by accident.
+- A grey value cannot be used in the present mode, or is only shown.
+- What you change is changed on the radio, also when you turn a knob there: the window follows within a few seconds.
+## The scope
+Icom radios that send their spectrum scope show it with a waterfall. Click a signal to tune to it; the mouse wheel tunes in small steps, with **Ctrl** in steps of 1 kHz. Untick **Scope** to stop the scope data, for example on a slow connection. By USB the radio needs 115200 baud for it.
+## Transmitting
+Nothing in this window transmits until you tick **Allow transmit**, and it is unticked each time the window opens. Transmitting stops when you press **Stop transmitting**, untick the box, close the window or OpenLogBook, or after 3 minutes. **CW and tones** sends typed text in CW on radios that can do it. If the connection breaks while you transmit, stop at the radio: the computer can no longer reach it.
+## Settings and memories
+- **Settings** lists the radio's own menu, for the Icom radios whose menu numbers are known. **Find** searches it. Settings that could cut the connection to the computer are only shown.
+- **Memories** reads the radio's memory channels. Double-click one to use it. On many Icom radios the **Memories** menu also writes and clears them; it asks before a memory is replaced or cleared.
+## Commands
+**Commands** sends any command in the radio's own language and shows the answer. The radio's CAT or CI-V manual lists them. Be careful: the radio does what the command says.
+## With WSJT-X
+WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window stops transmitting and closes, and the button is grey until you turn the link off.
+
 # Offline data
 The **Data** menu downloads free public lists, so OpenLogBook can look up stations without the internet:
 
@@ -145,7 +169,7 @@ Each method fills only the boxes still empty after the ones above it. Of QRZ, Ha
 ## QRZ Logbook
 Enter your **Logbook API key**. On QRZ.com you find it under Logbook > Settings > API.
 
-@Upload to QRZ Logbook on save | The tick on the main window. Sends each new contact as you log it.
+@Also send to QRZ | The tick on the main window. Sends each new contact as you log it.
 @Online Logs > Upload selected | Sends the highlighted contacts.
 @Online Logs > Upload all not-yet-uploaded | Sends everything not marked as uploaded. **For an imported log this can be your whole log**, so check the number before you agree.
 @Online Logs > Re-upload selected | Replaces the copy on QRZ, for contacts you corrected.
@@ -212,7 +236,8 @@ Type the frequency in MHz, for example 14.250, and the band is set for you. If y
 @Map (F6) | Shows the station on the map.
 @QRZ.com page | Opens the station's page in your web browser.
 @Tune rig | Sends the frequency and mode in the form to the radio.
-@Upload to QRZ Logbook on save | When ticked, each new contact is also sent to your QRZ Logbook.
+@Rig Control | Opens the window with everything your radio lets the computer read and set. Grey while the WSJT-X link is on.
+@Also send to QRZ | When ticked, each new contact is also sent to your QRZ Logbook.
 
 # The New Contact boxes
 @Callsign | The station you are working. This is the only box you must always type.
@@ -777,7 +802,7 @@ The computer's own log is left as it is. **Network > Off** goes back to it (Open
 - When anyone logs or changes a contact, every computer's log list updates within a second or two.
 - **Operator initials** in **Settings > Station** (under Operator) fill the **Op** box on the New Contact form and in the contest windows. The Op box is saved with each contact, in the same Initials field N3FJP's AC Log uses. Set different initials on each computer; type over the Op box when someone else takes a turn.
 - Settings, the radio connection, colors and the callbook stay separate on each computer.
-- **QRZ uploads and backups happen on the server.** A contact logged on a client is uploaded to QRZ by the server when the server's **Upload to QRZ Logbook on save** box is ticked.
+- **QRZ uploads and backups happen on the server.** A contact logged on a client is uploaded to QRZ by the server when the server's **Also send to QRZ** box is ticked.
 
 ## If the server goes away
 The status bar turns red: **Server not reachable**. You can keep logging: new contacts are kept on the client and sent automatically when the server is back. Editing and deleting must wait until then.
@@ -835,6 +860,8 @@ OpenLogBook works offline. When you use these features, it contacts:
 Your log itself is only sent when you upload it to QRZ or eQSL.cc.
 
 # Solving problems
+## The radio's USB connection keeps dropping
+When the radio's USB goes away, OpenLogBook says so and connects again by itself after a few seconds. If it happens often, plug the radio straight into the computer instead of a hub, use a short cable with a ferrite, and see whether it happens when you transmit: then radio energy gets into the cable. In **Rig Control**, unticking **Scope** takes away most of the traffic.
 ## The radio is not found
 - Is it switched on, and is the cable connected?
 - Does the lamp say **WSJT-X**? Then the radio is left to that program. Turn off **Tools > WSJT-X / JTDX link** to use it here.

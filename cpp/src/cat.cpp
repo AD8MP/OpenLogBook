@@ -58,6 +58,12 @@ class SerialPort : public Port {
 public:
     HANDLE h = INVALID_HANDLE_VALUE;
     ~SerialPort() override { close(); }
+    [[noreturn]] static void broken(const char* what) {
+        DWORD e = GetLastError();
+        if (e == ERROR_BAD_COMMAND || e == ERROR_GEN_FAILURE || e == ERROR_DEVICE_NOT_CONNECTED || e == ERROR_NO_SUCH_DEVICE)
+            throw CatError(u::fmt("The USB connection to the radio dropped (error %lu)", e));
+        throw CatError(u::fmt("Serial %s failed (error %lu)", what, e));
+    }
     int read(uint8_t* buf, int n, int timeout_ms) override {
         COMMTIMEOUTS t{};
         t.ReadIntervalTimeout = MAXDWORD; t.ReadTotalTimeoutMultiplier = MAXDWORD;
@@ -65,21 +71,40 @@ public:
         t.WriteTotalTimeoutConstant = 1000;
         SetCommTimeouts(h, &t);
         DWORD got = 0;
-        if (!ReadFile(h, buf, n, &got, nullptr)) throw CatError(u::fmt("Serial read failed (error %lu)", GetLastError()));
+        if (!ReadFile(h, buf, n, &got, nullptr)) broken("read");
         return (int)got;
     }
     void write(const Str& data) override {
         DWORD put = 0;
         if (!WriteFile(h, data.data(), (DWORD)data.size(), &put, nullptr) || put != data.size())
-            throw CatError(u::fmt("Serial write failed (error %lu)", GetLastError()));
+            broken("write");
     }
     void flush_input() override { PurgeComm(h, PURGE_RXCLEAR); }
     void close() override { if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); h = INVALID_HANDLE_VALUE; } }
+};
+// A serial port shared over the network (ser2net and the like): "tcp:host:port" as the port.
+class TcpPort : public Port {
+public:
+    TcpClient s;
+    int read(uint8_t* buf, int n, int timeout_ms) override {
+        int got = s.recv_some((char*)buf, n, std::max(1, timeout_ms));
+        if (got == 0 || !s.is_open()) throw CatError("The connection was closed");
+        return std::max(0, got);
+    }
+    void write(const Str& d) override { if (!s.send_all(d)) throw CatError("Network write failed"); }
+    void close() override { s.close(); }
 };
 }  // namespace
 
 std::unique_ptr<Port> open_serial(const Str& port, int baud, int stopbits, bool dtr, bool rts) {
     if (port.empty()) throw CatError("No serial port selected");
+    if (u::starts(port, "tcp:")) {
+        auto p = u::split(port, ':');
+        auto t = std::make_unique<TcpPort>();
+        Str err;
+        if (p.size() != 3 || !t->s.connect(p[1], (int)u::to_int(p[2]).value_or(0), 2000, &err)) throw CatError("Cannot open " + port + ": " + err);
+        return t;
+    }
     auto sp = std::make_unique<SerialPort>();
     std::wstring path = L"\\\\.\\" + u::W(port);
     sp->h = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -90,6 +115,7 @@ std::unique_ptr<Port> open_serial(const Str& port, int baud, int stopbits, bool 
     }
     DCB d{}; d.DCBlength = sizeof d;
     GetCommState(sp->h, &d);
+    SetupComm(sp->h, 32768, 4096);   // room for a spectrum scope between two readings
     d.BaudRate = baud; d.ByteSize = 8; d.Parity = NOPARITY;
     d.StopBits = stopbits == 2 ? TWOSTOPBITS : ONESTOPBIT;
     d.fBinary = TRUE; d.fParity = FALSE;
@@ -134,7 +160,8 @@ SerialRig::SerialRig(std::unique_ptr<Port> p, const SerialOpts& o) : port_(std::
 RigReading SerialRig::read() { std::lock_guard<std::mutex> g(lock_); return do_read(); }
 void SerialRig::set_freq(double mhz) { std::lock_guard<std::mutex> g(lock_); do_set_freq(mhz); }
 void SerialRig::set_mode(const Str& m, double mhz) { std::lock_guard<std::mutex> g(lock_); do_set_mode(u::upper(m), mhz); }
-void SerialRig::close() { if (port_) port_->close(); }
+void SerialRig::close() { std::lock_guard<std::mutex> g(lock_); if (port_) port_->close(); }
+Str SerialRig::raw(const Str& c, bool answer) { std::lock_guard<std::mutex> g(lock_); return do_raw(c, answer); }
 
 // ---------- Icom CI-V ----------
 static const std::map<int, Str> ICOM_MODES = {
@@ -160,26 +187,55 @@ IcomRig::IcomRig(std::unique_ptr<Port> p, const Str& civ, const SerialOpts& o) :
     addr = (int)strtol(civ.empty() ? "94" : civ.c_str(), nullptr, 16);
 }
 std::optional<std::vector<uint8_t>> IcomRig::read_frame(double deadline) {
-    std::vector<uint8_t> buf;
-    while (now() < deadline) {
-        uint8_t b;
-        int ms = (int)std::max(1.0, (deadline - now()) * 1000);
-        if (port_->read(&b, 1, std::min(ms, 50)) <= 0) continue;
-        buf.push_back(b);
-        if (b == 0xFD) {
-            for (int i = (int)buf.size() - 2; i >= 0; i--) {
-                if (buf[i] == 0xFE && buf[i + 1] == 0xFE) {   // the last FE FE pair
-                    return std::vector<uint8_t>(buf.begin() + i, buf.end());
-                }
+    for (;;) {
+        auto end = std::find(rx_.begin(), rx_.end(), 0xFD);
+        if (end != rx_.end()) {
+            std::vector<uint8_t> buf(rx_.begin(), end + 1);
+            rx_.erase(rx_.begin(), end + 1);
+            int i = (int)buf.size() - 2;
+            while (i >= 0 && !(buf[i] == 0xFE && buf[i + 1] == 0xFE)) i--;   // the last FE FE pair
+            if (i < 0) continue;
+            buf.erase(buf.begin(), buf.begin() + i);
+            if (buf.size() > 9 && buf[4] == 0x27 && buf[5] == 0x00 && buf[3] == addr) {   // the scope's picture comes by itself
+                if (scope_) scope_(buf);
+                continue;
             }
-            buf.clear();
+            return buf;
         }
+        double left = deadline - now();
+        if (left <= 0) return std::nullopt;
+        uint8_t b[256];
+        int n = port_->read(b, sizeof b, std::min((int)std::max(1.0, left * 1000), 50));
+        if (n > 0) rx_.insert(rx_.end(), b, b + n);
+        else if (rx_.size() > 4096) rx_.clear();
     }
-    return std::nullopt;
+}
+void IcomRig::pump(int ms) {
+    std::lock_guard<std::mutex> g(lock_);
+    double end = now() + ms / 1000.0;
+    while (read_frame(end)) {}
+}
+// How many bytes of a command name the thing asked for: the answer starts with the same ones.
+static size_t name_len(const std::vector<uint8_t>& p) {
+    static const std::set<int> SUB = {0x14, 0x15, 0x16, 0x19, 0x1A, 0x1B, 0x1C, 0x1E, 0x21, 0x25, 0x26, 0x27};
+    if (p.size() < 2 || !SUB.count(p[0])) return 1;
+    if (p[0] == 0x1A && p[1] == 0x05) return std::min<size_t>(4, p.size());
+    if (p[0] == 0x1A && p[1] <= 0x02) return std::min<size_t>(3, p.size());
+    return 2;
+}
+Str IcomRig::do_raw(const Str& c, bool) {
+    if (c.empty()) return "";
+    auto f = transact(std::vector<uint8_t>(c.begin(), c.end()), 0.6);
+    if (!f) return "";
+    return Str(f->begin() + 4, f->end() - 1);
 }
 std::optional<std::vector<uint8_t>> IcomRig::transact(const std::vector<uint8_t>& payload, double timeout, int a, bool any_source) {
     int to_addr = a < 0 ? addr : a;
-    try { port_->flush_input(); } catch (...) {}
+    if (scope_) while (read_frame(0)) {}   // the scope's picture is coming in: only answers too late to matter are dropped
+    else {
+        try { port_->flush_input(); } catch (...) {}
+        rx_.clear();
+    }
     Str frame = {(char)0xFE, (char)0xFE, (char)to_addr, (char)CTRL};
     for (auto b : payload) frame += (char)b;
     frame += (char)0xFD;
@@ -197,9 +253,8 @@ std::optional<std::vector<uint8_t>> IcomRig::transact(const std::vector<uint8_t>
         if (cmd == 0xFA) throw CatError("Radio rejected command (NG)");
         if (cmd == 0xFB) return fr;
         if (cmd == payload[0]) {
-            if (payload.size() > 1 && (payload[0] == 0x14 || payload[0] == 0x15 || payload[0] == 0x1A || payload[0] == 0x1C) &&
-                (f.size() < 7 || f[5] != payload[1]))
-                continue;
+            size_t n = name_len(payload);
+            if (f.size() < 5 + n || !std::equal(payload.begin(), payload.begin() + n, f.begin() + 4)) continue;
             return fr;
         }
     }
@@ -316,6 +371,24 @@ std::optional<Str> AsciiRig::cmd(const Str& text, const char* expect, double tim
     }
     return std::nullopt;
 }
+// The answer to a question starts with the same two letters. A setting is only answered when it is refused ("?;").
+Str AsciiRig::do_raw(const Str& c, bool answer) {
+    try { port_->flush_input(); } catch (...) {}
+    port_->write(c);
+    Str buf;
+    double deadline = now() + (answer ? 0.6 : 0.06);
+    while (now() < deadline) {
+        uint8_t b;
+        if (port_->read(&b, 1, answer ? 50 : 10) <= 0) continue;
+        buf += (char)b;
+        if (b != ';') continue;
+        Str s = u::trim(buf);
+        buf.clear();
+        if (s == "?;" || s == "E;" || s == "O;") throw CatError("the radio refused it (" + s + ")");
+        if (answer && s.size() >= 2 && c.size() >= 2 && s.compare(0, 2, c, 0, 2) == 0) return s;
+    }
+    return "";
+}
 static const std::map<char, Str> KENWOOD_MODES = {{'1', "LSB"}, {'2', "USB"}, {'3', "CW"}, {'4', "FM"}, {'5', "AM"},
                                                   {'6', "RTTY"}, {'7', "CW-R"}, {'8', ""}, {'9', "RTTY-R"}};
 RigReading KenwoodRig::do_read() {
@@ -405,6 +478,10 @@ Str Yaesu5Rig::send(const std::vector<uint8_t>& b, size_t reply_len) {
     }
     return data;
 }
+Str Yaesu5Rig::do_raw(const Str& c, bool answer) {
+    if (c.size() != 5) throw CatError("a command for this radio is 5 bytes, the last one its number");
+    return send(std::vector<uint8_t>(c.begin(), c.end()), !answer ? 0 : (uint8_t)c[4] == 0x03 ? 5 : 1);
+}
 RigReading Yaesu5Rig::do_read() {
     Str r = send({0, 0, 0, 0, 0x03}, 5);
     if (r.size() < 5) throw CatError("No reply from radio (check port and CAT RATE; 2 stop bits)");
@@ -457,6 +534,24 @@ Str FlrigRig::call(const Str& method, const Str& params) {
     }
     return u::xml_unescape(u::trim(v));
 }
+Str FlrigRig::raw(const Str& c, bool) {
+    auto p = u::split(c, '|');
+    Str x;
+    if (p[0] == "rig.get_modes") {   // the only list asked for: its entries with commas between them
+        auto r = http_request("POST", url_, "<?xml version=\"1.0\"?><methodCall><methodName>rig.get_modes</methodName><params></params></methodCall>", {"Content-Type: text/xml"}, 2000);
+        size_t a = r.body.find("<data>");
+        if (!r.ok() || a == Str::npos) throw CatError("flrig: no list of modes");
+        Str out, tag;
+        for (; a < r.body.size() && r.body.compare(a, 7, "</data>") != 0;) {
+            if (r.body[a] != '<') { size_t e = r.body.find('<', a); Str t = u::trim(r.body.substr(a, e - a)); if (!t.empty()) out += (out.empty() ? "" : ",") + t; a = e; }
+            else a = r.body.find('>', a) + 1;
+            if (a == Str::npos || !a) break;
+        }
+        return out;
+    }
+    if (p.size() == 3) x = "<param><value><" + p[1] + ">" + u::replace_all(u::replace_all(p[2], "&", "&amp;"), "<", "&lt;") + "</" + p[1] + "></value></param>";
+    return call(p[0], x);
+}
 RigReading FlrigRig::read() {
     RigReading r;
     auto hz = u::to_double(call("rig.get_vfo"));
@@ -490,21 +585,29 @@ public:
     }
     void set_freq(double mhz) override { cmd(u::fmt("F %lld", std::llround(mhz * 1e6))); }
     void set_mode(const Str& mode, double mhz) override { cmd("M " + net_mode(mode, mhz, "PKTUSB") + " 0"); }
-    void close() override { sock_.close(); }
+    void close() override { std::lock_guard<std::mutex> g(lock_); sock_.close(); }
+    Str kind() const override { return "rigctld"; }
+    Str raw(const Str& c, bool) override {
+        Str s = u::trim(u::join(cmd(c), "\n"));
+        if (u::starts(s, "RPRT ") && s != "RPRT 0") throw CatError("rigctld refused it (" + s + ")");
+        return s;
+    }
 private:
+    std::mutex lock_;
     StrVec cmd(const Str& c) {
+        std::lock_guard<std::mutex> g(lock_);
         Str err;
         if (!sock_.is_open() && !sock_.connect(host_, port_, 2000, &err)) throw CatError("rigctld: " + err);
-        if (!sock_.send_all(c + "\n")) { close(); throw CatError("rigctld: send failed"); }
+        if (!sock_.send_all(c + "\n")) { sock_.close(); throw CatError("rigctld: send failed"); }
         Str data;
         size_t need = c == "m" ? 2 : 1;
         for (;;) {
             char buf[1024];
             int n = sock_.recv_some(buf, sizeof buf, 2000);
-            if (n < 0) { close(); throw CatError("rigctld: no reply"); }
+            if (n < 0) { sock_.close(); throw CatError("rigctld: no reply"); }
             if (n == 0) break;
             data.append(buf, n);
-            if ((size_t)std::count(data.begin(), data.end(), '\n') >= need) break;
+            if ((size_t)std::count(data.begin(), data.end(), '\n') >= need || (u::starts(data, "RPRT") && u::ends(data, "\n"))) break;
         }
         return u::split(data, '\n');
     }

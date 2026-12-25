@@ -34,6 +34,12 @@ public:
     virtual void set_freq(double mhz) = 0;
     virtual void set_mode(const Str&, double) {}
     virtual void close() {}
+    // For the Rig Control window: one command in the radio's own form, and its answer ("" = none). Icom: the bytes between the
+    // addresses and FD; Kenwood and Yaesu: the text, ";" included; rigctld: the line; flrig: method|type|value.
+    virtual Str raw(const Str& cmd, bool answer = true) { (void)cmd; (void)answer; throw CatError("this radio takes no typed commands"); }
+    virtual void pump(int) {}                                                // take in what the radio sends by itself, for so many ms
+    virtual void on_scope(std::function<void(const std::vector<uint8_t>&)>) {}   // each 27 00 frame of an Icom's spectrum scope
+    virtual Str kind() const = 0;
 };
 
 // Byte transport, so tests can inject a fake radio.
@@ -56,11 +62,14 @@ public:
     void set_freq(double mhz) override;
     void set_mode(const Str& display_mode, double mhz) override;
     void close() override;
+    Str kind() const override { return protocol; }
+    Str raw(const Str& cmd, bool answer = true) override;
     Str protocol;
 protected:
     virtual RigReading do_read() = 0;
     virtual void do_set_freq(double mhz) = 0;
     virtual void do_set_mode(const Str&, double) {}
+    virtual Str do_raw(const Str& cmd, bool answer) = 0;
     std::unique_ptr<Port> port_;
     std::mutex lock_;
     int max_power_ = 100;
@@ -76,11 +85,16 @@ public:
     int detect_address(const std::vector<int>& candidates);   // -1 if not found
     bool want_meters = true;
     int addr;
+    void pump(int ms) override;
+    void on_scope(std::function<void(const std::vector<uint8_t>&)> fn) override { std::lock_guard<std::mutex> g(lock_); scope_ = fn; }
 protected:
     RigReading do_read() override;
     void do_set_freq(double mhz) override;
     void do_set_mode(const Str& mode, double mhz) override;
+    Str do_raw(const Str& cmd, bool answer) override;
 private:
+    std::vector<uint8_t> rx_;                                            // received, not yet a whole frame
+    std::function<void(const std::vector<uint8_t>&)> scope_;
     std::optional<std::vector<uint8_t>> read_frame(double deadline);
     std::optional<std::vector<uint8_t>> optional_cmd(const Str& key, const std::vector<uint8_t>& payload, size_t min_len);
     bool data_supported_ = true;
@@ -91,6 +105,8 @@ class AsciiRig : public SerialRig {
 public:
     using SerialRig::SerialRig;
     std::optional<Str> cmd(const Str& text, const char* expect = nullptr, double timeout = 0.6);
+protected:
+    Str do_raw(const Str& cmd, bool answer) override;
 };
 class KenwoodRig : public AsciiRig {
 public:
@@ -120,6 +136,7 @@ protected:
     RigReading do_read() override;
     void do_set_freq(double mhz) override;
     void do_set_mode(const Str& mode, double mhz) override;
+    Str do_raw(const Str& cmd, bool answer) override;
 private:
     Str send(const std::vector<uint8_t>& b, size_t reply_len);
 };
@@ -130,6 +147,8 @@ public:
     RigReading read() override;
     void set_freq(double mhz) override;
     void set_mode(const Str& display_mode, double mhz) override;
+    Str kind() const override { return "flrig"; }
+    Str raw(const Str& cmd, bool answer = true) override;
 private:
     Str call(const Str& method, const Str& params_xml = "");
     Str url_;

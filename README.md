@@ -25,7 +25,7 @@ Close OpenLogBook and run the new installer, or replace the program files with t
 
 ## Features
 - Callsign lookup: offline FCC, Canadian and country lists, QRZ.com, HamQTH
-- Radio control: Icom, Kenwood, Yaesu, flrig, rigctld
+- Radio control: Icom, Kenwood, Yaesu, Elecraft and others, flrig, rigctld; the Rig Control window shows and sets all the radio allows
 - DX spots, POTA, SOTA, WWFF and Tiles on the Air, WSJT-X and JTDX
 - Maps, awards, statistics, QSL cards, eQSL.cc and QRZ Logbook
 - ADIF import and export, automatic backups, one log shared on a local network
@@ -36,4 +36,4 @@ Install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), run `cpp\
 ## Privacy and license
 Passwords are kept as plain text in the `data` folder, so don't share it.
 
-GPL v3.0, see [LICENSE](LICENSE). Copyright (C) 2026 AD8MP. Map data: Natural Earth and NASA; online map: OpenStreetMap and Leaflet; database: SQLite. Created by AD8MP with assistance from Claude.
+GPL v3.0, see [LICENSE](LICENSE). Copyright (C) 2026 AD8MP. Map data: Natural Earth and NASA; online map: OpenStreetMap and Leaflet; database: SQLite. Radio command data for Rig Control: Icom's CI-V reference guide, [wfview](https://wfview.org) (GPL v3) and [Hamlib](https://hamlib.github.io). Created by AD8MP with assistance from Claude.

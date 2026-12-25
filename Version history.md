@@ -97,3 +97,5 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.70.0 | 2026-12-24 | Feature | File > Export WWFF activation logs and Export Tiles on the Air activation logs (highlighted contacts, or a date and time range); Data > Fill in My WWFF from POTA parks |
 | 1.70.1 | 2026-12-24 | Fix | Main window: no pieces of old labels left on the screen when the weather takes a second line (Linux) or the window is resized, and the clocks keep their time in a narrow window |
 | 1.71.0 | 2026-12-25 | Feature | Settings > WSJT-X: check POTA, SOTA, WWFF and Tiles spots for the station picked in WSJT-X, fill in its references and add the spot to Notes (off at first) |
+| 1.72.0 | 2026-12-25 | Feature | Rig Control button: a window that shows and changes everything the connected radio allows: frequency, modes, meters, levels, scope with waterfall, transmit with safeguards, radio settings, memories and typed commands. Closed while the WSJT-X link is on |
+| 1.72.1 | 2026-12-25 | Fix | Rig Control: the program no longer closes when the radio's USB connection drops; it says so and connects again. Fewer questions a second to the radio |

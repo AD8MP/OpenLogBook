@@ -3,7 +3,7 @@
 #include "database.h"
 
 #define APP_NAME "OpenLogBook"
-#define APP_VERSION "1.71.0"
+#define APP_VERSION "1.72.1"
 
 using AdifRecord = std::map<Str, Str>;   // upper-case ADIF field name -> value
 

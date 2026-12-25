@@ -62,6 +62,8 @@ public:
     void upload_qrz(const Str& which, bool replace = false, std::vector<long long> ids = {});
     void open_settings(int tab = 0);
     void stop_rig();
+    std::shared_ptr<Rig> rig_now() { std::lock_guard<std::mutex> g(rig_mx_); return rig_; }
+    HWND rig_btn_ = nullptr;             // Rig Control
     std::shared_ptr<class PaintBox> s_bar_;   // the S meter
     int s_level_ = 0;                    // 0 (S0) to 120 (S9) to 241 (S9+60dB)
     void show_s_level(int raw);
@@ -291,6 +293,10 @@ private:
 void open_qso_editor(App* app, long long id);
 void open_settings_dialog(App* app, int tab);
 void open_calculator(App* app);
+void open_rig_panel(App* app);                              // rigpanel.cpp: the Rig Control window
+void close_rig_panel();                                     // back to receive, and gone when this returns
+void rig_panel_changed(App* app);                           // another radio may have been chosen
+void rig_panel_receive();                                   // the connection is about to close: stop transmitting first
 void open_pota_export(App* app);
 void open_sota_export(App* app);
 void open_stats(App* app);
