@@ -93,13 +93,14 @@ bool parse_spots(const Str& text, std::vector<Spot>& out) {
                 if (a == "POTA" || a == "SOTA" || a == "Tiles") { s.type = a; break; }
             }
         for (Str t : {"POTA", "SOTA", "Tiles", "WWFF"}) {   // WWFF is never the spot's type, but is kept with it
-            StrVec refs, names;
+            StrVec refs, names, named;
             Str grid;
             for (auto& r : x["activity_refs"].a) {
                 if (r["activity"].str() != t) continue;
                 Str id = u::upper(one_line(r["id"].str())), nm = one_line(r["name"].str());
                 if (id.empty() || std::find(refs.begin(), refs.end(), id) != refs.end()) continue;
                 refs.push_back(id);
+                named.push_back(nm.empty() || nm == id ? id : id + " " + nm);
                 if (!nm.empty() && nm != id) names.push_back(nm);
                 if (grid.empty()) grid = one_line(r["grid"].str());
             }
@@ -109,7 +110,7 @@ bool parse_spots(const Str& text, std::vector<Spot>& out) {
                 if (grid.empty()) grid = one_line(x["dx_grid"].str());
                 s.grid = grid = clean_grid(grid);
             }
-            if (!refs.empty()) s.refs.push_back({t, u::join(refs, ","), clean_grid(grid)});
+            if (!refs.empty()) s.refs.push_back({t, u::join(refs, ","), clean_grid(grid), u::join(named, ", ")});
         }
         out.push_back(s);
     }
@@ -171,7 +172,7 @@ std::vector<SpotRef> spot_also(const Spot& s) {
                 else if (h.moved <= s.time && (!own || h.time >= own->moved)) {   // not from before or after a move
                     auto there = grid_to_latlon(h.grid);
                     bool apart = here && there && path_info(here->lat, here->lon, there->lat, there->lon).dist_km > 200;   // one call, two stations
-                    if (!apart) r = {t, h.refs, h.grid};
+                    if (!apart) r = {t, h.refs, h.grid, ""};
                 }
             }
         }
@@ -356,6 +357,9 @@ public:
         for (auto& f : found) out.push_back(f.second);
         return out;
     }
+    void reports_of(const Str& base, std::vector<Spot>& out) const {
+        for (auto& kv : spots_) if (base_call(kv.second.call) == base) out.push_back(kv.second);
+    }
     void feed_map() {   // the stations in the list, on the map
         MapWindow* mw = app_->spot_map;
         if (!mw) return;
@@ -454,7 +458,7 @@ private:
     }
     static Str key_of(const Spot& s) { return s.call + "|" + s.type + "|" + freq_to_band(s.mhz) + "|" + s.mode; }
     void from_cluster(Spot s) {
-        if (s.type != "DX" && !s.ref.empty()) s.refs = {{s.type, s.ref, ""}};
+        if (s.type != "DX" && !s.ref.empty()) s.refs = {{s.type, s.ref, "", s.ref}};
         note_refs(s);
         bool known = false;
         same_station(s, [&](Spot& e) {   // keep the fuller entry, refresh its time
@@ -677,6 +681,38 @@ SpotView* new_spot_window(App* app) { return new SpotWindow(app); }
 StrVec spot_together(const Spot& s) {
     if (!g_live || s.mhz <= 0 || s.refs.empty()) return {};
     return g_live->together(s);
+}
+bool fetch_spots_of(const Str& call, std::vector<Spot>& out) {
+    Str url = u::env("HAMLOG_SPOT_URL").empty() ? u::replace_all(FEED, "SOTA,Tiles", "SOTA,WWFF,Tiles") : u::env("HAMLOG_SPOT_URL");
+    HttpResult h = http_get(url + u::fmt("&max_age=%d&dx_call_includes=", MAX_AGE_S) + u::url_encode(base_call(call)), 10000);
+    return h.ok() && parse_spots(h.body, out);
+}
+std::vector<SpotFound> spots_found(const Str& call, std::vector<Spot> in) {
+    Str base = base_call(call);
+    if (g_live) g_live->reports_of(base, in);
+    int64_t now = u::to_epoch(u::utc_now());
+    std::map<Str, std::pair<const Spot*, const SpotRef*>> newest;
+    for (auto& s : in) {
+        if (base_call(s.call) != base || now - s.time > MAX_AGE_S) continue;
+        for (auto& r : s.refs) {
+            auto& n = newest[r.type];
+            // the same report may be there twice, once without the names
+            if (!n.first || s.time > n.first->time || (s.time == n.first->time && r.named.size() > n.second->named.size())) n = {&s, &r};
+        }
+    }
+    const Spot* lead = nullptr;   // the newest report of all says where the station is
+    const SpotRef* at = nullptr;
+    for (auto& [t, n] : newest) if (!n.first->qrt && (!lead || n.first->time > lead->time)) { lead = n.first; at = n.second; }
+    std::vector<SpotFound> out;
+    for (Str t : {"POTA", "SOTA", "WWFF", "Tiles"}) {
+        auto i = newest.find(t);
+        if (i == newest.end() || i->second.first->qrt) continue;
+        const SpotRef& r = *i->second.second;
+        auto here = grid_to_latlon(at->grid), there = grid_to_latlon(r.grid);
+        if (here && there && path_info(here->lat, here->lon, there->lat, there->lon).dist_km > 200) continue;   // one call, two stations
+        out.push_back({r, i->second.first->time, i->second.first->de});
+    }
+    return out;
 }
 std::vector<Spot> spots_shown() { return g_live ? g_shown : std::vector<Spot>(); }
 SpotView* new_spot_dock(App* app, Grid* g) { return new SpotDock(app, g); }

@@ -424,7 +424,7 @@ private:
     std::vector<std::pair<Str, HWND>> carry_;
     Pages pages_;
     std::map<Str, HWND> v_;
-    HWND wsjtx_on_ = nullptr, wsjtx_fill_ = nullptr;
+    HWND wsjtx_on_ = nullptr, wsjtx_fill_ = nullptr, wsjtx_spots_ = nullptr;
     std::map<Str, HWND> url_;          // Downloads tab: key -> address box
     HWND url_check_ = nullptr, url_result_ = nullptr;
     HWND dup_band_ = nullptr, dup_mode_ = nullptr;
@@ -972,15 +972,18 @@ private:
                edit_h(), W_, 3);
         wsjtx_fill_ = check("Put the station you pick in WSJT-X in the Callsign box", u::get(s_, "wsjtx_fill", "1") == "1");
         p->add(wsjtx_fill_, 2, 0, text_w("Put the station you pick in WSJT-X in the Callsign box") + S(26), edit_h(), W_, 3);
-        row(p, 3, "UDP address", "wsjtx_addr", false, 16, "127.0.0.1, or a multicast group such as 224.0.0.1");
-        row(p, 4, "UDP port", "wsjtx_port", false, 8, "2237 unless you changed it");
+        Str st = "Check POTA, SOTA, WWFF and Tiles spots for the station: fill in its references and add the spot to Notes";
+        wsjtx_spots_ = check(st, u::get(s_, "wsjtx_spots") == "1");
+        p->add(wsjtx_spots_, 3, 0, text_w(st) + S(26), edit_h(), W_, 3);
+        row(p, 4, "UDP address", "wsjtx_addr", false, 16, "127.0.0.1, or a multicast group such as 224.0.0.1");
+        row(p, 5, "UDP port", "wsjtx_port", false, 8, "2237 unless you changed it");
         HWND n = label("In WSJT-X: File > Settings > Reporting > UDP Server, the same address and port, with \"Accept UDP requests\" "
                        "not needed. To share WSJT-X with JTAlert or GridTracker as well, use a multicast address (224.0.0.1) in all "
                        "of them. While contacts are logged from WSJT-X, OpenLogBook leaves the radio to it: it does not connect to the "
                        "radio or report it as lost. Your Rig control settings are kept and used again when this is turned off.", f_small);
         color(n, GREY);
-        p->add(n, 5, 0, S(560), line_h(f_small) * 5, EW, 3, 1, {0, S(10), 0, 0});
-        p->row_weight(6, 1);
+        p->add(n, 6, 0, S(560), line_h(f_small) * 5, EW, 3, 1, {0, S(10), 0, 0});
+        p->row_weight(7, 1);
     }
     void build_dups(Grid* p) {
         p->col_weight(2, 1);
@@ -1254,6 +1257,7 @@ private:
         nw["qrz_upload_live"] = checked(live_) && !nw["qrz_logbook_key"].empty() ? "1" : "0";
         nw["wsjtx_enabled"] = checked(wsjtx_on_) ? "1" : "0";
         nw["wsjtx_fill"] = checked(wsjtx_fill_) ? "1" : "0";
+        nw["wsjtx_spots"] = checked(wsjtx_spots_) ? "1" : "0";
         if (!u::to_int(nw["wsjtx_port"]) || *u::to_int(nw["wsjtx_port"]) < 1 || *u::to_int(nw["wsjtx_port"]) > 65535) nw["wsjtx_port"] = "2237";
         if (nw["wsjtx_addr"].empty()) nw["wsjtx_addr"] = "127.0.0.1";
         {   // an account entered just now: turn its lookup on

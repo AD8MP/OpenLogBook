@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="AD8MP.OpenLogBook" version="1.70.1.0" processorArchitecture="*"/>
+  <assemblyIdentity type="win32" name="AD8MP.OpenLogBook" version="1.71.0.0" processorArchitecture="*"/>
   <description>OpenLogBook amateur radio logbook</description>
   <dependency>
     <dependentAssembly>

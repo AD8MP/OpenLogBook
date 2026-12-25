@@ -2,7 +2,7 @@
 #pragma once
 #include "ui.h"
 
-struct SpotRef { Str type, refs, grid; };   // POTA, SOTA or Tiles; the references with commas; where that is
+struct SpotRef { Str type, refs, grid, named; };   // POTA, SOTA, Tiles or WWFF; the references with commas; where that is; "US-1234 Name, US-5678 Name"
 struct Spot {
     Str call, name, country, grid;   // the station heard
     Str de, comment;
@@ -40,5 +40,10 @@ std::vector<SpotRef> spot_also(const Spot& s);
 // The other stations spotted with this one: same band, within about 1 kHz, at the same park, summit, tile or WWFF
 // area, within half an hour; newest first. Empty for a plain DX spot.
 StrVec spot_together(const Spot& s);
+// What one station is spotted for now (last hour, not QRT), for contacts logged from WSJT-X: its newest report for each of
+// POTA, SOTA, WWFF and Tiles, from `in` (fetch_spots_of) and the spotter if it is open.
+struct SpotFound { SpotRef ref; int64_t time = 0; Str de; };
+bool fetch_spots_of(const Str& call, std::vector<Spot>& out);   // asks Spothole about this call only; false = no answer; any thread
+std::vector<SpotFound> spots_found(const Str& call, std::vector<Spot> in);
 std::vector<Spot> spots_shown();   // the spots in the spotter's list now (empty if the spotter is off)
 void open_spot_map(App* app);   // the spots in the spotter's list on a world map (App::spot_map)   // fills g from row 1; deleting it removes the controls

@@ -595,7 +595,7 @@ void App::build_ui() {
     info_grid_ = ig;
     ig->add(info_, 0, 0, char_w(f_mono) * 46 + S(16), line_h(f_mono) * (small_ ? 6 : 13), NSEW);
     HWND pl = label("Previous QSOs with this station", f_small);
-    ig->add(pl, 1, 0, text_w("Previous QSOs with this station", f_small), lh, W_, 1, 1, {0, S(6), 0, 0});
+    ig->add(pl, 1, 0, text_w("Previous QSOs with this station", f_small) + S(12), lh, W_, 1, 1, {0, S(6), 0, 0});
     prev_.attach(this, listview(LVS_NOSORTHEADER));
     prev_.columns({"Date", "UTC", "Band", "Mode", "Rcvd"}, {82, 48, 50, 60, 45});
     prev_.sortable = false;
@@ -1512,6 +1512,7 @@ void App::carry_from_log() {
     }
 }
 void App::clear_form() {
+    wsjtx_unshow();
     strip_place_note();   // a Comment carried forward goes without the last station's park
     { Str c = get("comment"), k = comment_to_carry(c, false); if (k != c) set("comment", k); }
     auto keep = carry_fields();
@@ -2316,10 +2317,16 @@ void App::wsjtx_apply() {
                          : "WSJT-X / JTDX link: " + e);
     };
     h.status = [this](const wsjtx::Status& st) {
+        if (!st.dx_call.empty()) wsjtx_look(st.dx_call);
         if (u::get(settings, "wsjtx_fill", "1") != "1" || st.dx_call.empty() || st.dx_call == wsjtx_call_) return;
         Str cur = u::upper(u::trim(get("call")));
         if (!cur.empty() && cur != wsjtx_call_) { wsjtx_call_ = st.dx_call; return; }   // you are typing another station
         wsjtx_call_ = st.dx_call;
+        if (!wsjtx_shown_.empty()) {   // the last station's place, and the grid that came with it
+            wsjtx_unshow();
+            set("gridsquare", "");
+            autofill_.erase("gridsquare");
+        }
         set("call", st.dx_call);
         if (!st.dx_grid.empty() && get("gridsquare").empty()) set("gridsquare", st.dx_grid);
         bool rig;
@@ -2329,9 +2336,90 @@ void App::wsjtx_apply() {
             freq_changed();
             if (!st.mode.empty()) { set("mode", st.mode); mode_changed(); }
         }
+        wsjtx_show(st.dx_call);   // if they are here already
     };
     h.logged = [this](const Row& q, const Str& app) { wsjtx_logged(q, app); };
     wsjtx::start(u::get(settings, "wsjtx_addr", "127.0.0.1"), (int)u::to_int(u::get(settings, "wsjtx_port", "2237")).value_or(2237), h);
+}
+static const std::map<Str, Str> SPOT_BOX = {{"POTA", "pota_ref"}, {"SOTA", "sota_ref"}, {"WWFF", "wwff_ref"}};
+void App::wsjtx_look(const Str& call) {
+    if (u::get(settings, "wsjtx_spots") != "1" || base_call(call).size() < 3) return;
+    double now = u::mono_seconds();
+    for (auto it = wsjtx_spots_.begin(); it != wsjtx_spots_.end();) it = now - it->second.first > 1800 ? wsjtx_spots_.erase(it) : std::next(it);
+    if (wsjtx_spots_.count(call)) return;   // asked already; WSJT-X tells its state every few seconds
+    wsjtx_spots_[call] = {now, {}};
+    using R = std::vector<Spot>;
+    ui::run_bg<R>([call]() { R r; fetch_spots_of(call, r); return r; },
+        [this, call](R r) {
+            auto it = wsjtx_spots_.find(call);
+            if (it == wsjtx_spots_.end()) return;
+            it->second.second = spots_found(call, r);
+            wsjtx_show(call);
+        });
+}
+void App::wsjtx_show(const Str& call) {
+    auto it = wsjtx_spots_.find(call);
+    if (it == wsjtx_spots_.end() || it->second.second.empty() || wsjtx_shown_ == call) return;
+    if (wsjtx_call_ != call || u::upper(u::trim(get("call"))) != call) return;   // the form shows another station
+    wsjtx_unshow();
+    wsjtx_shown_ = call;
+    Str what;
+    for (auto& f : it->second.second) {
+        what += (what.empty() ? "" : ", ") + f.ref.type + " " + f.ref.refs;
+        auto box = SPOT_BOX.find(f.ref.type);
+        if (box == SPOT_BOX.end()) {
+            Str c = u::trim(get("comment")), t = "Tiles on the Air " + f.ref.refs;
+            if (u::contains(c, t)) continue;
+            set("comment", (c.empty() ? c : c + "; ") + t);
+            wsjtx_put_["tile"] = t;
+        } else if (u::trim(get(box->second)).empty()) {   // what you typed stays
+            set(box->second, f.ref.refs);
+            wsjtx_put_[box->second] = f.ref.refs;
+        }
+    }
+    parks_changed();
+    status(call + " is spotted: " + what);
+}
+void App::wsjtx_unshow() {
+    if (wsjtx_shown_.empty()) return;
+    wsjtx_shown_.clear();
+    Row put = std::move(wsjtx_put_);
+    wsjtx_put_.clear();
+    for (auto& [k, v] : put) {
+        if (k != "tile") { if (get(k) == v) set(k, ""); continue; }
+        StrVec keep;
+        for (auto& p : u::split(u::replace_all(get("comment"), "; ", "\n"), '\n', true)) if (u::trim(p) != v) keep.push_back(u::trim(p));
+        set("comment", u::join(keep, "; "));
+    }
+    parks_changed();
+}
+// Boxes that are still empty get the references; Comment gets their names and the tile, Notes a line for each spot. What the
+// form shows for this station comes first: a reference you changed or took out there is not put back.
+void App::wsjtx_add_spots(Row& q, const std::vector<SpotFound>& found) {
+    Str call = u::upper(u::get(q, "call"));
+    bool form = !wsjtx_shown_.empty() && wsjtx_shown_ == call && u::upper(u::trim(get("call"))) == call;
+    auto add = [&q](const char* k, const Str& s, const char* sep) {
+        Str t = u::trim(u::get(q, k));
+        if (!u::contains(t, s)) q[k] = t.empty() ? s : t + sep + s;
+    };
+    for (auto& f : found) {
+        auto box = SPOT_BOX.find(f.ref.type);
+        if (box == SPOT_BOX.end()) {
+            Str t = "Tiles on the Air " + f.ref.refs;
+            if (form && !u::contains(get("comment"), t)) continue;
+            add("comment", t, "; ");
+        } else {
+            if (!u::get(q, box->second).empty()) continue;
+            Str v = refs_norm(form ? get(box->second) : f.ref.refs);
+            if (v.empty()) continue;
+            q[box->second] = v;
+            bool same = v == refs_norm(f.ref.refs);
+            add("comment", f.ref.type + " " + (same && !f.ref.named.empty() ? f.ref.named : u::replace_all(v, ",", ", ")), "; ");
+            if (!same) continue;   // yours, not the spot's
+        }
+        if (u::get(q, "gridsquare").empty() && !f.ref.grid.empty()) q["gridsquare"] = f.ref.grid;
+        add("notes", "Spot: " + f.ref.type + " " + f.ref.refs + ", " + u::strftime_dt(u::from_epoch(f.time), "%H:%M") + "Z" + (f.de.empty() ? "" : " by " + f.de), "\n");
+    }
 }
 void App::wsjtx_logged(Row q, const Str& app) {
     Str call = u::upper(u::get(q, "call"));
@@ -2377,9 +2465,16 @@ void App::wsjtx_logged(Row q, const Str& app) {
     status(from + ": looking up " + call + "...");
     auto lk = lookup;
     Str grid = my_grid();
-    ui::run_bg<Row>([lk, call, grid]() { StrVec e; return lk->lookup(call, grid, e); },
-        [this, q, from](Row res) mutable {
-            fill_from_lookup(q, res);
+    bool spots = u::get(settings, "wsjtx_spots") == "1";
+    std::vector<SpotFound> found;   // from when the station was picked; else ask now
+    if (auto it = wsjtx_spots_.find(call); spots && it != wsjtx_spots_.end()) found = it->second.second;
+    bool ask = spots && found.empty();
+    struct Got { Row res; std::vector<Spot> spots; bool no_answer = false; };
+    ui::run_bg<Got>([lk, call, grid, ask]() { StrVec e; Got g; g.res = lk->lookup(call, grid, e); if (ask) g.no_answer = !fetch_spots_of(call, g.spots); return g; },
+        [this, q, from, call, spots, found, ask](Got got) mutable {
+            if (ask) found = spots_found(call, got.spots);
+            if (spots) wsjtx_add_spots(q, found);
+            fill_from_lookup(q, got.res);
             long long id = 0;
             no_qsl_yet(q);
             try {
@@ -2390,7 +2485,8 @@ void App::wsjtx_logged(Row q, const Str& app) {
             }
             if (log->remote() && id > 0) lan::client_note_logged(id);
             Str md = u::get(q, "submode").empty() ? u::get(q, "mode") : q["submode"];
-            status("Logged from " + from + ": " + q["call"] + " on " + q["band"] + " " + md + " at " + fmt_time(q["time_on"]) + "Z");
+            status("Logged from " + from + ": " + q["call"] + " on " + q["band"] + " " + md + " at " + fmt_time(q["time_on"]) + "Z" + (got.no_answer ? " (its spots could not be checked)" : ""));
+            wsjtx_spots_.erase(call);   // asked anew if it is picked again
             if (id > 0 && !log->remote() && ui::checked(qrz_live_) && !u::get(settings, "qrz_logbook_key").empty()) upload_one(id);
             if (u::upper(u::trim(get("call"))) == q["call"]) clear_form();   // the form was showing this station
             wsjtx_call_.clear();

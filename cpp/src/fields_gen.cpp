@@ -118,6 +118,7 @@ const std::vector<std::pair<Str, Str>> DEFAULT_SETTINGS = {
     {"wsjtx_addr", "127.0.0.1"},
     {"wsjtx_port", "2237"},
     {"wsjtx_fill", "1"},
+    {"wsjtx_spots", "0"},
     {"qrz_logbook_key", ""},
     {"qrz_upload_live", "0"},
     {"lookup_order", "offline_first"},

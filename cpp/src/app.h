@@ -10,6 +10,7 @@
 
 class MapWindow;
 struct Spot;
+struct SpotFound;
 struct SpotView;
 
 Str fmt_freq(const Str& f);
@@ -241,6 +242,14 @@ private:
     void wsjtx_apply();                  // start or stop listening, from the settings
     void wsjtx_logged(Row q, const Str& app);
     Str wsjtx_call_;                     // the station last picked in WSJT-X
+    // Settings > WSJT-X, "check the spots": what the stations picked there are spotted for
+    void wsjtx_look(const Str& call);    // asks for its spots, then shows them on the form
+    void wsjtx_show(const Str& call);
+    void wsjtx_unshow();                 // takes out of the form what wsjtx_show put there
+    void wsjtx_add_spots(Row& q, const std::vector<SpotFound>& found);   // into the contact to be logged
+    std::map<Str, std::pair<double, std::vector<SpotFound>>> wsjtx_spots_;   // call -> when asked, what was found
+    Str wsjtx_shown_;                    // the call the form shows them for
+    Row wsjtx_put_;                      // box -> what was put in it; "tile" -> added to Comment
     std::map<Str, double> wsjtx_seen_;   // contacts already taken (WSJT-X sends each one twice)
     double data_retry_at_ = 0;
     void show_data_status();

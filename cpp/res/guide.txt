@@ -660,6 +660,7 @@ OpenLogBook can log the contacts you make in WSJT-X or JTDX, with the lookup det
 3. When you press **OK** in WSJT-X's Log QSO window, the contact is added to your log, looked up (name, town, grid, country, zones and distance), and sent to QRZ if that is on.
 
 - Double-clicking a station in WSJT-X puts its callsign (and grid) in the New Contact box, so you can see Station Information and earlier contacts. This can be turned off on the WSJT-X tab.
+- **Settings > WSJT-X > Check POTA, SOTA, WWFF and Tiles spots for the station** (off at first) looks for spots of the station you pick from the last hour, whether or not DX spots are open. Its references go in **Their POTA**, **Their SOTA** and **Their WWFF**, and a tile goes in **Comment**, where you can change or remove them before you log. When WSJT-X logs the contact they are saved with it, and a line for each spot is added to **Notes**, such as "Spot: POTA US-1234, 18:42Z by W1ABC".
 - A contact already in the log (same call, band and mode within two minutes) is not added twice.
 - To use the address with JTDX and other programs at the same time, choose a multicast address such as 239.255.0.1 in all of them.
 - While the link is on, OpenLogBook leaves the radio to WSJT-X or JTDX. It does not connect to the radio, and never shows **RIG LOST**. The lamp says **WSJT-X**, the meters rest, and the frequency and mode come from WSJT-X when you pick a station there. Clicking a spot does not tune the radio.
@@ -825,7 +826,7 @@ OpenLogBook works offline. When you use these features, it contacts:
 @pota.app | Park numbers, to find their grid and name, and spots you send
 @wwff.co | The directory of WWFF areas, when you fill in My WWFF from your parks
 @DX clusters | The ones you turn on see your callsign while connected; also the spots you send
-@Spothole | DX spots, and the names of summits and WWFF areas
+@Spothole | DX spots, and the names of summits and WWFF areas; also the callsign you pick in WSJT-X, if its spots are checked
 @Map server | When you open the online map
 @eQSL.cc | Online Logs: your eQSL username and password, the contacts you upload, and the request for the cards in your inbox
 @Esri and USGS | Tools > RF Exposure: the places of your antennas (or your station position), for their aerial photos
