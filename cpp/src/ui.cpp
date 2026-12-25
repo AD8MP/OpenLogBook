@@ -275,6 +275,14 @@ SIZE Grid::measure() {
     if (!rows.empty()) h += vgap * ((int)rows.size() - 1);
     return {w, h};
 }
+// A control that moves or changes size is drawn anew: its old pixels, copied along, could hold pieces of its neighbours.
+static UINT place_flags(HWND h, int x, int y, int w, int hh) {
+    RECT r;
+    GetWindowRect(h, &r);
+    MapWindowPoints(nullptr, GetParent(h), (POINT*)&r, 2);
+    bool same = r.left == x && r.top == y && r.right - r.left == w && (r.bottom - r.top == hh || is_combo(h));
+    return SWP_NOZORDER | SWP_NOACTIVATE | (same ? 0 : SWP_NOCOPYBITS);
+}
 void Grid::place(RECT rc, HDWP& dwp) {
     std::vector<int> cols, rows;
     sizes(cols, rows);
@@ -321,13 +329,13 @@ void Grid::place(RECT rc, HDWP& dwp) {
         if (it.sub) {
             RECT r{x, y, x + w, y + h};
             if (it.group && it.hwnd) {
-                dwp = DeferWindowPos(dwp, it.hwnd, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+                dwp = DeferWindowPos(dwp, it.hwnd, nullptr, x, y, w, h, place_flags(it.hwnd, x, y, w, h));
                 r.top += line_h(f_small_bold) / 2 + S(4);
             }
             it.sub->place(r, dwp);
         } else if (it.hwnd) {
             int hh = is_combo(it.hwnd) ? std::max(h, S(320)) : h;
-            dwp = DeferWindowPos(dwp, it.hwnd, nullptr, x, y, std::max(0, w), std::max(0, hh), SWP_NOZORDER | SWP_NOACTIVATE);
+            dwp = DeferWindowPos(dwp, it.hwnd, nullptr, x, y, std::max(0, w), std::max(0, hh), place_flags(it.hwnd, x, y, std::max(0, w), std::max(0, hh)));
         }
     }
 }

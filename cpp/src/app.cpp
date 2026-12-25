@@ -1126,10 +1126,20 @@ static Str tz_abbrev() {
 void App::tick() {
     u::DT now = u::utc_now(), loc = u::local_now();
     ui::set_text(utc_lbl_, u::strftime_dt(now, "UTC %Y-%m-%d  %H:%M:%S"));
-    ui::set_text(clock_utc_, u::strftime_dt(now, "UTC    %a %Y-%m-%d  %H:%M:%S"));
-    Str tz = tz_abbrev();
-    while (tz.size() < 6) tz += ' ';
-    ui::set_text(clock_loc_, tz + " " + u::strftime_dt(loc, "%a %Y-%m-%d  %H:%M:%S"));
+    auto clock = [](HWND h, Str zone, const u::DT& t) {   // a narrow window: less space, then no year, so the time always shows
+        RECT r;
+        GetClientRect(h, &r);
+        Str s = zone, wide = zone;
+        while (wide.size() < 6) wide += ' ';
+        for (const char* f : {" %a %Y-%m-%d  %H:%M:%S", " %a %Y-%m-%d %H:%M:%S", " %a %m-%d %H:%M:%S", " %H:%M:%S"}) {
+            s = wide + u::strftime_dt(t, f);
+            wide = zone;
+            if (ui::text_w(s, ui::f_mono_big) <= r.right) break;
+        }
+        ui::set_text(h, s);
+    };
+    clock(clock_utc_, "UTC", now);
+    clock(clock_loc_, tz_abbrev(), loc);
     update_weather();
     // Real-time: Time On and Date stay blank until a callsign is entered and the cursor leaves the Callsign box
     if (ui::checked(realtime_) && u::trim(get("call")).empty()) {
@@ -1160,6 +1170,7 @@ void App::fit_weather() {
     wx_two_ = !two.empty();
     for (auto& it : clock_grid_->items) if (it.hwnd == wind_) it.ph = wx_two_ ? ui::line_h(ui::f_mono_bold) + ui::S(2) : ui::S(2);
     relayout();
+    RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);   // Wine keeps pieces of the boxes that moved
 }
 void App::show_weather(const Str& parts) {   // separated by |
     wx_parts_ = u::split(parts, '|', true);
