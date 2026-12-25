@@ -2,7 +2,7 @@
 // connection the main window uses; the window shows what it last heard. What the radio does not know is not shown.
 #include "app.h"
 #include "paintbox.h"
-#include "rigctl.h"
+#include "rigfile.h"
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -33,6 +33,16 @@ void draw_text(Graphics& g, const Str& s, const Font& f, Color c, RectF r, Strin
 
 struct Sweep { std::vector<uint8_t> pts; double lo = 0, hi = 0; bool out = false; int mode = 0; };
 
+// Reading or setting everything, a little in each round.
+struct Task {
+    enum Step { MORE, PAUSE, DONE };                      // PAUSE: no answer, go on in the next round when the radio is still there
+    std::function<Step(Rig&)> step;
+    Str what;
+    bool loading = false;
+    std::atomic<int> at{0}, total{0};
+};
+struct Loaded { int done = 0; StrVec failed; };
+
 // What the thread and the window share.
 struct Link {
     struct Job { Str key; std::function<void(Rig&)> fn; };
@@ -47,6 +57,9 @@ struct Link {
     // the memories still to be read
     std::map<int, int> written;           // item -> which of its changes was sent last (the thread's own)
     int mem_next = 0, mem_end = -1, mem_group = 0;
+    std::shared_ptr<Task> task;
+    std::shared_ptr<Task> now_doing() { std::lock_guard<std::mutex> g(mx); return task; }
+    void end_task(const std::shared_ptr<Task>& t) { std::lock_guard<std::mutex> g(mx); if (task == t) task = nullptr; }
     // the scope, put together from its parts
     Sweep part, sweep;
     std::atomic<int> sweeps{0};
@@ -242,6 +255,15 @@ void work(std::shared_ptr<Link> l) {
                 if (auto m = c.read_memory(r, gr, ch)) n.mems.push_back(*m);
                 rest();
             }
+            if (auto t = tx ? nullptr : l->now_doing()) {   // never while transmitting
+                double t0 = u::mono_seconds();
+                while (u::mono_seconds() - t0 < 0.4 && !l->stop && !l->halt && !waiting() && l->now_doing() == t) {
+                    auto s = t->step(r);
+                    if (s == Task::DONE) l->end_task(t);
+                    if (s != Task::MORE) break;
+                    rest();
+                }
+            }
             if (l->scope != scoping) {
                 if (scoping) scope_off(r);
                 else try {
@@ -268,6 +290,7 @@ void work(std::shared_ptr<Link> l) {
             continue;
         }
         tell(l, n);
+        if (auto t = tx ? nullptr : l->now_doing()) { wait(5); continue; }   // everything is being read or set: no idling
         if (!scoping) { wait(c.kind == "flrig" ? 250 : 120); continue; }
         try { for (int k = 0; k < 4 && !l->stop && !l->halt && !waiting(); k++) { r.pump(30); Sleep(2); } }
         catch (std::exception&) { wait(200); }   // the connection broke: the next round says so
@@ -665,7 +688,12 @@ public:
         build_menu();
         on_menu(300, [this]() { type_freq(); });
 
-        on_close = [this]() { finish(); return true; };
+        on_close = [this]() {
+            auto t = link_->now_doing();
+            if (t && t->loading && !ask(this, "The file is not completely loaded into the radio yet.\n\nClose this window and stop loading?")) return false;
+            finish();
+            return true;
+        };
         on_destroy = [this]() { finish(); if (g_win == this) g_win = nullptr; };
         destroy_later();
         show();
@@ -716,6 +744,7 @@ private:
     ListView mem_;
     std::map<int, RigMemory> mems_;
     bool can_tx_ = true, finished_ = false, connected_ = false, tx_ = false;
+    Str backup_;                                  // the file with the state before the last loading
     double mhz_ = 0, other_ = 0, hold_ = 0, fhold_ = 0, say_until_ = 0;
     Str cur_mode_;
     int cur_filter_ = 0;
@@ -758,6 +787,15 @@ private:
         });
         item(r, "Close", [this]() { PostMessageW(hwnd, WM_CLOSE, 0, 0); });
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)r, L"Radio");
+        if (c_.kind != "yaesu5") {
+            HMENU f = CreatePopupMenu();
+            item(f, "Save the radio's settings to a file...", [this]() { save_radio(); });
+            item(f, "Load settings from a file...", [this]() { load_radio(); });
+            sep(f);
+            item(f, "Stop saving or loading", [this]() { stop_task(); });
+            item(f, "Open the folder with the files", []() { u::make_dirs(files_dir()); u::open_shell(files_dir()); });
+            AppendMenuW(bar, MF_POPUP, (UINT_PTR)f, L"Settings files");
+        }
         if (can_tx_) {
             HMENU t = CreatePopupMenu();
             if (c_.kind == "icom" && c_.scope) {
@@ -906,6 +944,7 @@ private:
     }
     void transmit(const Str& what, std::function<void(RigCommands&, Rig&)> fn) {
         if (!link_->allow) { status("Tick Allow transmit first."); return; }
+        if (link_->now_doing()) { status("Not while settings are saved or loaded: see the Settings files menu."); return; }
         link_->put("", [l = link_, fn](Rig& r) {
             if (!l->allow) return;
             l->deadline = u::mono_seconds() + tx_limit();
@@ -930,6 +969,7 @@ private:
         if (t.empty()) return;
         try {
             if (c_.transmits(t) && !link_->allow) { status("This command transmits: tick Allow transmit first."); return; }
+            if (c_.transmits(t) && link_->now_doing()) { status("Not while settings are saved or loaded."); return; }
         } catch (std::exception& e) { status(e.what()); return; }
         link_->put("", [l = link_, t](Rig& r) {
             Str a;
@@ -1044,6 +1084,245 @@ private:
     }
     static void reread(const std::shared_ptr<Link>& l, Rig& r, int g, int ch) {
         if (auto m = l->cmds.read_memory(r, g, ch)) ui::post([x = *m]() { if (g_win) { g_win->mems_[x.ch] = x; g_win->show_memories(); } });
+    }
+
+    // ------------------------------------------------ the settings in a file
+    static Str files_dir() { return u::path_join(u::app_dir(), "Radio Settings"); }
+    static constexpr const char* FILTER = "OpenLogBook radio settings|*.olbrig|All files|*.*";
+    Str file_name(const Str& before, const char* when) const {
+        Str n;
+        for (char c : c_.model) n += strchr("\\/:*?\"<>|", c) ? '-' : c;
+        return before + n + " " + u::strftime_dt(u::local_now(), when) + ".olbrig";
+    }
+    bool ready() {
+        if (!connected_) { warn(this, "The radio is not connected."); return false; }
+        if (link_->now_doing()) { warn(this, "Settings are being saved or loaded already."); return false; }
+        if (on_air()) { warn(this, "The radio is transmitting. Stop that first."); return false; }
+        return true;
+    }
+    void start(const std::shared_ptr<Task>& t) {
+        { std::lock_guard<std::mutex> g(link_->mx); link_->task = t; }
+        link_->cv.notify_all();
+    }
+    void stop_task() {
+        auto t = link_->now_doing();
+        if (!t) { status("Nothing is being saved or loaded."); return; }
+        link_->end_task(t);
+        if (t->loading) info(this, u::fmt("Loading was stopped: %d of %d were sent to the radio.\n\nThe settings from before are in:\n", t->at.load(), t->total.load()) + backup_);
+        else status("Stopped. Nothing was changed.");
+    }
+    // Everything the radio tells; then done, in the window, with how many gave no answer.
+    void read_all(const Str& what, std::function<void(const RigSnapshot&, int)> done) {
+        struct Run { RigSnapshot s; size_t i = 0; int g = 0, ch = 0, tries = 0, lost = 0; bool begun = false; };
+        auto k = std::make_shared<Run>();
+        auto t = std::make_shared<Task>();
+        t->what = what;
+        k->s.kind = c_.kind;
+        k->s.model = c_.model;
+        k->s.saved = u::strftime_dt(u::local_now(), "%Y-%m-%d %H:%M");
+        k->s.mhz = mhz_;
+        k->s.mode = cur_mode_;
+        k->ch = c_.mem_lo;
+        std::set<int> known;
+        for (size_t i = 0; i < st_.size(); i++) if (st_[i].known) known.insert((int)i);
+        const int groups = c_.mem_hi ? std::max(1, c_.mem_groups) : 0;
+        int n = groups * (c_.mem_hi - c_.mem_lo + 1);
+        for (auto& it : c_.items) n += rig_file_keeps(it);
+        t->total = n;
+        t->step = [l = link_, k, known, groups, done, tp = t.get()](Rig& r) {
+            const RigCommands& c = l->cmds;
+            if (!k->begun) { k->s.id = rig_identity(c, r); k->begun = true; return Task::MORE; }
+            auto& s = k->s;
+            while (k->i < c.items.size()) {
+                const RigItem& it = c.items[k->i];
+                bool twice = false;   // some radios have the same thing under two commands: the first that answers counts
+                for (auto& [j, v] : s.vals) twice |= c.items[j].tab == it.tab && c.items[j].name == it.name && c.items[j].group == it.group;
+                if (!rig_file_keeps(it) || twice) { if (twice) tp->at++; k->i++; continue; }
+                try { if (auto v = c.read(r, it)) s.vals[(int)k->i] = *v; }
+                catch (std::exception&) {
+                    if (++k->tries < 3) return Task::PAUSE;
+                    if (known.count((int)k->i)) k->lost++;
+                }
+                k->tries = 0;
+                k->i++;
+                tp->at++;
+                return Task::MORE;
+            }
+            if (k->g < groups) {
+                try { if (auto m = c.read_memory(r, k->g, k->ch)) s.mems[{k->g, k->ch}] = *m; }
+                catch (std::exception&) {
+                    if (++k->tries < 3) return Task::PAUSE;
+                    k->lost++;
+                }
+                k->tries = 0;
+                tp->at++;
+                if (++k->ch > c.mem_hi) { k->ch = c.mem_lo; k->g++; }
+                return Task::MORE;
+            }
+            ui::post([l, k, done]() { if (g_win && g_win->link_ == l && !g_win->finished_) done(k->s, k->lost); });
+            return Task::DONE;
+        };
+        start(t);
+    }
+    static Str counted(const RigSnapshot& s) {
+        int full = 0;
+        for (auto& [k, m] : s.mems) full += !m.empty;
+        return std::to_string(s.vals.size()) + " settings" + (s.mems.empty() ? "" : u::fmt(" and %d memories", full));
+    }
+    static Str lost_note(int n) { return n ? u::fmt("\n\nThe radio gave no answer for %d of them: those are not included.", n) : ""; }
+    void save_radio() {
+        if (!ready()) return;
+        u::make_dirs(files_dir());
+        auto l = link_;
+        Str path = save_file(this, "Save the radio's settings", FILTER, ".olbrig", file_name("", "%Y-%m-%d"), files_dir());
+        if (path.empty() || !g_win || g_win->link_ != l) return;
+        read_all("Reading the radio for the file", [this, path](const RigSnapshot& s, int lost) {
+            if (s.vals.empty()) { error(this, "The radio told none of its settings, so no file was made."); return; }
+            if (!u::write_file(path + ".new", rig_file_write(c_, s)) || !MoveFileExW(u::W(path + ".new").c_str(), u::W(path).c_str(), MOVEFILE_REPLACE_EXISTING)) {
+                u::remove_file(path + ".new");
+                error(this, "The file could not be written:\n" + path);
+                return;
+            }
+            status("Saved.");
+            info(this, "Saved " + counted(s) + " to:\n" + path + lost_note(lost));
+        });
+    }
+    void load_radio() {
+        if (!ready()) return;
+        auto l = link_;
+        Str path = open_file(this, "Load settings into the radio", FILTER, u::dir_exists(files_dir()) ? files_dir() : "");
+        if (path.empty() || !g_win || g_win->link_ != l) return;
+        Str text;
+        RigSnapshot file;
+        if (!u::read_file(path, text)) { error(this, "The file could not be read:\n" + path); return; }
+        try { file = rig_file_read(c_, text); }
+        catch (std::exception& e) { error(this, Str(e.what()) + ".\n\nNothing was changed."); return; }
+        read_all("Comparing the radio with the file", [this, file](const RigSnapshot& now, int) {
+            if (!file.id.empty() && !now.id.empty() && file.id != now.id) { error(this, "This file is from another radio: it called itself " + file.id + ", and this one " + now.id + ".\n\nNothing was changed."); return; }
+            compare(file, now);
+        });
+    }
+    void compare(const RigSnapshot& file, const RigSnapshot& now) {
+        RigDiff d = rig_file_diff(c_, file, now);
+        Str also;
+        if (d.locked) also += d.locked == 1 ? Str("1 connection setting differs. It is not loaded, because that could cut the connection. ") : u::fmt("%d connection settings differ. They are not loaded, because that could cut the connection. ", d.locked);
+        if (d.absent) also += u::fmt("%d %s in the file cannot be loaded now. ", d.absent, d.absent == 1 ? "value" : "values");
+        if (d.mems_fixed) also += u::fmt("%d memories differ, but memories of this radio are changed on the radio. ", d.mems_fixed);
+        auto& ch = d.changes;
+        if (ch.empty()) { status("Nothing to load."); info(this, "The radio already has everything that can be loaded from this file." + (also.empty() ? "" : "\n\n" + u::trim(also))); return; }
+        auto l = link_;
+        Window w;
+        w.create("What differs - " + c_.model, 1090, 560, this, true, true, 640, 360);
+        w.root.margin = S(10);
+        w.root.vgap = S(6);
+        w.root.col_weight(0, 1);
+        auto at = [](const RigSnapshot& s) { return u::fmt("%.4f MHz ", s.mhz) + s.mode; };
+        w.root.add(w.label("Saved " + file.saved + " on " + at(file) + ". The radio is on " + at(now) + "."), 0, 0, S(600), line_h(), EW);
+        w.root.add(w.label("Only what has an x is loaded. Click the x or press the space bar to change it."), 1, 0, S(600), line_h(), EW);
+        ListView lv;
+        lv.attach(&w, w.listview());
+        lv.columns({"Load", "Section", "Setting", "Radio now", "In the file", "Note"}, {48, 170, 190, 215, 215, 205});
+        std::vector<StrVec> rows;
+        std::vector<long long> ids;
+        for (size_t i = 0; i < ch.size(); i++) { rows.push_back({ch[i].on ? "[x]" : "[  ]", ch[i].section, ch[i].name, ch[i].now, ch[i].file, ch[i].note}); ids.push_back((long long)i); }
+        lv.set_rows(rows, ids);
+        w.root.add(lv.hwnd, 2, 0, S(600), S(200), NSEW);
+        w.root.row_weight(2, 1);
+        if (!also.empty()) w.root.add(w.label(u::trim(also), f_small), 3, 0, S(600), line_h(f_small), EW);
+        Grid* b = w.root.add_grid(4, 0, E_);
+        b->hgap = S(6);
+        bool ok = false;
+        HWND go = nullptr;
+        auto ticked = [&]() { int n = 0; for (auto& c : ch) n += c.on; return n; };
+        auto count = [&]() { int n = ticked(); set_text(go, u::fmt("Load %d", n)); ui::enable(go, n > 0); };
+        auto set = [&](int row, bool on) { if (row < 0 || row >= lv.count()) return; ch[(size_t)lv.id(row)].on = on; lv.set_cell(row, 0, on ? "[x]" : "[  ]"); };
+        auto flip = [&]() { auto s = lv.selected(); if (s.empty()) return; bool on = !ch[(size_t)lv.id(s[0])].on; for (int r : s) set(r, on); count(); };
+        lv.on_click = [&](int row) { if (lv.click_pt.x < S(48)) { set(row, !ch[(size_t)lv.id(row)].on); count(); } };
+        lv.on_dblclick = [&]() { if (lv.click_pt.x >= S(48)) flip(); };
+        lv.on_key = [&](int vk) { if (vk == VK_SPACE) flip(); };
+        auto all = [&](bool on) { for (int i = 0; i < lv.count(); i++) set(i, on); count(); };
+        b->add(w.button("All", [&]() { all(true); }), 0, 0, S(80), button_h());
+        b->add(w.button("None", [&]() { all(false); }), 0, 1, S(80), button_h());
+        go = w.button("Load", [&]() {
+            int clear = 0;
+            for (auto& c : ch) clear += c.on && c.item < 0 && c.m.empty;
+            if (clear && !ask(&w, (clear == 1 ? Str("1 memory that has something in it now is empty in the file, and will be cleared.") : u::fmt("%d memories that have something in them now are empty in the file, and will be cleared.", clear)) + "\n\nGo on?")) return;
+            ok = true;
+            w.close(1);
+        });
+        b->add(go, 0, 2, button_w("Load 0000"), button_h());
+        b->add(w.button("Cancel", [&]() { w.close(0); }), 0, 3, S(90), button_h());
+        count();
+        w.center_on(this);
+        SetFocus(lv.hwnd);
+        w.run_modal();
+        if (!g_win || g_win->link_ != l || g_win->finished_) return;   // closed meanwhile
+        if (!ok) { status("Nothing was changed."); return; }
+        if (!ready()) return;
+        u::make_dirs(files_dir());
+        backup_ = u::path_join(files_dir(), file_name("Before loading ", "%Y-%m-%d %H%M%S"));
+        if (!u::write_file(backup_, rig_file_write(c_, now))) { error(this, "The present settings could not be saved first, so nothing was loaded:\n" + backup_); return; }
+        std::vector<RigChange> todo;
+        for (auto& c : ch) if (c.on) todo.push_back(c);
+        load(todo);
+    }
+    void load(const std::vector<RigChange>& todo) {
+        struct Run { std::deque<std::pair<RigChange, bool>> q; int tries = 0; Loaded out; };   // the flag: refused once already
+        auto k = std::make_shared<Run>();
+        for (auto& c : todo) k->q.push_back({c, false});
+        auto t = std::make_shared<Task>();
+        t->what = "Loading into the radio";
+        t->loading = true;
+        t->total = (int)todo.size();
+        t->step = [l = link_, k, tp = t.get()](Rig& r) {
+            const RigCommands& c = l->cmds;
+            if (k->q.empty()) {
+                ui::post([l, k]() { if (g_win && g_win->link_ == l && !g_win->finished_) g_win->loaded(k->out); });
+                return Task::DONE;
+            }
+            auto x = k->q.front();
+            Str bad;
+            try {
+                if (x.first.item >= 0) {
+                    const RigItem& it = c.items[x.first.item];
+                    RigValue v = x.first.v;
+                    std::optional<RigValue> was;
+                    if (c.kind != "icom" || it.enc == "ant" || it.enc == "tone") was = c.read(r, it);
+                    c.write(r, it, v, was);
+                    auto got = c.read(r, it);
+                    if (!got || c.show(it, *got) != c.show(it, v)) bad = got ? "the radio keeps " + c.show(it, *got) : Str("the radio refused it");
+                } else {
+                    if (x.first.m.empty) c.clear_memory(r, x.first.group, x.first.ch);
+                    else c.restore_memory(r, x.first.group, x.first.ch, x.first.m.raw);
+                    auto got = c.read_memory(r, x.first.group, x.first.ch);
+                    if (!got || got->empty != x.first.m.empty || (!got->empty && got->raw != x.first.m.raw)) bad = "the radio keeps something else";
+                }
+            } catch (std::exception& e) {
+                bad = u::contains(e.what(), "NG") ? "the radio refused it" : e.what();
+                if (!u::contains(e.what(), "NG") && ++k->tries < 3) return Task::PAUSE;
+            }
+            k->tries = 0;
+            k->q.pop_front();
+            if (!bad.empty() && !x.second) { k->q.push_back({x.first, true}); return Task::MORE; }   // it may depend on one that comes later
+            if (bad.empty()) k->out.done++;
+            else k->out.failed.push_back(x.first.name + ": " + bad);
+            tp->at++;
+            return Task::MORE;
+        };
+        start(t);
+    }
+    void loaded(const Loaded& o) {
+        link_->again = true;
+        if (!mems_.empty()) read_memories();
+        status("Loaded.");
+        Str t = u::fmt("%d %s in the radio now.", o.done, o.done == 1 ? "change is" : "changes are");
+        if (!o.failed.empty()) {
+            t += u::fmt("\n\n%d could not be set:", (int)o.failed.size());
+            for (size_t i = 0; i < o.failed.size() && i < 12; i++) t += "\n- " + o.failed[i];
+            if (o.failed.size() > 12) t += "\n...";
+        }
+        t += "\n\nTo go back, load this file, saved just before:\n" + backup_;
+        if (o.failed.empty()) info(this, t); else warn(this, t);
     }
 
     // ------------------------------------------------ painting
@@ -1240,7 +1519,8 @@ void RigPanel::heard(const std::shared_ptr<Link>& l, const News& n) {
         for (char d : dirty) { if (d == 'M') meters_.redraw(); else if (panel_.count(d)) panel_[d].box.redraw(); }
         if (!n.mems.empty()) { for (auto& m : n.mems) mems_[m.ch] = m; show_memories(); }
         if (n.mem_done) status(std::to_string(mems_.size()) + " memories read.");
-        if (now > say_until_) set_text(status_, n.asked < n.to_ask ? u::fmt("Asking the radio what it knows: %d of %d", n.asked, n.to_ask) : "Connected. Only what this radio answers is shown.");
+        if (auto t = link_->now_doing()) { set_text(status_, t->what + u::fmt(": %d of %d", t->at.load(), t->total.load())); }
+        else if (now > say_until_) set_text(status_, n.asked < n.to_ask ? u::fmt("Asking the radio what it knows: %d of %d", n.asked, n.to_ask) : "Connected. Only what this radio answers is shown.");
         if (!was && pages_[std::max(0, TabCtrl_GetCurSel(tabs_))] == 'E' && mems_.empty()) read_memories();
     }
     if (n.connected && n.asked == n.to_ask) for (auto& [k, p] : panel_) if (k != 'U' && u::starts(p.empty, "Asking")) { p.empty = "This radio tells nothing about these."; p.box.redraw(); }

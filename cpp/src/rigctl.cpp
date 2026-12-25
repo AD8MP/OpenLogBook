@@ -865,6 +865,25 @@ static Str mem_address(const std::vector<Field>& fs, int group, int ch) {
     for (auto& f : fs) { if (f.c == 'a') s += bcd(group, (int)f.len); if (f.c == 'b') s += bcd(ch, (int)f.len); }
     return s;
 }
+RigMemory RigCommands::memory_from(int ch, const Str& d) const {
+    RigMemory m;
+    m.ch = ch;
+    m.raw = d;
+    for (auto& f : fields(memfmt_)) {
+        if (f.at >= d.size()) continue;
+        Str x = d.substr(f.at, f.len);
+        unsigned char b = x[0];
+        if (f.c == 'f') m.mhz = bcd_to_int((const uint8_t*)x.data(), x.size()) / 1e6;
+        else if (f.c == 'g') { m.mode = u::fmt("0x%02X", b); for (auto& [n, c] : ICM) if (c == b) m.mode = n; }
+        else if (f.c == 'h') m.filter = "FIL" + std::to_string(b);
+        else if (f.c == 'k') m.data = (b >> 4) != 0;
+        else if (f.c == 'i') m.data = b != 0;
+        else if (f.c == 'd') m.split = (b >> 4) == 1;
+        else if (f.c == 'z') m.name = u::trim(d.substr(f.at));
+    }
+    m.empty = m.mhz <= 0;
+    return m;
+}
 std::optional<RigMemory> RigCommands::read_memory(Rig& r, int group, int ch) const {
     RigMemory m;
     m.ch = ch;
@@ -875,21 +894,7 @@ std::optional<RigMemory> RigCommands::read_memory(Rig& r, int group, int ch) con
         if (a.empty()) throw CatError("No answer from the radio");
         Str d = a.substr(2);
         if (d.size() <= adr.size() + 1) return m;   // FF: nothing in it
-        m.raw = d;
-        for (auto& f : fs) {
-            if (f.at >= d.size()) continue;
-            Str x = d.substr(f.at, f.len);
-            unsigned char b = x[0];
-            if (f.c == 'f') m.mhz = bcd_to_int((const uint8_t*)x.data(), x.size()) / 1e6;
-            else if (f.c == 'g') { m.mode = u::fmt("0x%02X", b); for (auto& [n, c] : ICM) if (c == b) m.mode = n; }
-            else if (f.c == 'h') m.filter = "FIL" + std::to_string(b);
-            else if (f.c == 'k') m.data = (b >> 4) != 0;
-            else if (f.c == 'i') m.data = b != 0;
-            else if (f.c == 'd') m.split = (b >> 4) == 1;
-            else if (f.c == 'z') m.name = u::trim(d.substr(f.at));
-        }
-        m.empty = m.mhz <= 0;
-        return m;
+        return memory_from(ch, d);
     }
     Str q = kind == "yaesu" ? u::fmt("MR%03d;", ch) : u::contains(model, "890") ? u::fmt("MA0%03d;", ch) : u::fmt("MR0%03d;", ch), a;
     try { a = r.raw(q); } catch (CatError& e) { if (u::contains(e.what(), "refused")) return m; throw; }
@@ -963,6 +968,16 @@ void RigCommands::write_memory(Rig& r, int group, const RigMemory& m, const RigM
         }
     }
     if (r.raw(Str("\x1A\0", 2) + d).empty()) throw CatError("No answer from the radio");
+}
+void RigCommands::restore_memory(Rig& r, int group, int ch, const Str& raw) const {
+    if (!mem_write) throw CatError("memories of this radio are only read from here");
+    auto fs = fields(memfmt_);
+    Str adr = mem_address(fs, group, ch);
+    size_t least = 0, end = 0;
+    for (auto& f : fs) { end = std::max(end, f.at + f.len); if (f.c == 'f' || f.c == 'g') least = std::max(least, f.at + f.len); }
+    if (raw.size() <= least || raw.size() > end + 16) throw CatError("the file holds something this radio cannot take");
+    for (unsigned char c : raw) if (c >= 0xFB) throw CatError("the file holds something this radio cannot take");   // would end the command
+    if (r.raw(Str("\x1A\0", 2) + adr + raw.substr(adr.size())).empty()) throw CatError("No answer from the radio");
 }
 void RigCommands::clear_memory(Rig& r, int group, int ch) const {
     if (!mem_write) throw CatError("memories of this radio are only read from here");

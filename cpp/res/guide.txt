@@ -112,6 +112,40 @@ Nothing in this window transmits until you tick **Allow transmit**, and it is un
 ## Settings and memories
 - **Settings** lists the radio's own menu, for the Icom radios whose menu numbers are known. **Find** searches it. Settings that could cut the connection to the computer are only shown.
 - **Memories** reads the radio's memory channels. Double-click one to use it. On many Icom radios the **Memories** menu also writes and clears them; it asks before a memory is replaced or cleared.
+## Saving the radio's settings to a file
+**Settings files > Save the radio's settings to a file** reads everything the radio lets the computer set and keeps it in a file: the radio's own menu where its numbers are known, the levels and switches of the other tabs, and the memories. The files go in the **Radio Settings** folder beside OpenLogBook unless you choose another place. It takes from a few seconds to several minutes on a radio with thousands of memories. The recordings of the voice keyer are not in the file: they stay on the radio's SD card. The FT-817, FT-857 and FT-897 family tells too little for it, so the menu is not there.
+## Loading them back
+1. Choose **Settings files > Load settings from a file**. Only a file from the same radio model is taken.
+2. OpenLogBook reads the radio and lists what differs, with the value now and the one in the file. If nothing differs it says so.
+3. Click the **x** in front of a line to leave it out. **All** and **None** change every line.
+4. Press **Load**. Nothing is changed before that.
+
+- Just before loading, the present settings are saved in the **Radio Settings** folder in a file whose name begins with **Before loading**. Load that file to go back.
+- Afterwards each value is read back, and what the radio did not take is listed.
+- Filter width, AGC, preamp and a few others belong to the band and mode in use. If the radio is on another band or mode than when the file was made, they have no x at first. To load them too, first go to the band and mode the list names.
+- **VOX** has no x when the file turns it on, because a sound at the microphone would then transmit.
+- The clock is never set from a file. Settings that could cut the connection to the computer are kept in the file but not loaded.
+- Memories are loaded on the Icom radios whose memories OpenLogBook can write. On other radios they are in the file to look at.
+- You cannot transmit from this window while settings are saved or loaded. **Stop saving or loading** ends it early.
+## Recording the voice keyer
+Many Icom radios can send recorded messages, such as a CQ call. The recording is made at the radio with its own microphone: the computer can only start and stop it. These steps are for the IC-7300 and IC-7300MK2; other radios are similar, see their manual.
+
+1. Put an SD card in the radio. The recordings are kept on it.
+2. Choose SSB, AM or FM. The voice keyer is not there in CW, RTTY or data modes.
+3. Press **MENU** on the radio and touch **VOICE**.
+4. Touch **REC/SET**, then **REC**.
+5. Touch the memory to record, **T1** to **T8**. What it held before is replaced without a question.
+6. Touch the round record button and speak normally. **Do not press PTT.** One recording can last a minute and a half.
+7. Watch the **REC Level** meter while you speak. If it goes above about 80%, touch the **MIC GAIN** button, lower the gain and record again.
+8. Touch the square stop button when you are done.
+9. Touch the play button to hear it. This does not transmit.
+10. Press **EXIT** until the normal screen is back.
+
+- **Name or clear it:** in the list of recordings, hold a finger on the memory for a second. A small menu offers **Edit Name** and **Clear**.
+- **Send it from the radio:** press **MENU**, touch **VOICE**, then the memory. Hold it for a second to repeat it until you touch it again.
+- **Send it from here:** in a voice mode, tick **Allow transmit**, then choose **Transmit > Voice memory T1** to **T8**. **Stop transmitting** ends it. The menu is there for Icom radios that send their scope.
+- **Volume and pause:** on the IC-7300MK2, find **Voice transmit** in the **Settings** tab for the level, the monitor and the time between repeats.
+- **It transmits but there is no sound:** in the radio's **SET > Connectors > MOD Input**, **DATA OFF MOD** must include the microphone. With only USB, ACC or LAN the recording is not sent.
 ## Commands
 **Commands** sends any command in the radio's own language and shows the answer. The radio's CAT or CI-V manual lists them. Be careful: the radio does what the command says.
 ## With WSJT-X

@@ -782,6 +782,11 @@ void ListView::set_rows(std::vector<StrVec> rows, std::vector<long long> ids) {
     ListView_SetItemCountEx(hwnd, (int)rows_.size(), LVSICF_NOSCROLL);
     InvalidateRect(hwnd, nullptr, FALSE);
 }
+void ListView::set_cell(int row, int col, const Str& s) {
+    if (row < 0 || row >= count() || col >= (int)rows_[row].size()) return;
+    rows_[row][col] = s;
+    ListView_RedrawItems(hwnd, row, row);
+}
 std::vector<int> ListView::selected() const {
     std::vector<int> out;
     int i = -1;

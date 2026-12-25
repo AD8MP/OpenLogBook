@@ -172,6 +172,7 @@ public:
     void attach(Window* parent, HWND lv);
     void columns(const StrVec& heads, const std::vector<int>& widths);   // widths in 96-dpi px
     void set_rows(std::vector<StrVec> rows, std::vector<long long> ids = {});
+    void set_cell(int row, int col, const Str& s);
     int count() const { return (int)rows_.size(); }
     std::vector<int> selected() const;            // row indices
     std::vector<long long> selected_ids() const;

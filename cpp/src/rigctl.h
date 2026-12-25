@@ -56,6 +56,8 @@ public:
     std::optional<RigMemory> read_memory(Rig& r, int group, int ch) const;  // none: the radio has no such channel
     void write_memory(Rig& r, int group, const RigMemory& m, const RigMemory& was) const;
     void clear_memory(Rig& r, int group, int ch) const;
+    RigMemory memory_from(int ch, const Str& raw) const;                    // Icom: from the bytes the radio sent
+    void restore_memory(Rig& r, int group, int ch, const Str& raw) const;   // those bytes back, throws when they cannot be right
     Str memory_name(int ch) const;
 
     Str typed(Rig& r, const Str& text) const;     // a command typed by hand, and its answer
