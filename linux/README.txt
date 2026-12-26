@@ -1,4 +1,4 @@
-OpenLogBook 1.80.1 - amateur radio logbook, for Linux (64-bit Intel or AMD)
+OpenLogBook 1.81.1 - amateur radio logbook, for Linux (64-bit Intel or AMD)
 
 This is the Windows program, run by Wine, a free add-on that runs Windows programs
 on Linux. Wine gets a folder of its own for OpenLogBook and touches nothing else.
@@ -46,3 +46,4 @@ download to the folder "contest" beside openlogbook.exe.
 
 Source code and new versions: https://github.com/AD8MP/OpenLogBook
 License: GNU General Public License v3.0, see LICENSE.txt
+Parts made by others: see THIRD-PARTY-NOTICES.txt

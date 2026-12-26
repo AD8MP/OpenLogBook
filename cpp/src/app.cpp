@@ -120,16 +120,18 @@ enum MenuId {
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS, M_EXP_WWFF, M_EXP_TILES, M_WWFF_MATCH,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_UNUSED1, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_UNUSED2, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
-    M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING, M_CW_KEYER, M_CW_DECODER,
+    M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
     M_DATA_EVERY = 250,  // Data > Update ALL offline data automatically: how often (250 + n), on which day (260 + n)
     M_DATA_DAY = 260,
     M_LOG_HEIGHT = 270,  // View > Height of the log list (270 + n)
+    M_BUTTONS = 280,     // View > Advanced: the buttons that can be hidden (280 + n)
     P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_REUP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
 };
 
+static const char* const MORE_BUTTONS[4][2] = {{"Rig Control", "btn_rig"}, {"Voice Key", "btn_voice"}, {"CW Keyer", "btn_cwkeyer"}, {"CW Decode", "btn_cwdecode"}};
 static const int LOG_HEIGHTS[] = {0, 15, 20, 25, 30, 35, 40, 50};   // percent of the window's height; 0: all that is left
 static const int LOG_HEIGHT_USUAL = 30;
 static const char* const DATA_EVERY[5][2] = {{"never", "Never"}, {"daily", "Daily"}, {"weekly", "Weekly"},
@@ -172,7 +174,7 @@ void App::start() {
     ui::set_theme(u::get(settings, "color_scheme", "Standard"));
     bool small = u::get(settings, "main_small") == "1";
     create(Str(APP_NAME) + " " + APP_VERSION + " - Amateur Radio Logbook", small ? 1350 : 1360, small ? 670 : 920, nullptr, true, false,
-           1200, small ? 560 : 700);
+           1260, small ? 560 : 700);
     build_menu();
     if (small) CheckMenuItem(menu_, M_SMALL, MF_BYCOMMAND | MF_CHECKED);
     build_ui();
@@ -272,11 +274,13 @@ void App::build_menu() {
     add(vw, M_BANDPLAN, "Band plan...");
     add(vw, M_HEARS, "Who hears me (PSKReporter / RBN map)...");
     sep(vw);
-    add(vw, M_CARDS, "eQSL Viewer (My QSL Cards)...");
     HMENU rp = CreatePopupMenu();
     add(rp, M_STATS, "Statistics && awards...");
     add(rp, M_TIME_STATS, "Contacts by time of day...");
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)rp, L"Reports");
+    HMENU ad = CreatePopupMenu();
+    for (int i = 0; i < 4; i++) add(ad, M_BUTTONS + i, MORE_BUTTONS[i][0]);
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)ad, L"Advanced");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)vw, L"View");
     HMENU mp = CreatePopupMenu();
     add(mp, M_MAP_CUR, "Map current contact\tF6");
@@ -298,8 +302,6 @@ void App::build_menu() {
     HMENU t = CreatePopupMenu();
     add(t, M_CALC, "Distance / bearing calculator...");
     add(t, M_RF_EXPOSURE, "RF Exposure...");
-    add(t, M_CW_KEYER, "CW Keyer");
-    add(t, M_CW_DECODER, "CW Decoder");
     sep(t);
     add(t, M_WSJTX, "WSJT-X / JTDX link (log their contacts)");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)t, L"Tools");
@@ -451,8 +453,13 @@ void App::build_menu() {
     });
     on_menu(M_GRIDS, [this]() { open_grid_update(this); });
     on_menu(M_LOOKUPS, [this]() { open_lookup_methods(this, this); });
-    on_menu(M_CW_KEYER, [this]() { open_cw_keyer(this); });
-    on_menu(M_CW_DECODER, [this]() { open_cw_decoder(this); });
+    for (int i = 0; i < 4; i++) on_menu(M_BUTTONS + i, [this, i]() {
+        const Str k = MORE_BUTTONS[i][1], v = u::get(settings, k, "1") == "0" ? "1" : "0";
+        settings[k] = v;
+        log->set_settings({{k, v}});
+        show_buttons();
+        relayout();
+    });
     on_menu(M_WSJTX, [this]() {
         settings["wsjtx_enabled"] = u::get(settings, "wsjtx_enabled") == "1" ? "0" : "1";
         log->set_settings({{"wsjtx_enabled", settings["wsjtx_enabled"]}});
@@ -494,7 +501,9 @@ void App::build_menu() {
                        "Callsigns: FCC, ISED, country-files.com, QRZ.com, HamQTH.com\n"
                        "Parks: pota.app\nSpots: spothole.app\nWeather: Open-Meteo\nSolar data: N0NBH, hamqsl.com\n"
                        "Who hears me: PSKReporter, Reverse Beacon Network\n"
-                       "Maps: Natural Earth, NASA, OpenStreetMap / Leaflet",
+                       "Maps: Natural Earth, NASA, OpenStreetMap / Leaflet\n"
+                       "Radio data for Rig Control: wfview, (C) W6EL and M0VSE, GPL v3\n\n"
+                       "Free software under the GNU GPL v3. See LICENSE.txt and THIRD-PARTY-NOTICES.txt.",
                  "About OpenLogBook");
     });
 }
@@ -585,6 +594,7 @@ void App::build_ui() {
     // buttons
     Grid* bt = g->add_grid(14, 0, EW, 2, 1, {0, S(4), 0, 0});
     bt->hgap = S(3);
+    bt->give = S(10);
     int bh = button_h();
     int col = 0;
     auto btn = [&](const Str& t, std::function<void()> fn, bool big = false) {
@@ -604,14 +614,20 @@ void App::build_ui() {
     btn("QRZ.com page", [this]() { open_qrz_page(); });
     btn("Tune rig", [this]() { tune_rig(true); });
     btn("Rig Control", [this]() { open_rig_panel(this); });
-    rig_btn_ = bt->items.back().hwnd;
+    more_btn_[0] = rig_btn_ = bt->items.back().hwnd;
     btn("Voice Key", [this]() { open_voice_key(this); });
-    voice_btn_ = bt->items.back().hwnd;
+    more_btn_[1] = voice_btn_ = bt->items.back().hwnd;
     btn("CW Keyer", [this]() { open_cw_keyer(this); });
+    more_btn_[2] = bt->items.back().hwnd;
+    btn("CW Decode", [this]() { open_cw_decoder(this); });
+    more_btn_[3] = bt->items.back().hwnd;
     bt->col_weight(col, 1);
     qrz_live_ = check("Also send to QRZ", u::get(settings, "qrz_upload_live") == "1",
                       [this]() { live_upload_changed(); });
     bt->add(qrz_live_, 0, col, text_w("Also send to QRZ") + S(26), bh, E_);
+    buttons_ = bt;
+    button_items_ = bt->items;
+    show_buttons();
 
     // info panel
     Grid* ig = top->add_group(infobox, 0, 1, NSEW);
@@ -916,7 +932,7 @@ void App::set_spot_view(const Str& view) {
         delete spot_dock;
         spot_dock = nullptr;
         layout_form(false);
-        minw_ = 1200; minh_ = small_ ? 560 : 700;
+        minw_ = 1260; minh_ = small_ ? 560 : 700;
         relayout();
     }
     spot_view_changed(view);
@@ -1063,6 +1079,25 @@ bool App::pre_translate(MSG& m) {
         if (_wcsicmp(cls, L"Edit") && _wcsicmp(cls, L"RichEdit20W") && _wcsicmp(cls, L"RICHEDIT50W")) { undo(); return true; }
     }
     return false;
+}
+
+// View > Advanced: a button that is unticked goes, and the ones after it move up
+void App::show_buttons() {
+    std::vector<ui::Item> v;
+    const int last = button_items_.back().c;                  // "Also send to QRZ" keeps its place at the right
+    int c = 0;
+    for (auto it : button_items_) {
+        bool on = true;
+        for (int i = 0; i < 4; i++) if (it.hwnd == more_btn_[i]) {
+            on = u::get(settings, MORE_BUTTONS[i][1], "1") != "0";
+            CheckMenuItem(menu_, M_BUTTONS + i, MF_BYCOMMAND | (on ? MF_CHECKED : MF_UNCHECKED));
+            ShowWindow(it.hwnd, on ? SW_SHOW : SW_HIDE);
+        }
+        if (!on) continue;
+        if (it.c != last) it.c = c++;
+        v.push_back(it);
+    }
+    buttons_->items = v;
 }
 
 void App::voice_keys(bool on) {

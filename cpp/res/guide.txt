@@ -12,6 +12,8 @@ On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**.
 
 **View > Height of the log list** sets how much of the window the log takes, 30% by default. The rest goes to the DX spots, Station Information, Previous QSOs and the notes. The log gives way when the window is too low for everything. **All the room that is left** keeps the rest small and shows as many contacts as fit.
 
+**View > Advanced** shows or hides the buttons **Rig Control**, **Voice Key**, **CW Keyer** and **CW Decode**. Untick what you do not use, and tick it again to get the button back.
+
 ## How to use this guide
 The tab **Radio setup** at the top shows only what concerns the radio you chose in the settings: how to connect it, and what to set on it for sound and CW.
 
@@ -270,7 +272,7 @@ What you type in **Type and send** goes out at once, letter by letter. **Backspa
 Tick **Practice** and nothing is transmitted: messages and typed text are played on this computer, with the same speed and spacing. Choose the speaker, the tone and the volume beside it.
 
 # CW Decoder
-**Tools > CW Decoder** listens to the radio and writes the Morse code it hears as text. It only listens, so it also works with WSJT-X running and with radios that have no connection for a computer.
+The **CW Decode** button, next to **CW Keyer**, opens the CW Decoder. It listens to the radio and writes the Morse code it hears as text. It only listens, so it also works with WSJT-X running and with radios that have no connection for a computer.
 ## Using it
 1. Choose in **Sound from** where the radio's sound comes in, usually **USB Audio CODEC** or **USB Audio Device**.
 2. The picture shows the tones between 200 and 1200 Hz, the newest at the top. A signal is a bright column. The red lines show which one is decoded.
@@ -660,7 +662,7 @@ Click a logo on the card, hold the mouse button and move it left or right. The o
 When there are several cards, the **All cards** tick decides whether **Print** and **Mark QSL sent** apply to all of them or only to the one shown.
 
 # eQSL Viewer
-**View > eQSL Viewer** (also in the **QSL** menu) shows the QSL cards you have received as a grid of pictures. They come from the **My QSL Cards** folder beside openlogbook.exe. **QSL > Open the My QSL Cards folder** opens it, and makes it the first time. Put the pictures of your cards there: JPEG, PNG, GIF, BMP or TIFF. To use another folder, choose **File > Change folder...** in the viewer; it is remembered.
+**QSL > eQSL Viewer** shows the QSL cards you have received as a grid of pictures. They come from the **My QSL Cards** folder beside openlogbook.exe. **QSL > Open the My QSL Cards folder** opens it, and makes it the first time. Put the pictures of your cards there: JPEG, PNG, GIF, BMP or TIFF. To use another folder, choose **File > Change folder...** in the viewer; it is remembered.
 
 ## The grid
 - Scroll with the mouse wheel, the scroll bar or Page Up / Page Down.

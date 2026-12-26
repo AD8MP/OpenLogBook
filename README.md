@@ -37,4 +37,4 @@ Install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), run `cpp\
 ## Privacy and license
 Passwords are kept as plain text in the `data` folder, so don't share it.
 
-GPL v3.0, see [LICENSE](LICENSE). Copyright (C) 2026 AD8MP. Map data: Natural Earth and NASA; online map: OpenStreetMap and Leaflet; database: SQLite. Radio command data for Rig Control: Icom's CI-V reference guide, [wfview](https://wfview.org) (GPL v3) and [Hamlib](https://hamlib.github.io). Created by AD8MP with assistance from Claude.
+GPL v3.0, see [LICENSE](LICENSE); parts made by others: [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.txt). Copyright (C) 2026 AD8MP. Map data: Natural Earth and NASA; online map: OpenStreetMap and Leaflet; database: SQLite. Radio command data for Rig Control: Icom's CI-V reference guide, [wfview](https://wfview.org) (GPL v3) and [Hamlib](https://hamlib.github.io). Created by AD8MP with assistance from Claude.

@@ -12,8 +12,8 @@ MAP_SAT     RCDATA "../assets/mapimages/satellite.jpg"
 MAP_NIGHT   RCDATA "../assets/mapimages/night_lights.jpg"
 
 1 VERSIONINFO
-FILEVERSION 1,80,1,0
-PRODUCTVERSION 1,80,1,0
+FILEVERSION 1,81,1,0
+PRODUCTVERSION 1,81,1,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -23,9 +23,9 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "AD8MP"
       VALUE "FileDescription", "OpenLogBook amateur radio logbook"
-      VALUE "FileVersion", "1.80.1"
+      VALUE "FileVersion", "1.81.1"
       VALUE "ProductName", "OpenLogBook"
-      VALUE "ProductVersion", "1.80.1"
+      VALUE "ProductVersion", "1.81.1"
       VALUE "OriginalFilename", "openlogbook.exe"
     END
   END

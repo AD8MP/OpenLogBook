@@ -1,4 +1,4 @@
-OpenLogBook 1.80.1 - amateur radio logbook for Windows 10 and 11 (64-bit)
+OpenLogBook 1.81.1 - amateur radio logbook for Windows 10 and 11 (64-bit)
 
 TO RUN
 1. Keep these files together in a folder of your own, such as Documents\OpenLogBook.
@@ -24,3 +24,4 @@ download to the folder "contest" beside openlogbook.exe.
 
 Source code and new versions: https://github.com/AD8MP/OpenLogBook
 License: GNU General Public License v3.0, see LICENSE.txt
+Parts made by others: see THIRD-PARTY-NOTICES.txt

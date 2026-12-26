@@ -7,9 +7,9 @@ lf=lambda b:b.replace(b'\r\n',b'\n'); crlf=lambda b:lf(b).replace(b'\n',b'\r\n')
 common=[('openlogbook.exe',rd('openlogbook.exe')),('libsqlite3-0.dll',rd('libsqlite3-0.dll'))]
 if os.path.exists(R+'/cpp/res/README-Windows.txt'):
     with zipfile.ZipFile(O+'/OpenLogBook-Windows.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-        for n,b in common+[('README.txt',crlf(rd('cpp/res/README-Windows.txt'))),('LICENSE.txt',crlf(rd('LICENSE')))]: z.writestr('OpenLogBook/'+n,b)
+        for n,b in common+[('README.txt',crlf(rd('cpp/res/README-Windows.txt'))),('LICENSE.txt',crlf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',crlf(rd('THIRD-PARTY-NOTICES.txt')))]: z.writestr('OpenLogBook/'+n,b)
 with tarfile.open(O+'/OpenLogBook-Linux.tar.gz','w:gz') as t:
-    fs=common+[('openlogbook.sh',lf(rd('linux/openlogbook.sh'))),('openlogbook.png',rd('linux/openlogbook.png')),('LICENSE.txt',lf(rd('LICENSE')))]
+    fs=common+[('openlogbook.sh',lf(rd('linux/openlogbook.sh'))),('openlogbook.png',rd('linux/openlogbook.png')),('LICENSE.txt',lf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',lf(rd('THIRD-PARTY-NOTICES.txt')))]
     if os.path.exists(R+'/linux/README.txt'): fs.append(('README.txt',lf(rd('linux/README.txt'))))
     for n,b in fs:
         i=tarfile.TarInfo('OpenLogBook/'+n); i.size=len(b); i.mtime=int(time.time()); i.mode=0o755 if n.endswith('.sh') else 0o644; t.addfile(i,io.BytesIO(b))
@@ -31,7 +31,7 @@ Help > User guide has a topic about it. Your contest logs are kept when you upda
 https://github.com/AD8MP/OpenLogBook
 """
     with zipfile.ZipFile(f"{O}/contests/OpenLogBook-Contest-{name.replace(' ','-')}-{ver}.zip",'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-        for a,b in [(n,rd('contest/'+n)),('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE')))]: z.writestr(a,b)
+        for a,b in [(n,rd('contest/'+n)),('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',crlf(rd('THIRD-PARTY-NOTICES.txt')))]: z.writestr(a,b)
     if party: parties.append(n)
 if parties:
     txt=f"""State QSO parties - {len(parties)} contest modules for OpenLogBook (1.67.0 or newer)
@@ -45,5 +45,5 @@ https://github.com/AD8MP/OpenLogBook
 """
     with zipfile.ZipFile(O+'/contests/OpenLogBook-All-State-QSO-Parties.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for n in parties: z.writestr(n,rd('contest/'+n))
-        for a,b in [('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE')))]: z.writestr(a,b)
+        for a,b in [('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',crlf(rd('THIRD-PARTY-NOTICES.txt')))]: z.writestr(a,b)
 print(os.listdir(O),os.listdir(O+'/contests'))

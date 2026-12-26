@@ -109,3 +109,5 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.79.0 | 2026-12-26 | Feature | Voice Key: silence at the beginning and at the end of a message can be removed separately. It asks after each recording instead of always cutting both, and the Recordings menu does it for any message |
 | 1.80.0 | 2026-12-26 | Feature | View > Height of the log list: how much of the window the log takes, 30% unless you choose another. The log gives way when the window is too low, so the status line stays visible |
 | 1.80.1 | 2026-12-26 | Fix | With View > Small screen, the callsign text fits its box and is no longer cut off at the bottom |
+| 1.81.0 | 2026-12-26 | Feature | CW Decode button next to CW Keyer. View > Advanced shows or hides the Rig Control, Voice Key, CW Keyer and CW Decode buttons. The eQSL Viewer is in the QSL menu only, and the CW items are no longer in the Tools menu |
+| 1.81.1 | 2026-12-26 | Fix | New logo: a globe with AD8MP in place of the diamond. The notices of the parts made by others are in every download and Help > About |

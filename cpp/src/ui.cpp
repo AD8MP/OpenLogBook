@@ -311,6 +311,15 @@ void Grid::place(RECT rc, HDWP& dwp) {
         if (last >= 0) v[last] += extra - given;
         for (auto& x : v) x = std::max(0, x);
     };
+    if (give && W < nw) {
+        std::vector<int> can;
+        for (int i = 0; i < (int)cols.size(); i++) if (cols[i] > give && !(cw_.count(i) && cw_[i])) can.push_back(i);
+        for (size_t k = 0; k < can.size() && W < nw; k++) {
+            const int off = std::min<int>(give, (nw - W + (int)(can.size() - k) - 1) / (int)(can.size() - k));
+            cols[can[k]] -= off;
+            nw -= off;
+        }
+    }
     if (W > nw) spread(cols, cw_, W - nw);
     else if (W < nw) spread(cols, cw_, W - nw);
     if (halves && cols.size() >= 2) {

@@ -12,7 +12,7 @@ static bool read(const std::wstring& p, Bytes& b) {
     fseek(f, 0, SEEK_END); b.resize(ftell(f)); rewind(f); const bool ok = fread(b.data(), 1, b.size(), f) == b.size(); fclose(f); return ok && !b.empty();
 }
 int main(int argc, char** argv) {
-    const std::wstring root = L"..\\..\\", sources[] = {root + L"openlogbook.exe", root + L"libsqlite3-0.dll", L"..\\res\\README-Windows.txt", root + L"LICENSE", L"build\\uninstall.exe"};
+    const std::wstring root = L"..\\..\\", sources[] = {root + L"openlogbook.exe", root + L"libsqlite3-0.dll", L"..\\res\\README-Windows.txt", root + L"LICENSE", root + L"THIRD-PARTY-NOTICES.txt", L"build\\uninstall.exe"};
     if (argc > 1 && !strcmp(argv[1], "version")) {
         DWORD z, n = GetFileVersionInfoSizeW(sources[0].c_str(), &z); Bytes b(n + 1); VS_FIXEDFILEINFO* v; UINT len;
         if (!n || !GetFileVersionInfoW(sources[0].c_str(), 0, n, b.data()) || !VerQueryValueW(b.data(), L"\\", (void**)&v, &len)) { fprintf(stderr, "build openlogbook.exe first\n"); return 1; }

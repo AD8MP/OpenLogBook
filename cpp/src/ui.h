@@ -73,6 +73,7 @@ public:
     int margin = 0;
     int hgap = 0, vgap = 0;
     std::function<void(int)> before_place;   // may change the sizes wanted, knowing the height there is
+    int give = 0;                 // too little width: up to this much comes off each column that does not grow
     bool halves = false;          // columns 0 and 1 share the width equally, whatever is in them
 private:
     void sizes(std::vector<int>& cols, std::vector<int>& rows);

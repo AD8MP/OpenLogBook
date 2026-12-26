@@ -66,6 +66,10 @@ public:
     HWND rig_btn_ = nullptr;             // Rig Control
     HWND voice_btn_ = nullptr;           // Voice Key
     HWND lookup_btn_ = nullptr, map_btn_ = nullptr;
+    HWND more_btn_[4] = {};              // Rig Control, Voice Key, CW Keyer, CW Decode: can be hidden
+    ui::Grid* buttons_ = nullptr;
+    std::vector<ui::Item> button_items_;
+    void show_buttons();
     void voice_keys(bool on);            // Voice Key has F1 to F12: the usual ones need Shift
     std::shared_ptr<class PaintBox> s_bar_;   // the S meter
     int s_level_ = 0;                    // 0 (S0) to 120 (S9) to 241 (S9+60dB)
@@ -338,7 +342,7 @@ void open_solar(App* app);                                  // propwin.cpp: sola
 void open_time_stats(App* app);                             // timestats.cpp: contacts by time of day
 void open_bandplan(App* app);                               // propwin.cpp: graphical band plan
 void open_hears(App* app);
-void open_card_viewer(App* app);                             // cardview.cpp: View > eQSL Viewer (My QSL Cards)
+void open_card_viewer(App* app);                             // cardview.cpp: QSL > eQSL Viewer (My QSL Cards)
 void open_cards_folder(App* app);
 void download_eqsl(App* app, ui::Window* parent);             // the eQSL.cc inbox into My QSL Cards
 void upload_eqsl(App* app, const Str& which);                 // "selected" or "pending": the log to eQSL.cc
