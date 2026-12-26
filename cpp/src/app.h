@@ -70,6 +70,8 @@ public:
     std::shared_ptr<class PaintBox> s_bar_;   // the S meter
     int s_level_ = 0;                    // 0 (S0) to 120 (S9) to 241 (S9+60dB)
     void show_s_level(int raw);
+    Str form(const Str& k) { return get(k); }   // what a box of New Contact holds
+    std::atomic<bool> rig_tx{false};     // the radio said it transmits
     bool rig_left_alone() { return u::get(settings, "wsjtx_enabled") == "1"; }   // WSJT-X / JTDX has the radio
     void clear_meters();
     void start_rig();
@@ -303,18 +305,22 @@ void rig_panel_receive();                                   // the connection is
 bool rig_panel_busy();                                      // transmitting, or saving or loading settings
 bool rig_chosen(App* app, Str& kind, Str& model, int& power);   // the radio in the settings; false: none
 void open_voice_key(App* app);                              // voicekey.cpp: recorded messages over the radio
-void close_voice_key();                                     // back to receive, and gone when this returns
-void voice_key_receive();                                   // the connection is about to close: stop transmitting first
-void voice_key_typed();                                     // a callsign is being typed: no more repeats
-bool voice_key_stop();                                      // Esc; false: nothing was playing
-bool voice_key_sending();
+void open_cw_keyer(App* app);                               // cwkeyer.cpp: CW messages and typing over the radio
+void close_cw_decoder();
+void open_cw_decoder(App* app);                             // cwdecode.cpp: reads CW from the radio's sound
+// the open one of Voice Key and the CW Keyer (fkeys.h)
+void close_keyer();                                         // back to receive, and gone when this returns
+void keyer_receive();                                       // the connection is about to close: stop transmitting first
+void keyer_typed();                                         // a callsign is being typed: no more repeats
+bool keyer_stop();                                          // Esc; false: nothing was playing
+bool keyer_sending();
 Str voice_key_mode(const Str& mode);                        // the radio's mode without the data mode Voice Key chose for a while
 void open_pota_export(App* app);
 void open_sota_export(App* app);
 void open_stats(App* app);
 void open_qsl_card(App* app, std::vector<long long> ids);   // qsl.cpp
 void open_spot_dialog(App* app, const std::vector<long long>& ids);   // spotpost.cpp
-void open_guide();                                          // guide.cpp
+void open_guide(App* app = nullptr);                        // guide.cpp. app: known from the first time on
 void open_grid_update(App* app);
 void fit_window(ui::Window* w);     // grow it (never shrink) so that everything in its root grid fits, then centre it on its owner
 void open_wwff_export(App* app);

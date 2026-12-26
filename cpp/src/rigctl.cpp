@@ -790,7 +790,7 @@ void RigCommands::send_cw(Rig& r, const Str& text0) const {
         for (size_t i = 0; i < text.size(); i += 24) {
             Str t = text.substr(i, 24);
             for (int k = 0; k < 100 && r.raw("KY;") == "KY1;"; k++) r.pump(100);   // its buffer is full
-            r.raw("KY " + t + Str(24 - t.size(), ' ') + ";", false);
+            r.raw("KY " + t + (u::contains(model, "Elecraft") ? Str() : Str(24 - t.size(), ' ')) + ";", false);   // an Elecraft would send the spaces
         }
     } else if (kind == "rigctld") r.raw(text.empty() ? "\\stop_morse" : "b " + text);
 }
@@ -1102,4 +1102,24 @@ Str RigCommands::typed(Rig& r, const Str& t0) const {
         return r.raw(w[0] + (u::contains(w[0], "freq") || u::contains(w[0], "vfo") || u::contains(w[0], "rfgain") ? "|double|" : u::to_int(v) ? "|int|" : "|string|") + v);
     }
     return r.raw(t);
+}
+
+double rig_mhz(const RigCommands& c, Rig& r) {
+    if (c.kind == "icom") {
+        Str a = r.raw("\x03");
+        if (a.size() < 6) throw CatError("No answer from the radio");
+        return bcd_to_int((const uint8_t*)a.data() + 1, a.size() - 1) / 1e6;
+    }
+    return r.read().mhz;
+}
+bool rig_sends(const RigCommands& c, Rig& r) {
+    if (c.kind == "icom") { Str t = r.raw(Str("\x1C\0", 2)); return t.size() >= 3 && t[2]; }
+    if (c.kind == "flrig") return u::trim(r.raw("rig.get_ptt")) == "1";
+    if (c.kind == "rigctld") return u::trim(r.raw("t")) == "1";
+    try {
+        if (c.kind == "kenwood") { Str t = r.raw("IF;"); return t.size() > 30 && t[28] == '1'; }
+        if (c.kind == "yaesu") { Str t = r.raw("TX;"); return t.size() >= 4 && t[2] != '0'; }
+    } catch (CatError& e) { if (u::contains(e.what(), "refused")) return false; throw; }   // it cannot tell
+    auto q = r.read();
+    return q.meters.has_tx && q.meters.tx;
 }

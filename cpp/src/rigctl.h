@@ -75,6 +75,8 @@ private:
     Str bytes(const Str& hex) const;
 };
 Str rig_hex(const Str& bytes);
+double rig_mhz(const RigCommands& c, Rig& r);
+bool rig_sends(const RigCommands& c, Rig& r);              // on the air; false also when it cannot tell
 
 struct RigModelData { const char *radio, *memfmt; int mem_lo, mem_hi, mem_groups; bool scope; const char *ants, *menu; };
 extern const std::vector<RigModelData> RIG_MODEL_DATA;    // rigdata_gen.cpp

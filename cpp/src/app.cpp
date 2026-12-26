@@ -120,7 +120,7 @@ enum MenuId {
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS, M_EXP_WWFF, M_EXP_TILES, M_WWFF_MATCH,
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_UNUSED1, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_UNUSED2, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
-    M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
+    M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING, M_CW_KEYER, M_CW_DECODER,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
@@ -289,6 +289,9 @@ void App::build_menu() {
     HMENU t = CreatePopupMenu();
     add(t, M_CALC, "Distance / bearing calculator...");
     add(t, M_RF_EXPOSURE, "RF Exposure...");
+    add(t, M_CW_KEYER, "CW Keyer");
+    add(t, M_CW_DECODER, "CW Decoder");
+    sep(t);
     add(t, M_WSJTX, "WSJT-X / JTDX link (log their contacts)");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)t, L"Tools");
     HMENU q = CreatePopupMenu();
@@ -439,6 +442,8 @@ void App::build_menu() {
     });
     on_menu(M_GRIDS, [this]() { open_grid_update(this); });
     on_menu(M_LOOKUPS, [this]() { open_lookup_methods(this, this); });
+    on_menu(M_CW_KEYER, [this]() { open_cw_keyer(this); });
+    on_menu(M_CW_DECODER, [this]() { open_cw_decoder(this); });
     on_menu(M_WSJTX, [this]() {
         settings["wsjtx_enabled"] = u::get(settings, "wsjtx_enabled") == "1" ? "0" : "1";
         log->set_settings({{"wsjtx_enabled", settings["wsjtx_enabled"]}});
@@ -452,7 +457,7 @@ void App::build_menu() {
     on_menu(M_EDIT_SEL, [this]() { edit_selected(); });
     spot_view_changed(u::get(settings, "spot_view", "off"));
     on_menu(M_KEYS, [this]() { show_shortcuts(); });
-    on_menu(M_GUIDE, []() { open_guide(); });
+    on_menu(M_GUIDE, [this]() { open_guide(this); });
     on_menu(M_NET_OFF, [this]() { set_net_mode("off"); });
     on_menu(M_NET_SERVER, [this]() { set_net_mode("server"); });
     on_menu(M_NET_CLIENT, [this]() { set_net_mode("client"); });
@@ -586,6 +591,7 @@ void App::build_ui() {
     rig_btn_ = bt->items.back().hwnd;
     btn("Voice Key", [this]() { open_voice_key(this); });
     voice_btn_ = bt->items.back().hwnd;
+    btn("CW Keyer", [this]() { open_cw_keyer(this); });
     bt->col_weight(col, 1);
     qrz_live_ = check("Also send to QRZ", u::get(settings, "qrz_upload_live") == "1",
                       [this]() { live_upload_changed(); });
@@ -1006,11 +1012,11 @@ bool App::pre_translate(MSG& m) {
         return false;
     }
     if (vk == VK_TAB && !k.empty() && !ctrl) { tab_move(k, shift ? -1 : 1); return true; }
-    if (vk == VK_ESCAPE) { if (dropped) return false; if (voice_key_stop()) return true; clear_form(); return true; }
+    if (vk == VK_ESCAPE) { if (dropped) return false; if (keyer_stop()) return true; clear_form(); return true; }
     if (vk == VK_F12 || (ctrl && vk == 'S')) { save_qso(); return true; }
     if (vk == VK_F5) { do_lookup(true); return true; }
     if (vk == VK_F6) { map_current(); return true; }
-    if (vk == VK_F1) { open_guide(); return true; }
+    if (vk == VK_F1) { open_guide(this); return true; }
     if (vk == VK_F2) { SetFocus(fld["call"]); return true; }
     if (ctrl && vk == 'Z' && !shift) {   // in a text box Ctrl+Z undoes typing; elsewhere it undoes the last log change
         wchar_t cls[32] = L"";
@@ -1274,7 +1280,7 @@ void App::first_run_checks() {
 // ---------------------------------------------------------------- form behaviour
 void App::call_changed() {
     Str val = get("call");
-    if (!val.empty()) voice_key_typed();   // typed, or taken from a spot
+    if (!val.empty()) keyer_typed();   // typed, or taken from a spot
     Str up = u::replace_all(u::replace_all(u::upper(val), " ", ""), ";", ",");
     if (up != val) {
         HWND e = fld["call"];
@@ -2991,7 +2997,7 @@ static const int RIG_RETRY_DELAY_MS = 5000;
 void App::color_rig_label(COLORREF bg, COLORREF fg) { color(rig_lbl_, fg, bg); }
 
 void App::stop_rig() {
-    voice_key_receive();
+    keyer_receive();
     rig_panel_receive();
     rig_gen_++;
     if (rig_stop_) {
@@ -3016,7 +3022,7 @@ void App::stop_rig() {
 }
 
 void App::start_rig() {
-    if (rig_left_alone()) { close_voice_key(); close_rig_panel(); }   // WSJT-X has the radio
+    if (rig_left_alone()) { close_keyer(); close_rig_panel(); }   // WSJT-X has the radio
     ui::enable(rig_btn_, !rig_left_alone());
     ui::enable(voice_btn_, !rig_left_alone());
     stop_rig();
@@ -3068,6 +3074,7 @@ void App::start_rig() {
                     else rig = std::shared_ptr<Rig>(make_net_rig(kind, u::get(s, "rig_host"), u::get(s, "rig_port")).release());
                     post([this, rig]() { std::lock_guard<std::mutex> g(rig_mx_); rig_ = rig; });
                 }
+                while (!stop->load() && u::mono_seconds() < rig->quiet) wait(0.05);
                 RigReading r = rig->read();
                 if (stop->load()) break;
                 if (fails) {
@@ -3274,6 +3281,7 @@ void App::rig_update(double mhz, const Str& mode0) {
 }
 void App::rig_meters(const Meters* m, std::optional<int> power) {
     if (!m) {
+        rig_tx = false;
         if (rig_state_ != "retry" && rig_state_ != "lost") {
             ui::set_text(lamp_, " NO RIG ");
             color(lamp_, RGB(255, 255, 255), RGB(0x9e, 0x9e, 0x9e));
@@ -3281,6 +3289,7 @@ void App::rig_meters(const Meters* m, std::optional<int> power) {
         return;
     }
     bool tx = m->has_tx && m->tx;
+    rig_tx = tx;
     ui::set_text(lamp_, tx ? "  TX  " : m->has_tx ? "  RX  " : " ONLINE ");
     color(lamp_, RGB(255, 255, 255), tx ? RGB(0xd5, 0, 0) : RGB(0x2e, 0x7d, 0x32));
     if (power) ui::set_text(rp_set_, "Set: " + std::to_string(*power) + " W");
@@ -3492,7 +3501,8 @@ void App::on_exit() {
             if (!ui::ask(this, "The shutdown backup failed:\n" + ui::text(status_) + "\n\nExit anyway?")) return;
         }
     }
-    close_voice_key();
+    close_keyer();
+    close_cw_decoder();
     close_rig_panel();
     if (rig_stop_) { rig_stop_->store(true); if (rig_cv_) rig_cv_->notify_all(); }
     rig_gen_++;

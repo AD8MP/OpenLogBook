@@ -2,6 +2,7 @@
 // plus flrig (XML-RPC) and hamlib rigctld (TCP).
 #pragma once
 #include "util.h"
+#include <atomic>
 #include <mutex>
 #include <stdexcept>
 
@@ -40,6 +41,7 @@ public:
     virtual void pump(int) {}                                                // take in what the radio sends by itself, for so many ms
     virtual void on_scope(std::function<void(const std::vector<uint8_t>&)>) {}   // each 27 00 frame of an Icom's spectrum scope
     virtual Str kind() const = 0;
+    std::atomic<double> quiet{0};   // until then (mono_seconds) the main window does not ask it: the CW Keyer needs the connection on time
 };
 
 // Byte transport, so tests can inject a fake radio.

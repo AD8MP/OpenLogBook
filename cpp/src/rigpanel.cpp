@@ -988,7 +988,7 @@ private:
     void transmit(const Str& what, std::function<void(RigCommands&, Rig&)> fn) {
         if (!link_->allow) { status("Tick Allow transmit first."); return; }
         if (link_->now_doing()) { status("Not while settings are saved or loaded: see the Settings files menu."); return; }
-        if (voice_key_sending()) { status("Voice Key is sending. Stop it there first."); return; }
+        if (keyer_sending()) { status("Voice Key or the CW Keyer is sending. Stop it there first."); return; }
         link_->put("", [l = link_, fn](Rig& r) {
             if (!l->allow) return;
             l->deadline = u::mono_seconds() + tx_limit();
@@ -1141,7 +1141,7 @@ private:
     bool ready() {
         if (!connected_) { warn(this, "The radio is not connected."); return false; }
         if (link_->now_doing()) { warn(this, "Settings are being saved or loaded already."); return false; }
-        if (on_air() || voice_key_sending()) { warn(this, "The radio is transmitting. Stop that first."); return false; }
+        if (on_air() || keyer_sending()) { warn(this, "The radio is transmitting. Stop that first."); return false; }
         return true;
     }
     void start(const std::shared_ptr<Task>& t) {

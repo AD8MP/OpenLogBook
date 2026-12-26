@@ -4,160 +4,77 @@
 #include "app.h"
 #include "paintbox.h"
 #include "rigctl.h"
-#include <mmsystem.h>
-#include <mmdeviceapi.h>
+#include "sound.h"
+#include "fkeys.h"
 #include <endpointvolume.h>
-#include <algorithm>
-#include <cmath>
 
 using namespace ui;
 using namespace Gdiplus;
+using namespace snd;
 
 namespace {
-const int MESSAGES = 10, RATE = 16000, LONGEST = 120 * RATE;
+const int MESSAGES = 10, LONGEST = 120 * RATE;
 double repeat_limit() {   // seconds; a test may ask for less, never for more
     const char* e = getenv("HAMLOG_VOICE_LIMIT_SECONDS");
     double v = e ? atof(e) : 0;
     return v > 0 && v < 600 ? v : 600;
 }
-// Tests: files in this folder instead of sound devices. mic.wav is what the microphone hears; what is played is written to play_N.wav.
-Str test_dir() { return u::env("HAMLOG_VOICE_TEST"); }
-
-// ---------------------------------------------------------------- sound files
-typedef std::vector<int16_t> Samples;
-Str wav_bytes(const Samples& s, int rate) {
-    Str o = "RIFF";
-    auto n = [&](uint32_t v, int b) { for (int i = 0; i < b; i++) o += (char)(v >> (8 * i)); };
-    uint32_t size = (uint32_t)(s.size() * 2);
-    n(36 + size, 4); o += "WAVEfmt "; n(16, 4); n(1, 2); n(1, 2); n(rate, 4); n(rate * 2, 4); n(2, 2); n(16, 2); o += "data"; n(size, 4);
-    o.append((const char*)s.data(), size);
-    return o;
-}
-bool wav_read(const Str& path, Samples& out, int& rate) {   // 16 bits, mono or stereo: also files from another program
-    Str d;
-    if (!u::read_file(path, d) || d.size() < 44 || d.compare(0, 4, "RIFF") || d.compare(8, 4, "WAVE")) return false;
-    auto n = [&](size_t at, int b) { uint32_t v = 0; for (int i = 0; i < b && at + i < d.size(); i++) v |= (uint32_t)(uint8_t)d[at + i] << (8 * i); return v; };
-    int channels = 0;
-    for (size_t at = 12; at + 8 <= d.size();) {
-        size_t size = n(at + 4, 4), body = at + 8;
-        if (!d.compare(at, 4, "fmt ")) {
-            uint32_t tag = n(body, 2);
-            channels = (int)n(body + 2, 2);
-            rate = (int)n(body + 4, 4);
-            if ((tag != 1 && tag != 0xFFFE) || n(body + 14, 2) != 16 || channels < 1 || channels > 2 || rate < 8000 || rate > 96000) return false;
-        } else if (!d.compare(at, 4, "data")) {
-            if (!channels) return false;
-            size = std::min(size, d.size() - body);
-            size_t frames = std::min(size / (2 * channels), (size_t)120 * rate);
-            out.resize(frames);
-            const auto* p = (const uint8_t*)d.data() + body;
-            for (size_t i = 0; i < frames; i++) {
-                int v = 0;
-                for (int c = 0; c < channels; c++, p += 2) v += (int16_t)(p[0] | p[1] << 8);
-                out[i] = (int16_t)(v / channels);
-            }
-            return !out.empty();
-        }
-        at = body + size + (size & 1);
-    }
-    return false;
-}
-
-// ---------------------------------------------------------------- sound devices
-struct Device { Str id, name; UINT number = 0; };
-std::map<Str, Str> endpoint_names() {   // the whole names: the older interface cuts them at 31 letters
-    std::map<Str, Str> out;
-    IMMDeviceEnumerator* e = nullptr;
-    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&e))) return out;
-    IMMDeviceCollection* c = nullptr;
-    if (SUCCEEDED(e->EnumAudioEndpoints(eAll, DEVICE_STATE_ACTIVE, &c))) {
-        UINT n = 0;
-        c->GetCount(&n);
-        for (UINT i = 0; i < n; i++) {
-            IMMDevice* d = nullptr;
-            if (FAILED(c->Item(i, &d))) continue;
-            LPWSTR id = nullptr;
-            IPropertyStore* p = nullptr;
-            static const PROPERTYKEY NAME = {{0xa45c254e, 0xdf1c, 0x4efd, {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
-            if (SUCCEEDED(d->GetId(&id)) && SUCCEEDED(d->OpenPropertyStore(STGM_READ, &p))) {
-                PROPVARIANT v;
-                PropVariantInit(&v);
-                if (SUCCEEDED(p->GetValue(NAME, &v)) && v.vt == VT_LPWSTR) out[u::N(id)] = u::N(v.pwszVal);
-                PropVariantClear(&v);
-            }
-            if (p) p->Release();
-            if (id) CoTaskMemFree(id);
-            d->Release();
-        }
-        c->Release();
-    }
-    e->Release();
-    return out;
-}
-std::vector<Device> devices(bool input) {
-    std::vector<Device> out;
-    if (!test_dir().empty()) {
-        if (input) out.push_back({"test-mic", "Test microphone", 0});
-        else { out.push_back({"test-radio", "Test USB Audio CODEC", 0}); out.push_back({"test-speakers", "Test speakers", 1}); }
-        return out;
-    }
-    auto names = endpoint_names();
-    UINT n = input ? waveInGetNumDevs() : waveOutGetNumDevs();
-    for (UINT i = 0; i < n; i++) {
-        Device d;
-        d.number = i;
-        size_t size = 0;
-        const UINT ASK_SIZE = 0x0812, ASK = 0x0811;   // DRV_QUERYFUNCTIONINSTANCEIDSIZE, DRV_QUERYFUNCTIONINSTANCEID
-        auto send = [&](UINT m, DWORD_PTR a, DWORD_PTR b) { return input ? waveInMessage((HWAVEIN)(UINT_PTR)i, m, a, b) : waveOutMessage((HWAVEOUT)(UINT_PTR)i, m, a, b); };
-        if (!send(ASK_SIZE, (DWORD_PTR)&size, 0) && size > 2 && size < 2000) {
-            std::wstring w(size / sizeof(wchar_t) + 1, 0);
-            if (!send(ASK, (DWORD_PTR)&w[0], size)) d.id = u::N(w.c_str());
-        }
-        auto it = names.find(d.id);
-        if (it != names.end()) d.name = it->second;
-        else if (input) { WAVEINCAPSW c{}; if (waveInGetDevCapsW(i, &c, sizeof c)) continue; d.name = u::N(c.szPname); }
-        else { WAVEOUTCAPSW c{}; if (waveOutGetDevCapsW(i, &c, sizeof c)) continue; d.name = u::N(c.szPname); }
-        if (d.id.empty()) d.id = d.name;
-        out.push_back(d);
-    }
-    return out;
-}
-bool radio_like(const Str& n) {   // the sound device of a radio or an interface, as far as its name tells
-    Str l = u::lower(n);
-    return u::contains(l, "usb audio codec") || u::contains(l, "usb audio device") || u::contains(l, "digirig") || u::contains(l, "signalink");
-}
-struct SoundError : std::runtime_error { using std::runtime_error::runtime_error; };
-WAVEFORMATEX format(int rate) {
-    WAVEFORMATEX f{};
-    f.wFormatTag = WAVE_FORMAT_PCM; f.nChannels = 1; f.nSamplesPerSec = rate; f.wBitsPerSample = 16; f.nBlockAlign = 2; f.nAvgBytesPerSec = rate * 2;
-    return f;
-}
-Str sound_reason(MMRESULT r) {
-    if (r == MMSYSERR_ALLOCATED) return "another program has it";
-    if (r == MMSYSERR_BADDEVICEID || r == MMSYSERR_NODRIVER) return "it is not connected";
-    return u::fmt("Windows sound error %u", r);
-}
-int loudest(const int16_t* p, size_t n) { int m = 0; for (size_t i = 0; i < n; i++) m = std::max(m, std::abs((int)p[i])); return m; }
-// Takes the silence off both ends of a recording. The room's own noise counts as silence, and so does the click of the mouse button.
-void trim(Samples& s, int rate) {
+// The silence at the two ends of a recording, in samples. The room's own noise counts as silence, and so does the click of the mouse button.
+struct Silence { size_t head = 0, tail = 0; };
+Silence silence(const Samples& s, int rate) {
     const size_t step = rate / 50, n = s.size() / step;       // 20 ms
-    if (n < 25) return;
+    if (n < 25) return {};
     std::vector<int> peak(n);
     for (size_t i = 0; i < n; i++) peak[i] = loudest(&s[i * step], step);
     std::vector<int> sorted = peak;
     std::sort(sorted.begin(), sorted.end());
     const int top = sorted[n - 1 - n / 50], noise = sorted[n / 20];
-    if (top < 300) return;
+    if (top < 300) return {};
     const double limit = std::min(std::max(top * 0.04, noise * 2.0), top * 0.25);
     auto sound = [&](size_t i) { return i + 3 <= n && peak[i] > limit && peak[i + 1] > limit && peak[i + 2] > limit; };   // 60 ms on end
     size_t a = 0, b = n;
     while (a < n && !sound(a)) a++;
-    if (a == n) return;
+    if (a == n) return {};
     while (b > a + 3 && !sound(b - 3)) b--;
-    a = a > 10 ? a - 10 : 0;                                  // 0.2 s before, for a soft first letter, 0.3 s after
+    a = a > 10 ? a - 10 : 0;                                  // 0.2 s stay before, for a soft first letter, 0.3 s after
     b = std::min(n, b + 15);
-    s = Samples(s.begin() + a * step, b == n ? s.end() : s.begin() + b * step);
+    Silence q{a * step, b == n ? 0 : s.size() - b * step};
+    if (q.head < (size_t)rate / 10) q.head = 0;               // less than 0.1 s is not worth a question
+    if (q.tail < (size_t)rate / 10) q.tail = 0;
+    return q;
 }
+void strip_beginning(Samples& s, const Silence& q) { s.erase(s.begin(), s.begin() + q.head); }
+void strip_end(Samples& s, const Silence& q) { s.resize(s.size() - q.tail); }
+Str seconds(size_t samples, int rate) { return u::fmt("%.1f s", (double)samples / rate); }
+bool wav_write(const Str& path, const Samples& s, int rate) {   // the old file stays until the new one is whole
+    if (u::write_file(path + ".new", wav_bytes(s, rate)) && MoveFileExW(u::W(path + ".new").c_str(), u::W(path).c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    u::remove_file(path + ".new");
+    return false;
+}
+class SilenceDialog : public Window {   // after a recording: what to take off
+public:
+    bool head = false, tail = false;
+    SilenceDialog(Window* owner, int message, const Silence& q, int rate) {
+        create("Remove silence", 380, 170, owner, false, true);
+        root.margin = S(14);
+        root.vgap = S(8);
+        root.add(label(u::fmt("Message %d has silence in it. Remove it?", message)), 0, 0, S(340), line_h(), W_);
+        const Str a = "At the beginning: " + seconds(q.head, rate), b = "At the end: " + seconds(q.tail, rate);
+        if (q.head) { head_ = check(a, true); root.add(head_, 1, 0, text_w(a) + S(30), edit_h(), W_); }
+        if (q.tail) { tail_ = check(b, true); root.add(tail_, 2, 0, text_w(b) + S(30), edit_h(), W_); }
+        Grid* g = root.add_grid(3, 0, E_);
+        g->hgap = S(8);
+        g->add(button("Remove", [this]() { head = head_ && checked(head_); tail = tail_ && checked(tail_); close(1); }, true), 0, 0, button_w("Remove") + S(16), button_h(), W_);
+        g->add(button("Keep all", [this]() { close(0); }), 0, 1, button_w("Keep all") + S(16), button_h(), W_);
+        SIZE need = root.measure();
+        RECT r{0, 0, std::max<LONG>(need.cx, S(360)), need.cy};
+        AdjustWindowRectEx(&r, GetWindowLongW(hwnd, GWL_STYLE), FALSE, GetWindowLongW(hwnd, GWL_EXSTYLE));
+        SetWindowPos(hwnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
+        center_on(owner);
+    }
+private:
+    HWND head_ = nullptr, tail_ = nullptr;
+};
 // All messages play equally loud, whatever they were recorded at. The file stays as it is.
 void even_out(Samples& s, int rate) {
     const size_t step = rate / 20, n = s.size() / step;       // 50 ms
@@ -176,8 +93,6 @@ void even_out(Samples& s, int rate) {
     const double gain = std::min({2600 / std::sqrt(sum / used), 29000.0 / top, 10.0});   // -22 dB, a well recorded voice
     for (auto& x : s) x = (int16_t)std::lround(x * gain);
 }
-
-float& test_level() { static float v = 1; return v; }
 
 class MicLevel {   // the level of a microphone in Windows, the one in its sound settings
 public:
@@ -216,124 +131,19 @@ private:
     IAudioEndpointVolume* v_ = nullptr;
 };
 
-class Player {   // one recording to one output
-public:
-    Player(const Device& d, const Samples& s, int rate) : s_(s), rate_(rate), test_(test_dir()) {
-        if (!test_.empty()) { static std::atomic<int> count{0}; file_ = u::path_join(test_, u::fmt("play_%d_%s.wav", ++count, d.id.c_str())); return; }
-        auto f = format(rate);
-        if (auto r = waveOutOpen(&h_, d.number, &f, 0, 0, CALLBACK_NULL)) throw SoundError(d.name + " could not be opened: " + sound_reason(r));
-        hdr_.lpData = (LPSTR)s_.data();
-        hdr_.dwBufferLength = (DWORD)(s_.size() * 2);
-        if (auto r = waveOutPrepareHeader(h_, &hdr_, sizeof hdr_)) { waveOutClose(h_); throw SoundError(d.name + ": " + sound_reason(r)); }
-    }
-    ~Player() {
-        if (!test_.empty()) {
-            Samples x(s_.begin(), s_.begin() + (began_ ? std::min(s_.size(), (size_t)at()) : 0));
-            u::write_file(file_, wav_bytes(x, rate_));
-            return;
-        }
-        waveOutReset(h_);
-        waveOutUnprepareHeader(h_, &hdr_, sizeof hdr_);
-        waveOutClose(h_);
-    }
-    void start() {
-        began_ = moved_ = u::mono_seconds();
-        if (test_.empty()) if (auto r = waveOutWrite(h_, &hdr_, sizeof hdr_)) throw SoundError("The sound could not be played: " + sound_reason(r));
-    }
-    bool done() {   // throws when the device went away
-        if (!test_.empty()) return at() >= (long long)s_.size();
-        if (hdr_.dwFlags & WHDR_DONE) {
-            if (u::mono_seconds() - began_ < (double)s_.size() / rate_ * 0.8 - 0.5) throw SoundError("The sound output stopped: was it unplugged?");
-            return true;
-        }
-        long long a = at();
-        double now = u::mono_seconds();
-        if (a != last_) { last_ = a; moved_ = now; }
-        if (now - moved_ > 2) throw SoundError("The sound output does not move: was it unplugged?");
-        return false;
-    }
-    long long at() {   // samples played
-        if (!test_.empty()) return (long long)((u::mono_seconds() - began_) * rate_);
-        MMTIME t{};
-        t.wType = TIME_SAMPLES;
-        if (waveOutGetPosition(h_, &t, sizeof t)) return last_;
-        return t.wType == TIME_SAMPLES ? (long long)t.u.sample : t.wType == TIME_BYTES ? (long long)t.u.cb / 2 : last_;
-    }
-private:
-    Samples s_;
-    int rate_;
-    Str test_, file_;
-    HWAVEOUT h_ = nullptr;
-    WAVEHDR hdr_{};
-    double began_ = 0, moved_ = 0;
-    long long last_ = 0;
-};
-class Recorder {
-public:
-    explicit Recorder(const Device& d) {
-        if (!test_dir().empty()) { int r; if (!wav_read(u::path_join(test_dir(), "mic.wav"), mic_, r)) throw SoundError("no mic.wav"); began_ = u::mono_seconds(); return; }
-        auto f = format(RATE);
-        if (auto r = waveInOpen(&h_, d.number, &f, 0, 0, CALLBACK_NULL)) throw SoundError(d.name + " could not be opened: " + sound_reason(r) + ".\n\nIf the microphone is there, look in Windows Settings > Privacy & security > Microphone whether desktop apps may use it");
-        for (int i = 0; i < 8; i++) {
-            buf_[i].resize(RATE / 10);
-            hdr_[i] = WAVEHDR{};
-            hdr_[i].lpData = (LPSTR)buf_[i].data();
-            hdr_[i].dwBufferLength = (DWORD)(buf_[i].size() * 2);
-            waveInPrepareHeader(h_, &hdr_[i], sizeof(WAVEHDR));
-            waveInAddBuffer(h_, &hdr_[i], sizeof(WAVEHDR));
-        }
-        if (auto r = waveInStart(h_)) { close(); throw SoundError(d.name + ": " + sound_reason(r)); }
-        heard_ = u::mono_seconds();
-    }
-    ~Recorder() { close(); }
-    void take(Samples& out, int& peak) {   // what came in since the last time
-        if (!h_) {
-            size_t upto = (size_t)((u::mono_seconds() - began_) * RATE);
-            size_t from = out.size();
-            for (; given_ < upto; given_++) out.push_back((int16_t)(mic_[given_ % mic_.size()] * test_level()));
-            if (out.size() > from) peak = loudest(&out[from], out.size() - from);
-            return;
-        }
-        while (hdr_[next_].dwFlags & WHDR_DONE) {
-            auto& h = hdr_[next_];
-            auto* p = (const int16_t*)h.lpData;
-            size_t n = h.dwBytesRecorded / 2;
-            out.insert(out.end(), p, p + n);
-            if (n) { peak = loudest(p, n); heard_ = u::mono_seconds(); }
-            h.dwFlags &= ~(DWORD)WHDR_DONE;
-            if (!ended_) if (auto r = waveInAddBuffer(h_, &h, sizeof h)) throw SoundError("The microphone stopped: " + sound_reason(r));
-            next_ = (next_ + 1) % 8;
-            if (ended_ && ++last_ >= 8) return;
-        }
-        if (!ended_ && u::mono_seconds() - heard_ > 3) throw SoundError("No sound comes from the microphone: was it unplugged?");
-    }
-    void end(Samples& out, int& peak) { if (h_ && !ended_) { ended_ = true; waveInReset(h_); } take(out, peak); }
-private:
-    void close() {
-        if (!h_) return;
-        waveInReset(h_);
-        for (auto& h : hdr_) waveInUnprepareHeader(h_, &h, sizeof h);
-        waveInClose(h_);
-        h_ = nullptr;
-    }
-    HWAVEIN h_ = nullptr;
-    WAVEHDR hdr_[8];
-    Samples buf_[8], mic_;
-    size_t given_ = 0;
-    int next_ = 0, last_ = 0;
-    bool ended_ = false;
-    double heard_ = 0, began_ = 0;
-};
-
 // ---------------------------------------------------------------- the thread
-enum Act { IDLE, RECORD, LISTEN, SEND, PAUSE };
+enum Act { IDLE, RECORD, LISTEN, SEND, PAUSE, LIVE, WAIT, STREAMS };   // LIVE: the microphone is on the air; WAIT: VOX waits for a voice; STREAMS: the radio's own VOX decides
+enum How { MESSAGE, HOLD, VOX, STREAM };
 struct Job {
     std::atomic<int> act{IDLE}, peak{0};
     std::atomic<int> pause{0};                                 // seconds between playbacks, 0: once. May change while it plays
     std::atomic<bool> stop{false}, last{false}, done{false};   // last: this playback ends, and no other follows
     std::atomic<double> at{0}, len{0};                         // seconds
     std::atomic<int> count{0};                                 // playbacks begun
-    int message = 0;
+    std::atomic<bool> recorded{false};                         // a new recording was written
+    std::atomic<bool> release{false};                          // F11 was let go: what was said is still sent
+    std::atomic<double> volume{1};
+    int message = 0, how = MESSAGE;
     std::mutex mx;
     Str text;                                                  // how it ended, or what is wrong
     bool bad = false;
@@ -352,65 +162,74 @@ int level_at(const Samples& s, long long at, int rate) {       // the loudest of
 }
 std::atomic<double> g_data{0};                                 // until then a data mode of the radio is only ours
 
-double rig_mhz(const RigCommands& c, Rig& r) {
-    if (c.kind == "icom") {
-        Str a = r.raw("\x03");
-        if (a.size() < 6) throw CatError("No answer from the radio");
-        return bcd_to_int((const uint8_t*)a.data() + 1, a.size() - 1) / 1e6;
+// The radio on the air with the computer's sound, and surely back again.
+class OnAir {
+public:
+    OnAir(const std::shared_ptr<Job>& j, const Send& s) : j_(j), s_(s), c_(s.cmds.get()) {}
+    ~OnAir() { restore(); }
+    void check() {   // throws a SoundError when it cannot be sent now
+        if (!c_) return;
+        auto r = s_.get();
+        if (!r) throw SoundError("The radio is not connected.");
+        if (rig_sends(*c_, *r)) throw SoundError("The radio is transmitting already.");
+        std::tie(mode, filter_) = c_->get_mode(*r);
+        if (!c_->voice_mode(mode)) throw SoundError("The radio is in " + mode + ". Choose SSB, AM or FM first.");
+        mhz = rig_mhz(*c_, *r);
+        const bool data = c_->needs_data(mode) || u::ends(mode, "-D");
+        const Str in = c_->sound_input(*r, data);
+        const bool usb = u::contains(in, "USB") || u::contains(in, "M/U") || u::contains(in, "MUA");
+        if (in == "MIC" || in == "LAN" || in == "WLAN" || (!in.empty() && !usb && radio_like(s_.out.name)))
+            throw SoundError("Not sent: the radio takes its sound from " + in + ". In Rig Control > Settings, set \"" + c_->sound_item(data) + "\" to USB.");
     }
-    return r.read().mhz;
-}
-bool rig_sends(const RigCommands& c, Rig& r) {
-    if (c.kind == "icom") { Str t = r.raw(Str("\x1C\0", 2)); return t.size() >= 3 && t[2]; }
-    if (c.kind == "flrig") return u::trim(r.raw("rig.get_ptt")) == "1";
-    if (c.kind == "rigctld") return u::trim(r.raw("t")) == "1";
-    try {
-        if (c.kind == "kenwood") { Str t = r.raw("IF;"); return t.size() > 30 && t[28] == '1'; }
-        if (c.kind == "yaesu") { Str t = r.raw("TX;"); return t.size() >= 4 && t[2] != '0'; }
-    } catch (CatError& e) { if (u::contains(e.what(), "refused")) return false; throw; }   // it cannot tell
-    auto q = r.read();
-    return q.meters.has_tx && q.meters.tx;
-}
-
-void send_message(const std::shared_ptr<Job>& j, const Send& s) {
-    const RigCommands* c = s.cmds.get();
-    bool keyed = false, switched = false, broke = false;
-    Str mode;
-    int filter = 0;
-    double mhz = 0;
-    // back to receive and to the mode it was in: again and again until the radio answers
-    auto restore = [&]() {
+    bool key() {     // false: stopped meanwhile
+        if (!c_) return !j_->stop;
+        auto r = s_.get();
+        if (!r) throw SoundError("The radio is not connected.");
+        if (c_->needs_data(mode)) { g_data = 1e18; switched_ = true; c_->computer_sound(*r, mode, filter_, true); }
+        if (j_->stop) { restore(); return false; }
+        keyed_ = true;
+        c_->send_sound(*r, true);
+        for (int i = 0; i < 10 && !j_->stop; i++) Sleep(20);   // relays
+        return true;
+    }
+    void restore() { // back to receive and to the mode it was in: again and again until the radio answers
         const double t0 = u::mono_seconds();
-        while ((keyed || switched) && u::mono_seconds() - t0 < 90) {
+        if (!keyed_ && !switched_) return;
+        bool broke = false;
+        while ((keyed_ || switched_) && u::mono_seconds() - t0 < 90) {
             try {
-                if (auto r = s.get()) {
-                    if (keyed) { c->send_sound(*r, false); keyed = false; }
-                    if (switched) { c->computer_sound(*r, mode, filter, false); switched = false; }
+                if (auto r = s_.get()) {
+                    if (keyed_) { c_->send_sound(*r, false); keyed_ = false; }
+                    if (switched_) { c_->computer_sound(*r, mode, filter_, false); switched_ = false; }
                     break;
                 }
             } catch (std::exception&) {}
             broke = true;
-            if (keyed) { j->last = true; j->say("The connection to the radio broke. Look at the radio: stop it there if it still transmits.", true); }
+            if (keyed_) { j_->last = true; j_->say("The connection to the radio broke. Look at the radio: stop it there if it still transmits.", true); }
             Sleep(200);
         }
         if (g_data > 0) g_data = u::mono_seconds() + 3;   // what the main window still reads late
-        if (broke && !keyed) j->say("The connection to the radio broke while sending. It is back, and the radio receives again.", true);
-        if (keyed) j->say("The radio did not answer any more. Make sure that it does not transmit.", true);
-    };
+        if (broke && !keyed_) j_->say("The connection to the radio broke while sending. It is back, and the radio receives again.", true);
+        if (keyed_) j_->say("The radio did not answer any more. Make sure that it does not transmit.", true);
+        keyed_ = switched_ = false;
+    }
+    Str mode;
+    double mhz = 0;
+private:
+    const std::shared_ptr<Job>& j_;
+    const Send& s_;
+    const RigCommands* c_;
+    int filter_ = 0;
+    bool keyed_ = false, switched_ = false;
+};
+
+void send_message(const std::shared_ptr<Job>& j, const Send& s) {
+    const RigCommands* c = s.cmds.get();
+    OnAir radio(j, s);
     try {
-        if (c) {
-            auto r = s.get();
-            if (!r) throw SoundError("The radio is not connected.");
-            if (rig_sends(*c, *r)) throw SoundError("The radio is transmitting already.");
-            std::tie(mode, filter) = c->get_mode(*r);
-            if (!c->voice_mode(mode)) throw SoundError("The radio is in " + mode + ". Choose SSB, AM or FM first.");
-            mhz = rig_mhz(*c, *r);
-            const bool data = c->needs_data(mode) || u::ends(mode, "-D");
-            const Str in = c->sound_input(*r, data);
-            const bool usb = u::contains(in, "USB") || u::contains(in, "M/U") || u::contains(in, "MUA");
-            if (in == "MIC" || in == "LAN" || in == "WLAN" || (!in.empty() && !usb && radio_like(s.out.name)))
-                throw SoundError("Not sent: the radio takes its sound from " + in + ". In Rig Control > Settings, set \"" + c->sound_item(data) + "\" to USB.");
-        }
+        radio.check();
+        const Str mode = radio.mode;
+        const double mhz = radio.mhz;
         const double began = u::mono_seconds();
         for (;;) {
             j->act = SEND;
@@ -420,15 +239,7 @@ void send_message(const std::shared_ptr<Job>& j, const Send& s) {
                 Player p(s.out, s.sound, s.rate);   // first, so that nothing transmits when the sound does not work
                 if (j->stop) break;
                 double air = 0;
-                if (c) {
-                    auto r = s.get();
-                    if (!r) throw SoundError("The radio is not connected.");
-                    if (c->needs_data(mode)) { g_data = 1e18; switched = true; c->computer_sound(*r, mode, filter, true); }
-                    if (j->stop) { restore(); break; }
-                    keyed = true;
-                    c->send_sound(*r, true);
-                    for (int i = 0; i < 10 && !j->stop; i++) Sleep(20);   // relays
-                }
+                if (!radio.key()) break;
                 j->count++;
                 p.start();
                 double asked = u::mono_seconds();
@@ -447,7 +258,7 @@ void send_message(const std::shared_ptr<Job>& j, const Send& s) {
                 }
                 if (why.empty() && !j->stop && c) Sleep(60);   // the end of the sound is still on its way
             }
-            restore();
+            radio.restore();
             if (!why.empty()) { j->say(why); break; }
             if (j->stop) { j->say("Stopped."); break; }
             if (!j->pause) { j->say("Sent."); break; }
@@ -480,14 +291,126 @@ void send_message(const std::shared_ptr<Job>& j, const Send& s) {
             j->len = (double)s.sound.size() / s.rate;
         }
     } catch (std::exception& e) { j->say(e.what(), true); }
-    restore();
+    radio.restore();
+}
+
+// ---------------------------------------------------------------- the microphone, live
+double talk_limit() {   // seconds on the air without a break; a test may ask for less
+    const char* e = getenv("HAMLOG_VOICE_TALK_SECONDS");
+    double v = e ? atof(e) : 0;
+    return v > 0 && v < 180 ? v : 180;
+}
+struct Talk { Device mic; int how = HOLD, voice = 1200; double hang = 0.7; };
+class Even {   // the voice about as loud as the messages, whatever the microphone gives
+public:
+    void run(int16_t* p, size_t n) {
+        double e = 0;
+        for (size_t i = 0; i < n; i++) e += (double)p[i] * p[i];
+        const double rms = std::sqrt(e / std::max<size_t>(n, 1));
+        if (rms > 150) {
+            level_ = level_ <= 0 ? rms : level_ + (rms - level_) * (rms > level_ ? 0.2 : 0.02);
+            if (rms > level_ / 4) want_ = std::clamp(2600 / level_, 0.2, 8.0);
+        }
+        const double step = (want_ - gain_) / std::max<size_t>(n, 1) * 0.3;
+        for (size_t i = 0; i < n; i++) {
+            gain_ += step;
+            double v = p[i] * gain_;
+            if (std::fabs(v) > 20000) v = (v > 0 ? 1 : -1) * (20000 + 9000 * std::tanh((std::fabs(v) - 20000) / 9000));   // soft, never clipped
+            p[i] = (int16_t)std::lround(v);
+        }
+    }
+private:
+    double level_ = 0, want_ = 1, gain_ = 1;
+};
+void send_live(const std::shared_ptr<Job>& j, const Send& s, const Talk& t) {
+    OnAir radio(j, s);
+    const size_t STEP = RATE / 50;                             // 20 ms
+    Recorder mic(t.mic, RATE, 20, 60);                         // before the radio is keyed: the first syllable is kept
+    std::unique_ptr<Stream> out;
+    std::deque<Samples> before;                                // what was heard just before the voice was sure
+    Even even;
+    Samples in;
+    double since = 0, heard = 0;
+    int loud = 0;
+    bool slow = false;
+    auto send = [&](Samples& b) {
+        even.run(b.data(), b.size());
+        const double v = j->volume;
+        for (auto& x : b) x = (int16_t)std::lround(x * v);
+        j->peak = (int)(loudest(b.data(), b.size()) / std::max(v, 0.05));
+        out->put(b.data(), b.size());
+    };
+    auto begin = [&]() {
+        radio.check();
+        out = std::make_unique<Stream>(s.out, RATE);
+        if (!radio.key()) { out.reset(); return false; }
+        j->act = LIVE;
+        j->count++;
+        since = heard = u::mono_seconds();
+        for (auto& b : before) send(b);
+        before.clear();
+        return true;
+    };
+    auto end = [&]() {                                         // the last words are still on their way
+        if (!out) return;
+        out->flush();
+        const double t0 = u::mono_seconds();
+        while (!j->stop && out->queued() > 0 && u::mono_seconds() - t0 < 1.5) Sleep(5);
+        if (!j->stop) Sleep(40);
+        if (out->gaps > 3) slow = true;
+        radio.restore();
+        out.reset();
+    };
+    try {
+        if (t.how == HOLD && !begin()) { j->say("Stopped."); return; }
+        if (t.how == STREAM) { out = std::make_unique<Stream>(s.out, RATE); j->act = STREAMS; }
+        if (t.how == VOX) j->act = WAIT;
+        while (!j->stop && !j->release) {
+            int peak = 0;
+            mic.take(in, peak);
+            if (mic.lost) { mic.lost = false; slow = true; }
+            size_t at = 0;
+            for (; at + STEP <= in.size(); at += STEP) {
+                Samples b(in.begin() + at, in.begin() + at + STEP);
+                const int top = loudest(b.data(), b.size());
+                loud = top > t.voice ? std::min(loud + 1, 10) : std::max(loud - 1, 0);
+                if (loud >= 3) heard = u::mono_seconds();
+                if (out) {
+                    if (top < t.voice / 3 && out->queued() > 0.12) continue;   // the delay of the beginning is made up in a pause
+                    send(b);
+                } else {
+                    j->peak = top;
+                    before.push_back(std::move(b));
+                    if (before.size() > 20) before.pop_front();
+                }
+            }
+            in.erase(in.begin(), in.begin() + at);
+            const double now = u::mono_seconds();
+            j->at = out ? now - since : 0;
+            if (t.how == VOX && !out && loud >= 3) {
+                auto r = s.cmds ? s.get() : nullptr;
+                if (r && rig_sends(*s.cmds, *r)) loud = 0;      // the radio's own PTT is pressed
+                else if (!begin()) break;
+            } else if (t.how == VOX && out && now - heard > t.hang) {
+                end();
+                j->act = WAIT;
+                loud = 0;
+            }
+            if (t.how != STREAM && out && now - since > talk_limit()) { end(); j->say(u::fmt("Stopped after %.0f seconds on the air.", talk_limit()), true); return; }
+            Sleep(5);
+        }
+        end();
+        if (slow) j->say("This computer was too slow at times, so your voice may have had gaps. Close other programs, or the scope in Rig Control.", true);
+        else j->say(j->stop ? t.how == HOLD ? "Stopped." : "VOX is off." : "The radio receives.");
+    } catch (std::exception& e) { j->say(e.what(), true); }
+    radio.restore();
 }
 
 // ---------------------------------------------------------------- the window
 class VoiceKey;
 VoiceKey* g_win = nullptr;
 
-class VoiceKey : public Window {
+class VoiceKey : public Window, public Keyer {
 public:
     explicit VoiceKey(App* app) : app_(app) {
         g_win = this;
@@ -536,7 +459,7 @@ public:
         Str p = setting("voicekey_pause");
         pause_ = combo({"3 seconds", "5 seconds", "10 seconds"}, false, (p == "3" || p == "10" ? p : Str("5")) + " seconds", [this]() { save("voicekey_pause", std::to_string(pause())); pause_now(); });
         o->add(pause_, 0, 2, edit_w(12), edit_h(), W_);
-        const Str hint = "F1 to F10: over the radio     Ctrl+F1 to F10: listen here";
+        const Str hint = "F1 to F10: over the radio    Ctrl: listen here    Hold F11: talk";
         o->add(label(hint, f_small), 0, 3, text_w(hint, f_small) + S(6), line_h(), E_);
         volume_moved(false);
 
@@ -569,6 +492,11 @@ public:
 
         HMENU bar = CreateMenu(), m = CreatePopupMenu(), del = CreatePopupMenu();
         for (int i = 1; i <= MESSAGES; i++) { AppendMenuW(del, MF_STRING, 400 + i, u::W(u::fmt("Message %d...", i)).c_str()); on_menu(400 + i, [this, i]() { remove(i); }); }
+        for (int k = 0; k < 2; k++) {
+            HMENU cut = CreatePopupMenu();
+            for (int i = 1; i <= MESSAGES; i++) { AppendMenuW(cut, MF_STRING, 440 + k * 20 + i, u::W(u::fmt("Message %d...", i)).c_str()); on_menu(440 + k * 20 + i, [this, i, k]() { strip_asked(i, k == 0); }); }
+            AppendMenuW(m, MF_POPUP, (UINT_PTR)cut, k ? L"Remove silence at the end" : L"Remove silence at the beginning");
+        }
         AppendMenuW(m, MF_POPUP, (UINT_PTR)del, L"Delete a recording");
         AppendMenuW(m, MF_STRING, 420, L"Look for sound devices again");
         AppendMenuW(m, MF_STRING, 421, L"Open the folder with the recordings");
@@ -578,23 +506,39 @@ public:
         on_menu(421, []() { u::make_dirs(dir()); u::open_shell(dir()); });
         on_menu(422, [this]() { PostMessageW(hwnd, WM_CLOSE, 0, 0); });
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, L"Recordings");
+        vox_menu_ = CreatePopupMenu();
+        AppendMenuW(vox_menu_, MF_STRING, 430, L"VOX off: hold F11 to talk");
+        AppendMenuW(vox_menu_, MF_STRING, 431, L"VOX by OpenLogBook: your voice turns the transmitter on");
+        AppendMenuW(vox_menu_, MF_STRING, 432, L"VOX of the radio: the microphone is always sent to it");
+        AppendMenuW(vox_menu_, MF_SEPARATOR, 0, nullptr);
+        for (int i = 0; i < 3; i++) AppendMenuW(vox_menu_, MF_STRING, 433 + i, VOICES[i].text);
+        AppendMenuW(vox_menu_, MF_SEPARATOR, 0, nullptr);
+        for (int i = 0; i < 3; i++) AppendMenuW(vox_menu_, MF_STRING, 436 + i, HANGS[i].text);
+        for (int i = 0; i < 3; i++) {
+            on_menu(430 + i, [this, i]() { set_vox(i); });
+            on_menu(433 + i, [this, i]() { save("voicekey_vox_voice", std::to_string(i)); vox_again(); });
+            on_menu(436 + i, [this, i]() { save("voicekey_vox_hang", std::to_string(i)); vox_again(); });
+        }
+        AppendMenuW(bar, MF_POPUP, (UINT_PTR)vox_menu_, L"Microphone");
         SetMenu(hwnd, bar);
+        vox_checks();
 
         fill();
         for (int i = 1; i <= MESSAGES; i++) show_time(i);
         say("Press Record beside a message to record it, and Play to send it over the radio.");
         on_close = [this]() { finish(); return true; };
-        on_destroy = [this]() { finish(); if (g_win == this) { g_win = nullptr; app_->voice_keys(false); } };
+        on_destroy = [this]() { finish(); if (g_win == this) { g_win = nullptr; keyer_closed(app_, this); } };
         destroy_later();
         show();
         set_timer(80, [this]() { tick(); });
         set_timer(40, [this]() { swing(); });
         tick();
-        app_->voice_keys(true);
     }
     void finish() {
         for (int i = 1; i <= MESSAGES && IsWindow(name_[1]); i++) keep_name(i);
         next_ = nullptr;
+        vox_ = 0;
+        held_ = false;
         halt(8);
     }
     void halt(double secs) {   // everything stops; back when the radio receives again, or after so long
@@ -604,21 +548,41 @@ public:
         while (!job_->done && u::mono_seconds() - t < secs) Sleep(10);
     }
     bool busy() const { return job_ && !job_->done; }
-    bool sending() const { return busy() && (job_->act == SEND || job_->act == PAUSE); }
-    void typed() { if (sending() && job_->pause) job_->last = true; }
-    void press(int i) {   // F1 to F10: the same key again stops it
+    bool sending() const override { return busy() && (job_->act == SEND || job_->act == PAUSE || job_->act == LIVE); }
+    void receive() override { if (!busy() || job_->act == RECORD || job_->act == LISTEN) return; vox_ = 0; next_ = nullptr; vox_checks(); halt(5); }
+    void leave() override { finish(); if (hwnd) DestroyWindow(hwnd); }
+    // F11: transmits while it is held, and no longer than OpenLogBook is the program in front
+    void talk(bool down) override {
+        if (down == held_) return;
+        held_ = down;
+        if (!down) {
+            if (busy() && job_->how == HOLD) job_->release = true;
+            else if (next_live_) next_ = nullptr;
+            next_live_ = false;
+            return;
+        }
+        if (busy()) {
+            if (job_->act == RECORD) { say("Stop the recording first."); return; }
+            job_->stop = true;
+            next_live_ = true;
+            next_ = [this]() { next_live_ = false; if (held_) go_live(HOLD); };
+        } else go_live(HOLD);
+    }
+    void typed() override { if (sending() && job_->how == MESSAGE && job_->pause) job_->last = true; }
+    void press(int i) override {   // F1 to F10: the same key again stops it
         if (sending() && job_->message == i && !job_->stop) stop_now();
         else play(i);
     }
-    void press_listen(int i) { listen(i); }
-    void toggle_repeat() {
+    void press_listen(int i) override { listen(i); }
+    void toggle_repeat() override {
         SendMessageW(repeat_, BM_SETCHECK, checked(repeat_) ? BST_UNCHECKED : BST_CHECKED, 0);
         save("voicekey_repeat", checked(repeat_) ? "1" : "0");
         pause_now();
         if (!busy()) say(checked(repeat_) ? "Repeat is on." : "Repeat is off.");
     }
-    void stop_now() {
+    void stop_now() override {
         next_ = nullptr;
+        if (busy() && job_->how > HOLD) { vox_ = 0; vox_checks(); }   // VOX does not begin again by itself
         if (busy()) job_->stop = true;
         else say("Nothing is playing.");
     }
@@ -652,6 +616,70 @@ private:
     bool wrong_ = false, was_busy_ = true;
     int refill_ = 0;
     Str line_;
+    HMENU vox_menu_ = nullptr;
+    double said_ = 0;
+    int vox_ = 0, asking_ = 0;                      // 0 off, 1 OpenLogBook's, 2 the radio's; off each time the window opens
+    bool held_ = false, next_live_ = false;         // F11
+    struct Level { const wchar_t* text; double v; };
+    static constexpr Level VOICES[3] = {{L"Sensitivity: low, for a noisy room", 4000}, {L"Sensitivity: medium", 1500}, {L"Sensitivity: high, for a soft voice", 500}};
+    static constexpr Level HANGS[3] = {{L"Back to receive after 0.4 seconds of silence", 0.4}, {L"Back to receive after 0.7 seconds", 0.7}, {L"Back to receive after 1.5 seconds", 1.5}};
+    int choice(const char* k) const { return (int)std::clamp<long long>(u::to_int(setting(k)).value_or(1), 0, 2); }
+    void vox_checks() {
+        if (!vox_menu_ || !IsMenu(vox_menu_)) return;
+        CheckMenuRadioItem(vox_menu_, 430, 432, 430 + vox_, MF_BYCOMMAND);
+        CheckMenuRadioItem(vox_menu_, 433, 435, 433 + choice("voicekey_vox_voice"), MF_BYCOMMAND);
+        CheckMenuRadioItem(vox_menu_, 436, 438, 436 + choice("voicekey_vox_hang"), MF_BYCOMMAND);
+    }
+    void set_vox(int v) {
+        vox_ = v;
+        vox_checks();
+        if (busy() && job_->how > HOLD) job_->stop = true;    // tick() begins the new one
+        else if (!busy()) { if (v) go_vox(); else say("VOX is off. Hold F11 to talk."); }
+    }
+    void vox_again() { vox_checks(); if (busy() && job_->how == VOX) job_->stop = true; }
+    void go_vox() { if (!go_live(vox_ == 1 ? VOX : STREAM)) { vox_ = 0; vox_checks(); } }
+    bool make_way(std::function<void()> f) {                  // VOX rests while something else is done
+        if (!busy() || job_->how < HOLD) return false;
+        job_->stop = true;
+        next_ = f;
+        return true;
+    }
+    bool to_radio(Send& s) {
+        auto d = device(radio_);
+        if (!d) { say("Choose the sound output that goes to the radio first.", true); return false; }
+        if (app_->rig_left_alone()) { say("WSJT-X has the radio. Turn off Tools > WSJT-X / JTDX link first.", true); return false; }
+        if (rig_panel_busy()) { say("Rig Control is transmitting, or saving or loading settings. Wait until it is done.", true); return false; }
+        s.out = *d;
+        s.get = [a = app_]() { return a->rig_now(); };
+        return true;
+    }
+    bool radio_there(Send& s) {
+        Str kind, model;
+        int power = 0;
+        if (!rig_chosen(app_, kind, model, power)) return true;
+        s.cmds = std::make_shared<RigCommands>(model, kind, power);
+        if (!app_->rig_now()) { say("The radio is not connected, so nothing was sent.", true); return false; }
+        return true;
+    }
+    bool go_live(How how) {
+        Send s;
+        Talk t;
+        auto m = device(mic_);
+        if (!m) { say("Choose the microphone first.", true); return false; }
+        if (!to_radio(s) || (how != STREAM && !radio_there(s))) return false;
+        t.mic = *m;
+        t.how = how;
+        t.voice = (int)VOICES[choice("voicekey_vox_voice")].v;
+        t.hang = HANGS[choice("voicekey_vox_hang")].v;
+        begin(0, 0, [s, t](const std::shared_ptr<Job>& j) { send_live(j, s, t); }, how);
+        return true;
+    }
+    bool still_held() const {   // the key-up goes elsewhere when another window comes to the front
+        if (!test_dir().empty()) return !u::file_exists(u::path_join(test_dir(), "let_go"));
+        DWORD pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        return pid == GetCurrentProcessId() && (GetAsyncKeyState(VK_F11) & 0x8000) && IsWindowEnabled(app_->hwnd);
+    }
 
     Str setting(const Str& k) const { return u::get(app_->settings, k); }
     void save(const Str& k, const Str& v) {
@@ -713,7 +741,7 @@ private:
             PointF c = at(db(x), r + 14 * s);
             g.DrawString(t.c_str(), -1, &small, RectF(c.X - 16 * s, c.Y - 8 * s, 32 * s, 16 * s), &mid, x >= -3 ? &red : &ink);
         }
-        const Str t = act == SEND ? "To the radio" : act == LISTEN ? "Listening" : act == RECORD ? "Recording" : "Level";
+        const Str t = act == SEND || act == LIVE || act == STREAMS ? "To the radio" : act == WAIT ? "Microphone" : act == LISTEN ? "Listening" : act == RECORD ? "Recording" : "Level";
         g.DrawString(u::W(t).c_str(), -1, &name, RectF(0, h * 0.60f, (REAL)w, 18 * s), &mid, &ink);
         g.DrawString(L"dB", -1, &small, RectF(0, h * 0.60f + 15 * s, (REAL)w, 14 * s), &mid, &ink);
         Pen shade(Color(60, 0, 0, 0), 2.5f * s), hand(Color(255, 0x18, 0x18, 0x18), 2 * s);
@@ -726,13 +754,15 @@ private:
         g.DrawString(L"PEAK", -1, &small, RectF(w - 64 * s, h - 26 * s, 40 * s, 15 * s), &mid, &ink);
         g.ResetClip();
     }
-    void say(const Str& s, bool wrong = false) { line_ = s; wrong_ = wrong; state_.redraw(); }
+    void say(const Str& s, bool wrong = false) { line_ = s; wrong_ = wrong; said_ = u::mono_seconds(); state_.redraw(); }
     void volume_moved(bool keep) {
         int v = (int)SendMessageW(vol_, TBM_GETPOS, 0, 0);
         set_text(vol_lbl_, u::fmt("%d %%", v));
+        if (job_) job_->volume = v / 100.0;
         if (keep) save("voicekey_volume", std::to_string(v));
     }
     void show_time(int i) {
+        if (!i) return;
         Samples s;
         int rate = 0;
         bool have = wav_read(file(i), s, rate);
@@ -771,9 +801,11 @@ private:
     void chosen(HWND h, const char* key) { if (auto d = device(h)) { save(key, d->id); save(Str(key) + "_name", d->name); } }
 
     // ------------------------------------------------ doing it
-    void begin(int message, double len, std::function<void(const std::shared_ptr<Job>&)> work) {
+    void begin(int message, double len, std::function<void(const std::shared_ptr<Job>&)> work, How how = MESSAGE) {
         auto j = std::make_shared<Job>();
         j->message = message;
+        j->how = how;
+        j->volume = SendMessageW(vol_, TBM_GETPOS, 0, 0) / 100.0;
         j->len = len;
         job_ = j;
         std::thread([j, work]() {
@@ -798,24 +830,14 @@ private:
         }
         Send s;
         if (!load(i, s.sound, s.rate)) return;
-        auto d = device(radio_);
-        if (!d) { say("Choose the sound output that goes to the radio first.", true); return; }
-        if (app_->rig_left_alone()) { say("WSJT-X has the radio. Turn off Tools > WSJT-X / JTDX link first.", true); return; }
-        if (rig_panel_busy()) { say("Rig Control is transmitting, or saving or loading settings. Wait until it is done.", true); return; }
-        s.out = *d;
-        Str kind, model;
-        int power = 0;
-        if (rig_chosen(app_, kind, model, power)) {
-            s.cmds = std::make_shared<RigCommands>(model, kind, power);
-            if (!app_->rig_now()) { say("The radio is not connected, so nothing was sent.", true); return; }
-        }
-        s.get = [a = app_]() { return a->rig_now(); };
+        if (!to_radio(s) || !radio_there(s)) return;
         const int gap = checked(repeat_) ? pause() : 0;
         double v = SendMessageW(vol_, TBM_GETPOS, 0, 0) / 100.0;
         for (auto& x : s.sound) x = (int16_t)std::lround(x * v);
         begin(i, (double)s.sound.size() / s.rate, [s, gap](const std::shared_ptr<Job>& j) { if (gap) j->pause = gap; j->act = SEND; send_message(j, s); });
     }
     void listen(int i) {
+        if (make_way([this, i]() { listen(i); })) return;
         if (busy()) { if (job_->act == LISTEN) { job_->stop = true; if (job_->message != i) next_ = [this, i]() { listen(i); }; } else say("Stop first."); return; }
         Samples s;
         int rate = RATE;
@@ -831,10 +853,14 @@ private:
         });
     }
     void record(int i) {
+        if (make_way([this, i]() { record(i); })) return;
         if (busy()) { if (job_->act == RECORD && job_->message == i) job_->stop = true; else say("Stop first."); return; }
         auto d = device(mic_);
         if (!d) { say("Choose the microphone first.", true); return; }
-        if (u::file_exists(file(i)) && !ask(this, u::fmt("Message %d has a recording already", i) + (u::trim(text(name_[i])).empty() ? "" : " (" + u::trim(text(name_[i])) + ")") + ".\n\nRecord it again? The old one is replaced when you stop.")) return;
+        asking_++;                                           // no VOX meanwhile
+        const bool no = u::file_exists(file(i)) && !ask(this, u::fmt("Message %d has a recording already", i) + (u::trim(text(name_[i])).empty() ? "" : " (" + u::trim(text(name_[i])) + ")") + ".\n\nRecord it again? The old one is replaced when you stop.");
+        asking_--;
+        if (no) return;
         if (busy() || !u::make_dirs(dir())) return;
         begin(i, LONGEST / RATE, [d = *d, path = file(i), i](const std::shared_ptr<Job>& j) {
             j->act = RECORD;
@@ -850,19 +876,57 @@ private:
             bool full = s.size() >= (size_t)LONGEST;
             if (full) s.resize(LONGEST);
             if (s.size() < (size_t)RATE / 2) { j->say("That was too short, so nothing was kept."); return; }
-            trim(s, RATE);
-            if (!u::write_file(path + ".new", wav_bytes(s, RATE)) || !MoveFileExW(u::W(path + ".new").c_str(), u::W(path).c_str(), MOVEFILE_REPLACE_EXISTING)) {
-                u::remove_file(path + ".new");
-                j->say("The recording could not be written to " + path, true);
-                return;
-            }
+            if (!wav_write(path, s, RATE)) { j->say("The recording could not be written to " + path, true); return; }
+            j->recorded = true;
             Str t = u::fmt("Message %d is recorded%s.", i, full ? ", 2 minutes: the longest there is" : "");
             if (most < 300) j->say(t + " It is nearly silent: is this the right microphone?", true);
             else if (most >= 32700) j->say(t + " It was too loud at times: speak softer or lower the microphone in Windows.", true);
             else j->say(t + " Press Listen to hear it.");
         });
     }
+    void offer(int i, bool warned) {                         // after a recording. tick() raised asking_
+        struct Asking { int& n; ~Asking() { n--; } } asking{asking_};
+        Samples s;
+        int rate = RATE;
+        if (!wav_read(file(i), s, rate)) return;
+        const Silence q = silence(s, rate);
+        if (!q.head && !q.tail) return;
+        SilenceDialog d(this, i, q, rate);
+        if (d.run_modal() != 1 || g_win != this || (!d.head && !d.tail)) return;
+        strip(i, d.head, d.tail, warned);
+    }
+    void strip(int i, bool head, bool tail, bool warned = false) {
+        Samples s;
+        int rate = RATE;
+        if (!wav_read(file(i), s, rate)) return;
+        const Silence q = silence(s, rate);
+        if (tail) strip_end(s, q);
+        if (head) strip_beginning(s, q);
+        if (!wav_write(file(i), s, rate)) { say("The recording could not be written to " + file(i), true); return; }
+        show_time(i);
+        if (warned) return;                                   // what is wrong with the recording matters more
+        const Str a = head && q.head ? seconds(q.head, rate) + " at the beginning" : "", b = tail && q.tail ? seconds(q.tail, rate) + " at the end" : "";
+        say(u::fmt("Message %d: removed ", i) + a + (!a.empty() && !b.empty() ? " and " : "") + b + ". Press Listen to hear it.");
+    }
+    void strip_asked(int i, bool head) {                      // from the menu
+        if (make_way([this, i, head]() { strip_asked(i, head); })) return;
+        if (busy()) { say("Stop first."); return; }
+        Samples s;
+        int rate = RATE;
+        if (!wav_read(file(i), s, rate)) { say(u::file_exists(file(i)) ? u::fmt("Message %d is not a sound file this window can change (WAV, 16 bits).", i) : u::fmt("Message %d is empty.", i), true); return; }
+        const Silence q = silence(s, rate);
+        const size_t n = head ? q.head : q.tail;
+        const Str where = head ? "at the beginning" : "at the end";
+        if (!n) { say(u::fmt("Message %d has no silence ", i) + where + "."); return; }
+        asking_++;
+        const bool yes = ask(this, u::fmt("Message %d has ", i) + seconds(n, rate) + " of silence " + where + ".\n\nRemove it? This cannot be undone.");
+        if (g_win != this) return;
+        asking_--;
+        if (yes && !busy()) strip(i, head, !head);
+    }
     void remove(int i) {
+        if (make_way([this, i]() { remove(i); })) return;
+        struct Asking { int& n; explicit Asking(int& x) : n(x) { n++; } ~Asking() { n--; } } asking(asking_);
         if (busy()) { say("Stop first."); return; }
         if (!u::file_exists(file(i))) { say(u::fmt("Message %d is empty already.", i)); return; }
         if (!ask(this, u::fmt("Delete the recording of message %d?\n\nThis cannot be undone.", i))) return;
@@ -874,18 +938,22 @@ private:
         auto mic = device(mic_);
         mic_level_.open(mic ? mic->id : "");
         if (u::mono_seconds() - level_read_ > 0.5) { level_read_ = u::mono_seconds(); show_level(); }
+        if (held_ && !still_held()) talk(false);
         bool b = busy();
         if (b) state_.redraw();
         if (job_ && job_->done) {
             auto j = job_;
             job_ = nullptr;
             { std::lock_guard<std::mutex> g(j->mx); say(j->text, j->bad); }
+            if (j->how > HOLD && j->bad) { vox_ = 0; vox_checks(); }
             show_time(j->message);
             b = false;
+            if (j->recorded) { asking_++; after(1, [this, j]() { offer(j->message, j->bad); }); }
         }
         if (b != was_busy_) {
             was_busy_ = b;
-            for (HWND h : {mic_, radio_, ear_, vol_}) ui::enable(h, !b);
+            for (HWND h : {mic_, radio_, ear_}) ui::enable(h, !b);
+            ui::enable(vol_, !b || job_->how != MESSAGE);
             meter_.redraw();
             ui::enable(stop_, b);
             state_.redraw();
@@ -895,22 +963,26 @@ private:
             if (text(rec_[i]) != t) set_text(rec_[i], t);
         }
         if (!b && next_) { auto f = next_; next_ = nullptr; f(); }
+        else if (!b && vox_ && (!wrong_ || u::mono_seconds() - said_ > 3) && !asking_ && !held_) go_vox();
     }
     void draw(Graphics& g, int w, int h) {
         int act = busy() ? job_->act.load() : IDLE;
-        Color back = act == SEND ? Color(255, 0xa0, 0x18, 0x18) : act == RECORD ? Color(255, 0x7a, 0x4a, 0x00) : act == PAUSE ? Color(255, 0x1c, 0x5a, 0x34) : act == LISTEN ? Color(255, 0x1c, 0x44, 0x70) : Color(255, 0x30, 0x38, 0x40);
+        Color back = act == SEND || act == LIVE ? Color(255, 0xa0, 0x18, 0x18) : act == RECORD ? Color(255, 0x7a, 0x4a, 0x00) : act == PAUSE || act == WAIT || act == STREAMS ? Color(255, 0x1c, 0x5a, 0x34) : act == LISTEN ? Color(255, 0x1c, 0x44, 0x70) : Color(255, 0x30, 0x38, 0x40);
         g.Clear(back);
         Font f(L"Segoe UI", (REAL)S(act == IDLE ? 13 : 15), act == IDLE ? FontStyleRegular : FontStyleBold, UnitPixel);
         Str t = line_;
         double part = 0;
         if (act != IDLE) {
             double at = job_->at, len = job_->len;
-            Str n = u::trim(text(name_[job_->message]));
+            Str n = job_->message ? u::trim(text(name_[job_->message])) : "";
             Str m = u::fmt("message %d", job_->message) + (n.empty() ? "" : ", " + n);
             auto clock = [](double s) { int x = (int)s; return u::fmt("%d:%02d", x / 60, x % 60); };
             { std::lock_guard<std::mutex> l(job_->mx); t = job_->bad ? job_->text : ""; }
             if (!t.empty()) {}
             else if (act == SEND) t = "ON THE AIR: " + m + "   " + clock(at) + " of " + clock(len + 0.5) + (job_->pause ? u::fmt("   (%d)", job_->count.load()) : "");
+            else if (act == LIVE) t = "ON THE AIR: your microphone   " + clock(at) + (job_->how == HOLD ? "   Let go of F11 to receive" : "   VOX");
+            else if (act == WAIT) t = "VOX is on: speak to transmit. Esc turns it off.";
+            else if (act == STREAMS) t = "Your microphone goes to the radio. The radio's VOX decides. Esc ends it.";
             else if (act == PAUSE) t = u::fmt("Listening. Again in %d s: ", std::max(1, (int)std::ceil(len - at))) + m;
             else if (act == RECORD) t = "Recording " + m + "   " + clock(at) + " of 2:00";
             else t = "Listening here to " + m + "   " + clock(at) + " of " + clock(len + 0.5);
@@ -931,34 +1003,43 @@ private:
 };
 }  // namespace
 
-// While the window is open, F1 to F12 are its keys in every window of OpenLogBook, and what they usually do needs Shift.
-static bool voice_key_keys(App* app, MSG& m) {
+// While Voice Key or the CW Keyer is open, F1 to F12 are its keys in every window of OpenLogBook, and what they usually do needs Shift.
+static bool keyer_keys(App* app, MSG& m) {
+    if (m.message == WM_KEYUP && m.wParam == VK_F11) { keyer->talk(false); return false; }
     const HWND root = GetAncestor(m.hwnd, GA_ROOT), above = GetWindow(root, GW_OWNER);
     if (!IsWindowEnabled(app->hwnd) || (above && !IsWindowEnabled(above))) return false;   // a dialog waits for an answer
     const bool foreign = !Window::from(root);   // a contest's window
-    if (m.message == WM_CHAR && foreign && m.wParam > ' ') { g_win->typed(); return false; }
+    if (m.message == WM_CHAR && foreign && m.wParam > ' ') { keyer->typed(); return false; }
     if (m.message == WM_SYSKEYUP && m.wParam == VK_F10 && GetKeyState(VK_SHIFT) >= 0) return true;
     if (m.message != WM_KEYDOWN && m.message != WM_SYSKEYDOWN) return false;
-    if (m.wParam == VK_ESCAPE && foreign && g_win->sending()) { g_win->stop_now(); return true; }
+    if (m.wParam == VK_ESCAPE && foreign && keyer->sending()) { keyer->stop_now(); return true; }
     if (m.wParam < VK_F1 || m.wParam > VK_F12 || GetKeyState(VK_SHIFT) < 0 || GetKeyState(VK_MENU) < 0) return false;
     if (m.lParam & (1 << 30)) return true;      // held down
     const int n = (int)m.wParam - VK_F1 + 1;
-    if (GetKeyState(VK_CONTROL) < 0) { if (n <= MESSAGES) g_win->press_listen(n); }
-    else if (n <= MESSAGES) g_win->press(n);
-    else if (n == 12) g_win->toggle_repeat();
+    if (GetKeyState(VK_CONTROL) < 0) { if (n <= MESSAGES) keyer->press_listen(n); }
+    else if (n <= MESSAGES) keyer->press(n);
+    else if (n == 11) keyer->talk(true);
+    else if (n == 12) keyer->toggle_repeat();
     return true;
 }
 void open_voice_key(App* app) {
     if (g_win) { ShowWindow(g_win->hwnd, SW_RESTORE); SetForegroundWindow(g_win->hwnd); return; }
     if (app->rig_left_alone()) { info(app, "WSJT-X has the radio. Turn off Tools > WSJT-X / JTDX link to use Voice Key."); return; }
-    new VoiceKey(app);
-    first_look = [app](MSG& m) { return g_win && voice_key_keys(app, m); };
+    if (keyer) keyer->leave();
+    keyer_opens(app, new VoiceKey(app));
 }
-void close_voice_key() { if (g_win) { g_win->finish(); if (g_win->hwnd) DestroyWindow(g_win->hwnd); } }
-void voice_key_receive() { if (g_win && g_win->sending()) g_win->halt(5); }
-void voice_key_typed() { if (g_win) g_win->typed(); }
-bool voice_key_stop() { if (!g_win || !g_win->sending()) return false; g_win->stop_now(); return true; }
-bool voice_key_sending() { return g_win && g_win->sending(); }
+Keyer* keyer = nullptr;
+void keyer_opens(App* app, Keyer* k) {
+    keyer = k;
+    app->voice_keys(true);
+    first_look = [app](MSG& m) { return keyer && keyer_keys(app, m); };
+}
+void keyer_closed(App* app, Keyer* k) { if (keyer == k) { keyer = nullptr; app->voice_keys(false); } }
+void close_keyer() { if (keyer) keyer->leave(); }
+void keyer_receive() { if (keyer) keyer->receive(); }
+void keyer_typed() { if (keyer) keyer->typed(); }
+bool keyer_stop() { if (!keyer || !keyer->sending()) return false; keyer->stop_now(); return true; }
+bool keyer_sending() { return keyer && keyer->sending(); }
 Str voice_key_mode(const Str& mode) {   // the mode without the data mode Voice Key uses while it plays
     if (u::mono_seconds() > g_data) return mode;
     for (const char* e : {"-D", "-DATA"}) if (u::ends(mode, e)) return mode.substr(0, mode.size() - strlen(e));

@@ -2,6 +2,7 @@
 //   = group of topics     # topic     ## heading     - bullet     1. step     @term | explanation     **bold**
 #include "app.h"
 #include "mapview.h"   // load_resource
+#include "cat.h"
 #include <algorithm>
 #include <set>
 using namespace ui;
@@ -32,6 +33,46 @@ std::vector<Topic> load_topics() {
     for (auto& [name, topics] : groups) {
         at = v.insert(at, {name, {}, "", true}) + 1;
         at = v.insert(at, topics.begin(), topics.end()) + (long)topics.size();
+    }
+    return v;
+}
+
+App* g_app = nullptr;
+// The Radio setup tab: res\\radiosetup.txt, whose topics name the kinds of radio they are for in [ ]. Shown is what concerns the radio
+// in the settings; with none chosen, everything.
+std::vector<Topic> radio_topics(const std::vector<Topic>& guide) {
+    Str kind, model;
+    int power = 0;
+    const bool have = g_app && rig_chosen(g_app, kind, model, power);
+    const Str real = kind;
+    if (u::contains(model, "Elecraft")) kind = "elecraft";
+    std::vector<Topic> v, all, other;
+    auto set = [](const char* k) { return u::trim(u::get(g_app->settings, k)); };
+    v.push_back({have ? "Your radio" : "Radio setup", {}, "", true});
+    Str t;
+    if (!have) t = "# No radio is chosen yet\nChoose your radio in **Settings > Rig control**. This page then shows only what concerns that radio. Until then it shows all makes.\n";
+    else if (real == "flrig" || real == "rigctld") {
+        const Str host = set("rig_host"), port = set("rig_port");
+        t = "# Your radio: through " + real + "\n## What OpenLogBook is set to\n@Interface | " + real + "\n@Host | " + (host.empty() ? Str("this computer") : host) + "\n@Port | " + (port.empty() ? Str("the usual one") : port) + "\n";
+    } else {
+        const RadioDef* d = radio_by_name(model);
+        const Str port = set("cat_port"), baud = set("cat_baud"), civ = set("cat_civ");
+        t = "# " + model + "\n## What OpenLogBook is set to\n@Interface | Direct CAT\n@COM port | " + (port.empty() ? Str("none chosen yet") : port) + "\n@Baud rate | " +
+            (baud.empty() ? d ? std::to_string(d->baud) : Str("not set") : baud) + (d && !baud.empty() && baud != std::to_string(d->baud) ? u::fmt(". The usual one for this radio is %d", d->baud) : Str()) + "\n";
+        if (real == "icom") t += "@CI-V address | " + (civ.empty() ? Str("not set") : civ + "h") + (d && !d->civ.empty() && !civ.empty() && u::upper(civ) != u::upper(d->civ) ? ". This model leaves the factory with " + d->civ + "h" : Str()) + "\n";
+        if (d && !d->note.empty()) t += "## For this radio\n" + d->note + (u::ends(d->note, ".") ? "\n" : ".\n");
+        t += "## If you change the radio\nChoose the new one in **Settings > Rig control**, then open this page again.\n";
+    }
+    add_topics(v, t);
+    for (auto& g : guide) if (g.title == "Connecting your radio" && !g.group) v.push_back(g);
+    add_topics(all, load_resource(L"RADIOSETUP"));
+    for (auto& x : all) {
+        const size_t a = x.title.rfind(" [");
+        StrVec for_;
+        if (a != Str::npos && u::ends(x.title, "]")) { for_ = u::split_ws(x.title.substr(a + 2, x.title.size() - a - 3)); x.title.resize(a); x.plain = x.title + x.plain.substr(x.plain.find('\n')); }
+        const bool cat = kind != "flrig" && kind != "rigctld";
+        const bool mine = for_.empty() ? !(have && x.title == "No radio connected to OpenLogBook") : std::find(for_.begin(), for_.end(), kind) != for_.end() || (cat && for_[0] == "cat");
+        if (!have || mine) v.push_back(x);
     }
     return v;
 }
@@ -81,8 +122,11 @@ public:
         root.margin = S(10);
         root.hgap = S(10);
         root.col_weight(1, 1);
-        root.row_weight(0, 1);
-        Grid* left = root.add_grid(0, 0, NS);
+        root.row_weight(1, 1);
+        root.vgap = S(6);
+        tab_ = tabs({"All topics", "Radio setup"}, [this](int i) { show_tab(i); });
+        root.add(tab_, 0, 0, S(400), line_h() + S(9), EW, 2);
+        Grid* left = root.add_grid(1, 0, NS);
         left->row_weight(2, 1);
         left->add(label("Find"), 0, 0, S(265), line_h(), EW);
         find_ = edit();
@@ -93,7 +137,7 @@ public:
         text_ = rich();
         SendMessageW(text_, EM_SETBKGNDCOLOR, 0, RGB(255, 255, 255));
         SendMessageW(text_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(16), S(16)));
-        root.add(text_, 0, 1, S(560), S(400), NSEW);
+        root.add(text_, 1, 1, S(560), S(400), NSEW);
         on_command(find_, [this](int code) { if (code == EN_CHANGE) search(); });
         on_command(list_, [this](int code) { if (code == LBN_SELCHANGE) show_topic(); });
         on_destroy = []() { g_guide = nullptr; };
@@ -103,6 +147,18 @@ public:
         SendMessageW(list_, LB_SETTOPINDEX, 0, 0);   // start at the top, group heading included
         SetFocus(list_);
     }
+    void show_tab(int i) {
+        if (i == at_ && !i) return;
+        if (i != at_) { std::swap(kept_, cur_); topics_.swap(other_); std::swap(open_, kept_open_); }
+        at_ = i;
+        if (i) { topics_ = radio_topics(other_); open_ = {0}; cur_ = 1; }   // made again each time: another radio may have been chosen
+        shut_.clear();
+        set_text(find_, "");
+        searched_ = false;
+        fill();
+        SendMessageW(list_, LB_SETTOPINDEX, 0, 0);
+    }
+    void refresh() { if (at_) show_tab(1); }
     void search() {
         shut_.clear();
         if (wanted().empty() && searched_ && cur_ >= 0) open_.insert(group_of((size_t)cur_));   // the topic found stays in view
@@ -135,9 +191,11 @@ public:
     }
 
 private:
-    std::vector<Topic> topics_;
+    std::vector<Topic> topics_, other_;   // of the tab that is shown, and of the other one
     std::vector<size_t> shown_;
-    HWND find_, list_, text_;
+    HWND find_, list_, text_, tab_ = nullptr;
+    int at_ = 0, kept_ = 1;
+    std::set<size_t> kept_open_;
     int cur_ = -1;                    // the topic shown
     std::set<size_t> open_, shut_;    // groups opened, and those closed while searching
     bool searched_ = false;
@@ -284,8 +342,10 @@ private:
 };
 }  // namespace
 
-void open_guide() {
+void open_guide(App* app) {
+    if (app) g_app = app;
     if (!g_guide) { g_guide = new GuideWindow(); return; }
     if (IsIconic(g_guide->hwnd)) ShowWindow(g_guide->hwnd, SW_RESTORE);
+    g_guide->refresh();
     SetForegroundWindow(g_guide->hwnd);
 }

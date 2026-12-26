@@ -11,6 +11,8 @@ OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook loo
 On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The contest windows have the same choice in their own View menu.
 
 ## How to use this guide
+The tab **Radio setup** at the top shows only what concerns the radio you chose in the settings: how to connect it, and what to set on it for sound and CW.
+
 Click a group's name on the left to open it, then pick a topic. Click the name again to close it. With the keyboard, use the right and left arrow keys. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
 
 If you are new to OpenLogBook, read **Getting started** and then **Logging a contact**.
@@ -84,7 +86,7 @@ If you already use flrig or Hamlib's rigctld, choose it as the **Interface**. Le
 - Press **Enter** in the **Freq** box to send that frequency to the radio. **Tune rig** sends the mode as well.
 - Clicking a DX spot tunes the radio.
 
-The logbook itself only changes frequency and mode. Only **Rig Control** and **Voice Key** can make the radio transmit, and only when you use them to.
+The logbook itself only changes frequency and mode. Only **Rig Control**, **Voice Key** and the **CW Keyer** can make the radio transmit, and only when you use them to.
 
 ## The radio meters
 The colored lamp shows **RX**, **TX** or the state of the connection. Beside it are the power setting, output power, SWR and signal strength. The output, SWR and S meters work with Icom radios. **Peak this QSO** is the highest output since the form was last cleared.
@@ -165,32 +167,50 @@ The **Voice Key** button, next to **Rig Control**, opens a window with ten messa
 5. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to the radio** to the left.
 ## Recording
 1. Press **Record** beside a message and speak. Keep the needle of the meter in the green part. If the **PEAK** lamp lights, lower the **Recording level** and record again.
-2. Press **Stop**. After two minutes it stops by itself. The silence before and after your words is cut off.
+2. Press **Stop**. After two minutes it stops by itself. If there is silence before or after your words, OpenLogBook asks whether to remove it. Untick an end that should stay, or choose **Keep all**.
 3. Type a short description in the box between the buttons.
 4. Press **Listen** to hear it on the computer. This does not transmit.
 
 - Recording again replaces the old recording, after a question. **Recordings > Delete a recording** empties one.
+- **Recordings > Remove silence at the beginning** and **Remove silence at the end** do the same later, for any message. A moment of quiet always stays, so that no letter is cut off. Soft background noise counts as silence.
 - The recordings are ordinary WAV files in the **Voice Key** folder of your data folder. **Recordings > Open the folder with the recordings** shows it. A 16-bit WAV file of your own works too when you give it the name of a message, such as **Message 3.wav**.
 ## Playing over the radio
 Press **Play** in front of a message. The bar turns red and says **ON THE AIR** until it ends.
 
 - The radio must be connected, and in SSB, AM or FM. In CW nothing is sent.
-- For the message, OpenLogBook changes the radio to the data mode of the same sideband: USB to USB-D, LSB to LSB-D. Afterwards it goes back, so your hand microphone works again.
+- For the message, OpenLogBook changes the radio to the data mode that belongs to its mode: USB to USB-D, LSB to LSB-D, and AM and FM as well where the radio has that. Afterwards it goes back, so your hand microphone works again.
+- A radio without a data mode, or without one for AM or FM, sends with its present settings. Its sound input must then be the one the computer is connected to. If the radio says that it only listens to its own microphone, OpenLogBook tells you and does not transmit.
 - To end it, press **Stop** or **Esc**. Closing the window ends it as well, and so does turning the radio to another frequency.
 - **Play** of another message ends the present one and starts that one.
 - With no radio connection chosen in the settings, OpenLogBook only plays the sound. An interface that keys the radio by itself (VOX), such as a SignaLink, works that way.
+## Talking through the computer's microphone
+**Hold F11** and speak. The radio transmits what the microphone of the computer hears, until you let go. The beginning is not cut off: what you say while the radio changes over is sent a moment later.
+
+- It also returns to receive when another program comes to the front, and after 3 minutes.
+- **Volume to the radio** works here too. Your voice is made about as loud as the messages.
+- The hand microphone of the radio is not used meanwhile.
+## VOX
+With VOX your voice turns the transmitter on. Choose it in the **Microphone** menu. It is off each time the window opens.
+
+@VOX by OpenLogBook | The program listens and keys the radio. This works with every radio that the computer can put on transmit. Any loud noise transmits too, so use headphones: the loudspeaker would key the radio.
+@VOX of the radio | The microphone is always sent to the radio, and the VOX of the radio decides. Turn it on and set it there. Many radios do this only for some sound inputs.
+@Sensitivity | Low for a noisy room, high for a soft voice.
+@Back to receive after | How long a pause may be before the radio receives again.
+
+VOX rests while you play or record a message, and goes on afterwards. **Esc** or **Stop** turns it off.
 ## Keys
 While the Voice Key window is open, these keys work in every window of OpenLogBook, also in the contest windows. They wait while a dialog is open.
 
 @F1 to F10 | Send message 1 to 10 over the radio. The same key again stops it, another one changes to that message
 @Ctrl+F1 to Ctrl+F10 | Play message 1 to 10 on the computer only
+@F11 | Talk through the computer's microphone while you hold it
 @F12 | Repeat on or off, also for the message that plays now
 @Esc | Stop
 @Shift with F1, F2, F5, F6 or F12 | What the key does without Voice Key, such as Shift+F1 for this guide
 
 When you close the window, the F keys do their usual work again. Voice Key can stay open behind the main window or minimized.
 ## The meter
-The needle shows the level of your voice while you record, and of the message while one plays. Otherwise it rests, and OpenLogBook does not use the microphone.
+The needle shows the level of your voice while you record or talk and while VOX is on, and of the message while one plays. Otherwise it rests, and OpenLogBook does not use the microphone.
 
 All messages play equally loud, also when one was recorded softer than another. The recordings themselves are not changed, so older ones profit too.
 ## Repeating
@@ -208,6 +228,60 @@ In any case it ends 10 minutes after you pressed **Play**.
 - **The connection to the radio breaks while sending:** OpenLogBook keeps trying to put the radio back to receive. If it says that the radio does not answer, stop it at the radio.
 ## With WSJT-X
 WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window closes, and the button is grey until you turn the link off.
+
+# CW Keyer
+The **CW Keyer** button, next to **Voice Key**, sends ten messages and typed text in Morse code. It works with Icom, Kenwood and Elecraft radios and through rigctld. With other radios you can still practice.
+
+Only one of Voice Key and the CW Keyer is open at a time, because both use the F keys.
+## Sending
+1. Put the radio in **CW**, with break-in on.
+2. Press **Send** in front of a message, or **F1** to **F10**. The red bar shows what is sent already.
+3. **Esc** or **Stop** ends it at once.
+
+- **Repeat** (**F12**) sends the message again and again with the **Pause** in between. It ends when you type a callsign, change the frequency or the mode, or key the radio, and in any case after 10 minutes.
+- **Ctrl+F1** to **Ctrl+F10** or **Listen** plays a message on this computer only.
+- **Shift** with F1, F2, F5, F6 or F12 does what the key does without the keyer.
+## Speed and spacing
+@Letter speed | How fast the dots and dashes of each letter are.
+@Standard | The gap between letters is 3 dots long, and between words 7.
+@Farnsworth | The letters keep their speed, but the gaps between them grow until the text as a whole has the **Overall speed**. You learn how a letter sounds as a whole, and still have time to think.
+
+An example: letters at 18 WPM with 10 WPM overall have 0.62 seconds between letters and 1.45 between words. The line under the sliders shows the gaps for your choice.
+
+The radio forms the letters itself. Its key speed is set for the message and put back afterwards. With Farnsworth the computer gives it one letter at a time.
+## Fill-in words
+**Messages > Insert into the message** puts one of these where the cursor is. When you send, it is replaced:
+
+@{MYCALL} | Your callsign, from the settings
+@{CALL} | The callsign on the New Contact form
+@{RST} | RST Sent on the form
+@{NAME} | The first name on the form
+@{NR} | Exch Sent on the form, for a contest
+@{MYNAME}, {GRID} | Your first name and your grid, from the settings
+@{PARK} | My POTA park(s) on the form
+@<AR>, <BT>, <KN>, <SK> | These signs, sent as one. A radio that cannot send SK as one sign gets S and K
+
+If the form does not have what a message needs, nothing is sent and the bar says what is missing. The contest windows have a form of their own, which the keyer does not read.
+## Typing
+What you type in **Type and send** goes out at once, letter by letter. **Backspace** takes back what is not sent yet. The box shows only what is still waiting.
+## Practice
+Tick **Practice** and nothing is transmitted: messages and typed text are played on this computer, with the same speed and spacing. Choose the speaker, the tone and the volume beside it.
+
+# CW Decoder
+**Tools > CW Decoder** listens to the radio and writes the Morse code it hears as text. It only listens, so it also works with WSJT-X running and with radios that have no connection for a computer.
+## Using it
+1. Choose in **Sound from** where the radio's sound comes in, usually **USB Audio CODEC** or **USB Audio Device**.
+2. The picture shows the tones between 200 and 1200 Hz, the newest at the top. A signal is a bright column. The red lines show which one is decoded.
+3. Click another column to decode that one. **Strongest signal** finds the strongest one that is keyed.
+
+- **Follow the signal** keeps the red lines on a signal that drifts. Turn it off when a stronger one beside it pulls them away.
+- The line below shows the pitch and the speed. The speed is found by itself, from about 6 to 45 WPM, within the first few letters.
+- While you transmit, the decoder waits.
+- The **Decoder** menu clears or copies the text, and sets how weak a signal may be.
+## What to expect
+Clear, evenly sent code is read nearly without mistakes. Weak signals, fading, interference and uneven hand sending give wrong letters. **_** stands for something that is no Morse letter. A narrow CW filter in the radio helps the most.
+## If the computer is too slow
+The decoder needs little work, and shows how much. It measures that when it opens and while it runs. If the computer falls behind, it first draws the picture less often. If sound is lost anyway, an orange line says so. Then close other programs, set the scope in Rig Control to slow, or untick **Decoder > Show the tones**.
 
 # Offline data
 The **Data** menu downloads free public lists, so OpenLogBook can look up stations without the internet:
@@ -441,7 +515,7 @@ POTA gives one grid for a whole park. In a large park, or a trail through severa
 @F2 | Go to the Callsign box
 @F5 | Look up the callsign
 @F6 | Map the current station
-@With Voice Key open | F1 to F12 belong to Voice Key. Use Shift+F1, Shift+F2, Shift+F5, Shift+F6 and Shift+F12 for the above
+@With Voice Key or the CW Keyer open | F1 to F12 belong to it. Use Shift+F1, Shift+F2, Shift+F5, Shift+F6 and Shift+F12 for the above
 @Double-click in log | Edit the contact
 @Delete in log | Delete the highlighted contacts
 @Right-click in log | More choices
