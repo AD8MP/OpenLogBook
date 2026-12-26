@@ -61,7 +61,8 @@ struct Link {
     std::shared_ptr<Task> now_doing() { std::lock_guard<std::mutex> g(mx); return task; }
     void end_task(const std::shared_ptr<Task>& t) { std::lock_guard<std::mutex> g(mx); if (task == t) task = nullptr; }
     // the scope, put together from its parts
-    Sweep part, sweep;
+    Sweep part;
+    std::deque<Sweep> fresh;                              // those the window has not taken yet
     std::atomic<int> sweeps{0};
     void put(const Str& key, std::function<void(Rig&)> fn) {
         {
@@ -90,7 +91,7 @@ struct Link {
         if (part.hi <= part.lo) return;
         part.pts.insert(part.pts.end(), f.begin() + at, f.begin() + end);
         if (seq < max || part.pts.size() < 100) return;
-        if (part.pts.size() < 1200) { sweep = part; sweeps++; }
+        if (part.pts.size() < 1200) { fresh.push_back(part); if (fresh.size() > 200) fresh.pop_front(); sweeps++; }
         part = Sweep();
     }
 };
@@ -615,7 +616,13 @@ public:
         }
 
         scope_.create(this);
-        scope_.paint = [this](Graphics& g, int w, int h) { draw_scope(g, w, h); };
+        scope_.paint = [this](Graphics& g, int w, int h) {
+            const double t = u::mono_seconds();
+            draw_scope(g, w, h);
+            if (const char* slow = getenv("HAMLOG_SCOPE_MS")) Sleep(atoi(slow));   // tests: a slow computer
+            GdiFlush();
+            if (!now_.pts.empty()) timed(u::mono_seconds() - t);
+        };
         scope_.click = [this](int x, int) { double f = scope_freq(x); if (f > 0) tune(f); };
         scope_.move = [this](int x, int) { hover_ = x; scope_.redraw(); };
         scope_.leave = [this]() { hover_ = -1; scope_.redraw(); };
@@ -753,6 +760,12 @@ private:
     // the scope: the newest sweep and, below it, those before
     Sweep now_;
     std::deque<Sweep> fall_;
+    std::vector<DWORD> pic_;
+    HMENU scope_menu_ = nullptr;
+    int speed_id_[4]{}, fall_id_ = 0;
+    int own_speed_ = 1;                           // what Automatic has come to: 1 full, 2 medium, 3 slow
+    double took_ = 0, drawn_ = 0;                 // seconds for one picture, on average; when the last was drawn
+    bool stale_ = false;
     int seen_ = 0, hover_ = -1;
 
     void status(const Str& s, double secs = 6) { set_text(status_, s); say_until_ = u::mono_seconds() + secs; }
@@ -796,6 +809,16 @@ private:
             item(f, "Stop saving or loading", [this]() { stop_task(); });
             item(f, "Open the folder with the files", []() { u::make_dirs(files_dir()); u::open_shell(files_dir()); });
             AppendMenuW(bar, MF_POPUP, (UINT_PTR)f, L"Settings files");
+        }
+        if (c_.scope) {
+            scope_menu_ = CreatePopupMenu();
+            const char* names[] = {"Speed: automatic", "Speed: full", "Speed: medium, 5 pictures a second", "Speed: slow, 2 pictures a second"};
+            for (int k = 0; k < 4; k++) { speed_id_[k] = id; item(scope_menu_, names[k], [this, k]() { keep("rigctl_scope_speed", std::to_string(k)); own_speed_ = 1; took_ = 0; scope_checks(); }); }
+            sep(scope_menu_);
+            fall_id_ = id;
+            item(scope_menu_, "Show the waterfall", [this]() { keep("rigctl_waterfall", waterfall() ? "0" : "1"); scope_checks(); scope_.redraw(); });
+            AppendMenuW(bar, MF_POPUP, (UINT_PTR)scope_menu_, L"Scope");
+            scope_checks();
         }
         if (can_tx_) {
             HMENU t = CreatePopupMenu();
@@ -889,6 +912,25 @@ private:
         root.row_weight(2, on ? 4 : 0);
         ShowWindow(scope_.hwnd, on ? SW_SHOW : SW_HIDE);
         relayout();
+    }
+    void keep(const Str& k, const Str& v) { app_->settings[k] = v; app_->log->set_settings({{k, v}}); }
+    bool waterfall() const { return u::get(app_->settings, "rigctl_waterfall", "1") == "1"; }
+    int speed() const { return (int)std::clamp<long long>(u::to_int(u::get(app_->settings, "rigctl_scope_speed", "0")).value_or(0), 0, 3); }   // 0 automatic
+    double scope_gap() const { int k = speed() ? speed() : own_speed_; return k == 3 ? 0.5 : k == 2 ? 0.2 : 0; }
+    void scope_checks() {
+        const char* now[] = {"", "", ", now medium", ", now slow"};
+        ModifyMenuW(scope_menu_, speed_id_[0], MF_BYCOMMAND | MF_STRING, speed_id_[0], u::W(Str("Speed: automatic") + (speed() ? "" : now[own_speed_])).c_str());
+        CheckMenuRadioItem(scope_menu_, speed_id_[0], speed_id_[3], speed_id_[speed()], MF_BYCOMMAND);
+        CheckMenuItem(scope_menu_, fall_id_, MF_BYCOMMAND | (waterfall() ? MF_CHECKED : MF_UNCHECKED));
+    }
+    void timed(double secs) {   // Automatic: less often when a picture takes this computer long, back when it does not
+        took_ = took_ ? took_ * 0.9 + secs * 0.1 : secs;
+        if (speed()) return;
+        int k = own_speed_;
+        if (took_ > 0.060) k = 3;
+        else if (took_ > 0.015) k = took_ > 0.040 ? std::max(k, 2) : 2;
+        else if (took_ < 0.009) k = 1;
+        if (k != own_speed_) { own_speed_ = k; scope_checks(); }
     }
     void scope_ticked(bool save) {
         bool on = checked(scope_on_);
@@ -1407,53 +1449,75 @@ private:
         return mix(R[i], R[i + 1], x - i);
     }
     void draw_scope(Graphics& g, int w, int h) {
-        g.Clear(Color(255, 8, 12, 20));
+        const bool data = !now_.pts.empty() && w > 1 && h > S(16);
+        if (!data) g.Clear(Color(255, 8, 12, 20));
         Font f(L"Segoe UI", (REAL)S(11), FontStyleRegular, UnitPixel);
         Color grey(255, 0xa0, 0xb0, 0xc0);
-        if (now_.pts.empty()) { draw_text(g, connected_ ? "Waiting for the radio's scope..." : "Not connected", f, grey, RectF((REAL)S(8), 0, (REAL)w, (REAL)S(24))); return; }
-        const int ax = S(16), sh = (h - ax) * 45 / 100, fh = h - ax - sh;
+        if (!data) { draw_text(g, connected_ ? "Waiting for the radio's scope..." : "Not connected", f, grey, RectF((REAL)S(8), 0, (REAL)w, (REAL)S(24))); return; }
+        const int ax = S(16), sh = waterfall() ? (h - ax) * 45 / 100 : h - ax, fh = h - ax - sh;
         const double amp = now_.pts.size() > 500 ? 200 : 160;
         const int n = (int)now_.pts.size();
         double span = now_.hi - now_.lo;
         // frequency marks
         double step = 1e-6;
         for (int k = 0; span / step > 10; k++) step *= k % 3 == 1 ? 2.5 : 2;
-        Pen grid(Color(255, 0x28, 0x34, 0x44));
+        // The picture is made here, point by point: GDI+ takes ten times as long for it, and a radio sends about 20 sweeps a second.
+        const DWORD back = 0x080c14;
+        pic_.assign((size_t)w * h, back);
+        std::vector<int> marks;
+        std::vector<double> at;
         for (double x = std::ceil(now_.lo / step) * step; x < now_.hi; x += step) {
-            float px = (float)((x - now_.lo) / span * w);
-            g.DrawLine(&grid, px, 0.0f, px, (REAL)sh);
-            draw_text(g, u::fmt(step < 0.001 ? "%.4f" : "%.3f", x), f, grey, RectF(px - S(40), (REAL)sh, (REAL)S(80), (REAL)ax), StringAlignmentCenter);
+            int px = (int)((x - now_.lo) / span * w);
+            if (px >= 0 && px < w) for (int y = 0; y < sh; y++) pic_[(size_t)y * w + px] = 0x283444;
+            marks.push_back(px);
+            at.push_back(x);
         }
-        std::vector<PointF> p;
-        p.push_back({0, (REAL)sh});
-        for (int i = 0; i < n; i++) p.push_back({(REAL)(i * (double)w / (n - 1)), (REAL)(sh - std::min(1.0, now_.pts[i] / amp) * (sh - 2))});
-        p.push_back({(REAL)w, (REAL)sh});
-        SolidBrush fill(Color(255, 0x1c, 0x5a, 0x8c));
-        g.FillPolygon(&fill, p.data(), (INT)p.size());
-        Pen line(Color(255, 0x8c, 0xd2, 0xff));
-        g.DrawLines(&line, p.data() + 1, n);
+        auto lay = [&](int x, int y, DWORD c, double part) {   // the color over what is there, for this part of the point
+            if (part <= 0) return;
+            DWORD& d = pic_[(size_t)y * w + x];
+            const int p = (int)(std::min(part, 1.0) * 256);
+            d = ((((d & 0xff00ff) * (256 - p) + (c & 0xff00ff) * p) >> 8) & 0xff00ff) | ((((d & 0xff00) * (256 - p) + (c & 0xff00) * p) >> 8) & 0xff00);
+        };
+        auto top = [&](double x) {   // where the line runs, between two points of the sweep
+            double i = std::clamp(x * (n - 1) / w, 0.0, (double)(n - 1));
+            int k = std::min((int)i, n - 2);
+            double v = now_.pts[k] + (now_.pts[k + 1] - now_.pts[k]) * (i - k);
+            return sh - std::min(1.0, v / amp) * (sh - 2);
+        };
+        double y0 = top(0);
+        for (int x = 0; x < w; x++) {
+            const double y1 = top(x + 1), mid = (y0 + y1) / 2, a = std::min(y0, y1) - 0.5, b = std::max(y0, y1) + 0.5;
+            for (int y = std::max(0, (int)mid); y < sh; y++) lay(x, y, 0x1c5a8c, y + 1 - mid);
+            for (int y = std::max(0, (int)a); y < sh && y < b; y++) lay(x, y, 0x8cd2ff, std::min(b, y + 1.0) - std::max(a, (double)y));
+            y0 = y1;
+        }
         // the waterfall, each line at its own frequencies
-        if (fh > 4) {
-            static COLORREF lut[256];
-            static bool made = false;
-            if (!made) { for (int i = 0; i < 256; i++) { COLORREF c = fire(i / 160.0); lut[i] = GetBValue(c) | (GetGValue(c) << 8) | (GetRValue(c) << 16); } made = true; }
-            int rows = std::min<int>(fh, (int)fall_.size());
-            std::vector<DWORD> px((size_t)n * std::max(1, rows), 0xFF000000 | lut[0]);
-            for (int y = 0; y < rows; y++) {
-                const Sweep& s = fall_[y];
-                double a = (now_.lo - s.lo) / (s.hi - s.lo) * s.pts.size(), d = span / (s.hi - s.lo) * s.pts.size() / n;
-                for (int i = 0; i < n; i++) {
-                    int k = (int)(a + i * d);
-                    if (k >= 0 && k < (int)s.pts.size()) px[(size_t)y * n + i] = 0xFF000000 | lut[(int)(s.pts[k] * 160 / amp)];
-                }
-            }
-            if (rows) {
-                Bitmap bmp(n, rows, n * 4, PixelFormat32bppRGB, (BYTE*)px.data());
-                g.SetInterpolationMode(InterpolationModeNearestNeighbor);
-                g.SetPixelOffsetMode(PixelOffsetModeHalf);
-                g.DrawImage(&bmp, Rect(0, sh + ax, w, rows), 0, 0, n, rows, UnitPixel);
+        static DWORD lut[256];
+        static bool made = false;
+        if (!made) { for (int i = 0; i < 256; i++) { COLORREF c = fire(i / 160.0); lut[i] = GetBValue(c) | (GetGValue(c) << 8) | (GetRValue(c) << 16); } made = true; }
+        const int rows = std::min<int>(fh, (int)fall_.size());
+        for (int y = 0; y < rows; y++) {
+            const Sweep& s = fall_[y];
+            const double a = (now_.lo - s.lo) / (s.hi - s.lo) * s.pts.size(), d = span / (s.hi - s.lo) * s.pts.size() / w;
+            DWORD* to = &pic_[(size_t)(sh + ax + y) * w];
+            for (int x = 0; x < w; x++) {
+                const double k = a + (x + 0.5) * d;
+                to[x] = k >= 0 && k < (double)s.pts.size() ? lut[(int)(s.pts[(size_t)k] * 160 / amp)] : lut[0];
             }
         }
+        {
+            BITMAPINFO bi{};
+            bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+            bi.bmiHeader.biWidth = w;
+            bi.bmiHeader.biHeight = -h;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            HDC dc = g.GetHDC();
+            SetDIBitsToDevice(dc, 0, 0, w, h, 0, 0, 0, h, pic_.data(), &bi, DIB_RGB_COLORS);
+            g.ReleaseHDC(dc);
+        }
+        for (size_t i = 0; i < marks.size(); i++)
+            draw_text(g, u::fmt(step < 0.001 ? "%.4f" : "%.3f", at[i]), f, grey, RectF((REAL)(marks[i] - S(40)), (REAL)sh, (REAL)S(80), (REAL)ax), StringAlignmentCenter);
         if (mhz_ > now_.lo && mhz_ < now_.hi) {
             Pen mark(Color(255, 0xff, 0x50, 0x40), (REAL)S(1));
             float x = (float)((mhz_ - now_.lo) / span * w);
@@ -1472,12 +1536,13 @@ private:
             {
                 std::lock_guard<std::mutex> g(link_->mx);
                 seen_ = link_->sweeps;
-                now_ = link_->sweep;
+                for (auto& s : link_->fresh) fall_.push_front(std::move(s));   // every sweep, also when the picture is drawn less often
+                link_->fresh.clear();
             }
-            fall_.push_front(now_);
             while (fall_.size() > 600) fall_.pop_back();
-            scope_.redraw();
+            if (!fall_.empty()) { now_ = fall_.front(); stale_ = true; }
         }
+        if (stale_ && u::mono_seconds() - drawn_ >= scope_gap()) { stale_ = false; drawn_ = u::mono_seconds(); scope_.redraw(); }
         if (link_->deadline > 0) freq_.redraw();
         if (scope_on_ && checked(scope_on_) != link_->scope) { set_check(scope_on_, link_->scope); scope_size(link_->scope); }   // the radio would not
     }

@@ -106,7 +106,11 @@ The **Rig Control** button, next to **Tune rig**, opens a window that shows what
 - A grey value cannot be used in the present mode, or is only shown.
 - What you change is changed on the radio, also when you turn a knob there: the window follows within a few seconds.
 ## The scope
-Icom radios that send their spectrum scope show it with a waterfall. Click a signal to tune to it; the mouse wheel tunes in small steps, with **Ctrl** in steps of 1 kHz. Untick **Scope** to stop the scope data, for example on a slow connection. By USB the radio needs 115200 baud for it.
+Icom radios that send their spectrum scope show it with a waterfall. Click a signal to tune to it; the mouse wheel tunes in small steps, with **Ctrl** in steps of 1 kHz. Untick **Scope** to stop the scope data, for example on a slow connection. By USB the radio needs 115200 baud for it. On a slower computer, use the **Scope** menu:
+
+- **Speed: automatic** draws the scope as fast as the radio sends it, and less often when drawing takes this computer too long. The menu then says **now medium** or **now slow**.
+- **Speed: full**, **medium** or **slow** sets it yourself. The waterfall shows every sweep of the radio at any speed.
+- **Show the waterfall:** without it the spectrum fills the whole scope, and drawing takes less work.
 ## Transmitting
 Nothing in this window transmits until you tick **Allow transmit**, and it is unticked each time the window opens. Transmitting stops when you press **Stop transmitting**, untick the box, close the window or OpenLogBook, or after 3 minutes. **CW and tones** sends typed text in CW on radios that can do it. If the connection breaks while you transmit, stop at the radio: the computer can no longer reach it.
 ## Settings and memories

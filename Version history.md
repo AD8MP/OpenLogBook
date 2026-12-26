@@ -104,3 +104,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.75.0 | 2026-12-25 | Feature | Voice Key: F1 to F10 send the messages and Ctrl+F1 to Ctrl+F10 play them on the computer, F12 switches Repeat; while the window is open the usual F keys need Shift. Recording level and an analog level meter |
 | 1.75.1 | 2026-12-25 | Fix | Linux: the map no longer stops the program on Ubuntu 22.04 when the sun is far outside the picture; zooming is faster. Guide: which windows can make the radio transmit |
 | 1.76.0 | 2026-12-25 | Feature | Voice Key: the meter works only while something is recorded or played, silence is cut off new recordings, and all messages play equally loud |
+| 1.77.0 | 2026-12-25 | Feature | Rig Control: drawing the scope takes the computer about 40% less work. Scope menu: speed (automatic, full, medium, slow) and waterfall on or off, for slower computers |
