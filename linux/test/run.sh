@@ -27,7 +27,7 @@ sql config.db "INSERT OR REPLACE INTO settings VALUES('station_callsign','N0CALL
 echo "== second start"; WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wine2.log 2>&1 &
 sleep 16; shot 3-main; wins
 click() { xdotool mousemove --sync "$1" "$2" click 1; sleep "${3:-1}"; }
-click 836 569 3; click 836 600 1   # No, on the question about downloading
+click 836 569 3; xdotool search --onlyvisible --name '^OpenLogBook$' >/dev/null 2>&1 && click 836 600 1   # No, on the question about downloading (its place differs); a click after it has closed would open CW Decode
 main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1)
 for i in $(seq 60); do sleep 5; [ "$(sql callbook.db "select count(*) from meta where key like '%_updated'")" = 4 ] && break; done
 sleep 8; shot 5-lists; sql callbook.db "select * from meta where key like '%count' or key like '%updated'"
@@ -42,8 +42,8 @@ click 123 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sle
 # Contest is the 9th menu, the modules come first in it: ARRL Field Day, North American QSO Party, RAC Winter Contest, Winter Field Day, then State QSO Parties (its first is opened on Ubuntu 22.04)
 xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Right Right Right Right Right Right Down; grep -q 22.04 /etc/os-release && xdotool key Down Down Down Down Right; sleep 1; xdotool key Return; sleep 6
 echo "contest window: $(xdotool search --onlyvisible --name 'module [0-9]' getwindowname || echo NONE)"; shot 13-contest; wins
-xdotool key Escape; sleep 1; xdotool key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1
-click 300 572; click 1014 529 5; shot 14-qsl; wins; xdotool key Escape; sleep 1
+xdotool key Escape; sleep 1; c=$(xdotool search --onlyvisible --name 'module [0-9]' | tail -1); [ -n "$c" ] && xdotool windowactivate --sync "$c" key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1
+click 300 680; click 1010 630 5; shot 14-qsl; wins; xdotool key Escape; sleep 1
 wineprobe() { WINEPREFIX=$W WINEDLLOVERRIDES="mscoree,mshtml=" WINEDEBUG=-all wine "$@"; }
 echo '<html>hi</html>' > "$P/data/t.html"; (cd "$P/data"; wineprobe start t.html; wineprobe start .); sleep 4; wins; shot 15-folder
 wineprobe reg query 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'
