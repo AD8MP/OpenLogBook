@@ -2,7 +2,7 @@
 # Test of the Linux package on a GitHub computer. Pictures and logs go to out/.
 set -u
 mkdir -p out work; gh release download "$1" -R "$GITHUB_REPOSITORY" -p OpenLogBook-Linux.tar.gz -D work || exit 1
-bash linux/test/modules.sh; tar -xzf work/OpenLogBook-Linux.tar.gz -C work; cp -r work/contest work/OpenLogBook/; mkdir -p work/OpenLogBook/help; cp -r cpp/help/*/ work/OpenLogBook/help/; ls -la work/OpenLogBook; cd work/OpenLogBook; P=$PWD; cd - >/dev/null
+bash linux/test/modules.sh; tar -xzf work/OpenLogBook-Linux.tar.gz -C work; cp -r work/contest work/OpenLogBook/; ls -la work/OpenLogBook; cd work/OpenLogBook; P=$PWD; cd - >/dev/null
 W="$HOME/.local/share/openlogbook/wine"
 sql() { sqlite3 "$P/data/$1" "$2"; }
 shot() { import -window root "out/$1.png"; echo "shot $1"; }
@@ -35,13 +35,10 @@ click 160 105; xdotool type --delay 80 W1AW; sleep 1; xdotool key Tab; sleep 4; 
 xdotool key ctrl+Return; sleep 3; click 160 105; xdotool type --delay 80 'G4ABC/P'; xdotool key Tab; sleep 3; xdotool key ctrl+Return; sleep 3; shot 7-logged
 sql log.db "select * from qso" | head -5
 click 160 105; xdotool type VE3RAC; xdotool key Tab; sleep 2; click 488 490 4; xdotool key F6; sleep 6; shot 8-map; wins; click 1273 46 5; shot 8-online; xdotool search --name "OpenLogBook Map" windowactivate --sync; xdotool key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1; wins
-click 64 168; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 3; shot 9-tuned
-xdotool key F1; sleep 4; shot 10-guide
-g=$(xdotool search --onlyvisible --name 'User guide' | tail -1); for i in 'Up front of the radio' 'Down What goes where'; do   # the pictures in the tab of a radio
-  xdotool mousemove --window "$g" 215 26 click 1; sleep 1; xdotool mousemove --window "$g" 150 108 click 1; sleep 1; xdotool key ctrl+a; xdotool type "${i#* }"; sleep 3; shot "10-radio-${i%% *}"; done
-xdotool key Escape; sleep 1
-click 347 41 1; shot 11-menu; xdotool key Escape Escape; sleep 1; click 437 41 1; xdotool key Down Return; sleep 3; shot 12-settings; for t in 1 2 3 4; do xdotool key ctrl+Tab; sleep 1; shot 12-settings$t; done; xdotool key Escape; sleep 2
-click 183 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sleep 1
+click 64 154; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 3; shot 9-tuned
+xdotool key F1; sleep 4; shot 10-guide; xdotool key Escape; sleep 1
+click 347 41 1; shot 11-menu; xdotool key Down Down Down Down Return; sleep 3; shot 12-settings; for t in 1 2 3 4; do xdotool key ctrl+Tab; sleep 1; shot 12-settings$t; done; xdotool key Escape; sleep 2
+click 123 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sleep 1
 # Contest is the 9th menu, the modules come first in it: ARRL Field Day, North American QSO Party, RAC Winter Contest, Winter Field Day, then State QSO Parties (its first is opened on Ubuntu 22.04)
 xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Right Right Right Right Right Right Down; grep -q 22.04 /etc/os-release && xdotool key Down Down Down Down Right; sleep 1; xdotool key Return; sleep 6
 echo "contest window: $(xdotool search --onlyvisible --name 'module [0-9]' getwindowname || echo NONE)"; shot 13-contest; wins

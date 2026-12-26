@@ -94,7 +94,6 @@ public:
     int run_modal();                  // disables the owner until close(); returns result
     void close(int result = 0);
     void show(int cmd = SW_SHOW);
-    void open_on_top();
     void center_on(Window* other);
     void set_title(const Str& t);
     void relayout();

@@ -428,29 +428,13 @@ void Window::fit_on_screen() {
         SetWindowPos(hwnd, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 void Window::show(int cmd) {
-    const bool first = !fitted_ && cmd != SW_HIDE && cmd != SW_SHOWMAXIMIZED && cmd != SW_MAXIMIZE && cmd != SW_SHOWMINIMIZED;
-    if (first) {
+    if (!fitted_ && cmd != SW_HIDE && cmd != SW_SHOWMAXIMIZED && cmd != SW_MAXIMIZE && cmd != SW_SHOWMINIMIZED) {
         fitted_ = true;
         fit_on_screen();
     }
     ShowWindow(hwnd, cmd);
     relayout();
     UpdateWindow(hwnd);
-    static HWND main = hwnd;   // the first window is the program's own
-    if (first && hwnd != main) open_on_top();
-}
-// A new window stays above all others for a moment, so that nothing that happens while it opens can cover it. Then it is
-// a window like any other, and goes behind the one the user has chosen meanwhile.
-void Window::open_on_top() {
-    const UINT keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, keep);
-    SetForegroundWindow(hwnd);
-    after(1500, [this, keep]() {
-        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, keep);
-        HWND f = GetForegroundWindow();
-        if (f && f != hwnd && !IsIconic(f) && GetWindow(f, GW_OWNER) != hwnd && !(GetWindowLongW(f, GWL_EXSTYLE) & WS_EX_TOPMOST))
-            SetWindowPos(hwnd, f, 0, 0, 0, 0, keep);
-    });
 }
 void Window::center_on(Window* other) {
     if (!other || !other->hwnd) return;

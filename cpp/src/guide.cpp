@@ -1,13 +1,8 @@
 // Help > User guide. The text is res\guide.txt, built into the exe:
 //   = group of topics     # topic     ## heading     - bullet     1. step     @term | explanation     **bold**
-// Each folder in help\ beside the program is a tab: its help.txt, written the same way, with !picture.png | caption, and before the first
-// topic lines of  version: 1.0  and  link: name | https://...  for the maker's manuals. Its PDF files get a button.
 #include "app.h"
 #include "mapview.h"   // load_resource
 #include "cat.h"
-#include <objidl.h>
-#include <gdiplus.h>
-#include <shlwapi.h>
 #include <algorithm>
 #include <set>
 using namespace ui;
@@ -40,135 +35,6 @@ std::vector<Topic> load_topics() {
         at = v.insert(at, topics.begin(), topics.end()) + (long)topics.size();
     }
     return v;
-}
-
-// ---------- the radio help folders ----------
-struct Help {
-    Str name, dir;
-    StrVec pdfs;
-    std::vector<std::pair<Str, Str>> links;   // the maker's pages
-    Str text;
-    bool operator==(const Help& o) const { return name == o.name && dir == o.dir && pdfs == o.pdfs && links == o.links && text == o.text; }
-};
-const char* HELP_WEB = "https://github.com/AD8MP/OpenLogBook/releases";
-Str help_dir() { return u::path_join(u::app_dir(), "help"); }
-StrVec sorted(StrVec v) {
-    std::sort(v.begin(), v.end(), [](const Str& a, const Str& b) { return u::lower(a) < u::lower(b); });
-    return v;
-}
-StrVec folders_in(const Str& dir) {
-    StrVec v;
-    WIN32_FIND_DATAW d;
-    HANDLE h = FindFirstFileW(u::W(u::path_join(dir, "*")).c_str(), &d);
-    if (h == INVALID_HANDLE_VALUE) return v;
-    do if ((d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && d.cFileName[0] != L'.') v.push_back(u::N(d.cFileName)); while (FindNextFileW(h, &d));
-    FindClose(h);
-    return sorted(v);
-}
-bool read_help(const Str& name, const Str& dir, Help& h) {   // false: nothing for the guide in it
-    h = {name, dir, {}, {}, ""};
-    for (auto& f : u::list_dir(dir, "*.pdf")) if (u::ends(u::lower(f), ".pdf")) h.pdfs.push_back(f);
-    h.pdfs = sorted(h.pdfs);
-    const Str file = u::path_join(dir, "help.txt");
-    Str t;
-    if (u::file_exists(file)) u::read_file(file, t);
-    if (u::starts(t, "\xEF\xBB\xBF")) t.erase(0, 3);
-    bool head = true;
-    for (auto& l : u::split(u::replace_all(t, "\r", ""), '\n')) {
-        if (u::starts(l, "= ") || u::starts(l, "# ")) head = false;
-        if (!head) { h.text += l + "\n"; continue; }
-        const size_t bar = l.find(" | ");
-        if (u::starts(l, "link: ") && bar != Str::npos && u::starts(l.substr(bar + 3), "https://")) h.links.push_back({l.substr(6, bar - 6), u::trim(l.substr(bar + 3))});
-    }
-    return !h.pdfs.empty() || !h.text.empty();
-}
-std::vector<Help> scan_help() {
-    std::vector<Help> v;
-    Help h;
-    for (auto& f : folders_in(help_dir())) {
-        const Str dir = u::path_join(help_dir(), f);
-        if (read_help(f, dir, h)) { v.push_back(h); continue; }
-        for (auto& g : folders_in(dir)) if (read_help(g, u::path_join(dir, g), h)) v.push_back(h);   // a download unpacked into a folder of its own
-    }
-    h = {"Other manuals", help_dir(), {}, {}, ""};   // PDF files that are in no radio's folder
-    for (auto& f : u::list_dir(help_dir(), "*.pdf")) if (u::ends(u::lower(f), ".pdf")) h.pdfs.push_back(f);
-    h.pdfs = sorted(h.pdfs);
-    if (!h.pdfs.empty()) v.push_back(h);
-    return v;
-}
-std::vector<Topic> help_topics(const Help& h) {
-    std::vector<Topic> v;
-    add_topics(v, h.text);
-    if (!v.empty()) return v;
-    Str t = "= " + h.name + "\n# Manuals\nThis folder has manuals, but no help text for the guide. Use the buttons above to open them:\n";
-    for (auto& f : h.pdfs) t += "- " + f + "\n";
-    t += "\nHelp written for the guide is on the OpenLogBook download page, one file for each radio. **Get radio help** opens it.\n";
-    add_topics(v, t);
-    return v;
-}
-Str picture_rtf(const Str& file, int room, int dpi) {   // scaled here, so it stays sharp. The RichEdit of Windows takes only PNG, the one of Wine only metafiles
-    Str bytes;
-    if (!u::read_file(file, bytes) || bytes.empty()) return "";
-    IStream* st = SHCreateMemStream((const BYTE*)bytes.data(), (UINT)bytes.size());
-    if (!st) return "";
-    std::unique_ptr<Gdiplus::Bitmap> img(Gdiplus::Bitmap::FromStream(st));
-    st->Release();
-    if (!img || img->GetLastStatus() != Gdiplus::Ok || !img->GetWidth() || !img->GetHeight()) return "";
-    const int w = std::max(1, std::min({room, S(900), (int)img->GetWidth()})), h = std::max(1, (int)((double)w * img->GetHeight() / img->GetWidth() + 0.5));
-    if (h > 8000) return "";
-    Gdiplus::Bitmap to(w, h, PixelFormat24bppRGB);
-    {
-        Gdiplus::Graphics g(&to);
-        g.Clear(Gdiplus::Color(255, 255, 255));
-        g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-        g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
-        Gdiplus::ImageAttributes edge;
-        edge.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
-        g.DrawImage(img.get(), Gdiplus::Rect(0, 0, w, h), 0, 0, (int)img->GetWidth(), (int)img->GetHeight(), Gdiplus::UnitPixel, &edge);
-    }
-    auto pict = [&](const char* kind, long pw, long ph, const BYTE* b, size_t n) {
-        Str o = u::fmt("{\\pict\\%s\\picw%ld\\pich%ld\\picwgoal%d\\pichgoal%d ", kind, pw, ph, MulDiv(w, 1440, dpi), MulDiv(h, 1440, dpi));
-        o.reserve(o.size() + n * 2 + 2);
-        for (size_t i = 0; i < n; i++) { o += "0123456789abcdef"[b[i] >> 4]; o += "0123456789abcdef"[b[i] & 15]; }
-        return o + "}";
-    };
-    static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
-    if (!wine) {
-        static const CLSID png = {0x557cf406, 0x1a04, 0x11d3, {0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e}};
-        IStream* out = SHCreateMemStream(nullptr, 0);
-        if (!out) return "";
-        Str o;
-        STATSTG s{};
-        if (to.Save(out, &png, nullptr) == Gdiplus::Ok && out->Stat(&s, STATFLAG_NONAME) == S_OK) {
-            std::vector<BYTE> b((size_t)s.cbSize.QuadPart);
-            LARGE_INTEGER zero{};
-            ULONG got = 0;
-            out->Seek(zero, STREAM_SEEK_SET, nullptr);
-            if (out->Read(b.data(), (ULONG)b.size(), &got) == S_OK && got == b.size()) o = pict("pngblip", w, h, b.data(), b.size());
-        }
-        out->Release();
-        return o;
-    }
-    Gdiplus::BitmapData d;
-    Gdiplus::Rect all(0, 0, w, h);
-    if (to.LockBits(&all, Gdiplus::ImageLockModeRead, PixelFormat24bppRGB, &d) != Gdiplus::Ok) return "";
-    HDC dc = GetDC(nullptr);
-    RECT frame{0, 0, MulDiv(w, GetDeviceCaps(dc, HORZSIZE) * 100, GetDeviceCaps(dc, HORZRES)), MulDiv(h, GetDeviceCaps(dc, VERTSIZE) * 100, GetDeviceCaps(dc, VERTRES))};
-    HDC m = CreateEnhMetaFileW(dc, nullptr, &frame, nullptr);
-    if (m) {
-        BITMAPINFO bi{};
-        bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 24, BI_RGB, 0, 0, 0, 0, 0};
-        SetStretchBltMode(m, COLORONCOLOR);
-        StretchDIBits(m, 0, 0, w, h, 0, 0, w, h, d.Scan0, &bi, DIB_RGB_COLORS, SRCCOPY);
-    }
-    HENHMETAFILE mf = m ? CloseEnhMetaFile(m) : nullptr;
-    ReleaseDC(nullptr, dc);
-    to.UnlockBits(&d);
-    if (!mf) return "";
-    std::vector<BYTE> b(GetEnhMetaFileBits(mf, 0, nullptr));
-    GetEnhMetaFileBits(mf, (UINT)b.size(), b.data());
-    DeleteEnhMetaFile(mf);
-    return pict("emfblip", frame.right, frame.bottom, b.data(), b.size());
 }
 
 App* g_app = nullptr;
@@ -224,7 +90,7 @@ Str rtf_text(const Str& s) {   // escapes, and **bold**
     }
     return o + (bold ? "\\b0 " : "");
 }
-Str topic_rtf(const Topic& t, const Str& dir = "", int room = 0, int dpi = 96) {   // dir: where its pictures are
+Str topic_rtf(const Topic& t) {
     auto col = [](COLORREF c) {
         return "\\red" + std::to_string(GetRValue(c)) + "\\green" + std::to_string(GetGValue(c)) + "\\blue" + std::to_string(GetBValue(c)) + ";";
     };
@@ -234,13 +100,6 @@ Str topic_rtf(const Topic& t, const Str& dir = "", int room = 0, int dpi = 96) {
     for (auto& l : t.lines) {
         if (l.empty()) continue;
         size_t dot = l.find(". "), bar = l.find(" | ");
-        if (l[0] == '!' && !dir.empty()) {
-            const Str file = u::trim(l.substr(1, bar == Str::npos ? Str::npos : bar - 1)), cap = bar == Str::npos ? Str() : l.substr(bar + 3);
-            const Str pic = file.find_first_of("\\/:") == Str::npos ? picture_rtf(u::path_join(dir, file), room, dpi) : Str();
-            o += "\\pard\\keepn\\sb80\\sa40 " + (pic.empty() ? rtf_text("(The picture " + file + " is missing from the help folder.)") : pic) + "\\par\n";
-            if (!cap.empty()) o += "\\pard\\sa140\\i\\fs19 " + rtf_text(cap) + "\\i0\\par\n";
-            continue;
-        }
         if (u::starts(l, "## ")) o += "\\pard\\keepn\\sb200\\sa80\\b\\fs25\\cf2 " + rtf_text(l.substr(3)) + "\\b0\\cf1";
         else if (u::starts(l, "- ")) o += "\\pard\\li360\\fi-220\\tx360\\sa70\\fs21 \\u8226?\\tab " + rtf_text(l.substr(2));
         else if (dot != Str::npos && dot < 3 && u::is_digits(l.substr(0, dot)))
@@ -263,13 +122,11 @@ public:
         root.margin = S(10);
         root.hgap = S(10);
         root.col_weight(1, 1);
-        root.row_weight(2, 1);
+        root.row_weight(1, 1);
         root.vgap = S(6);
-        helps_ = scan_help();
-        tab_ = tabs(names(), [this](int i) { show_tab(i); });
+        tab_ = tabs({"All topics", "Radio setup"}, [this](int i) { show_tab(i); });
         root.add(tab_, 0, 0, S(400), line_h() + S(9), EW, 2);
-        bar_ = root.add_grid(1, 0, W_, 2);
-        Grid* left = root.add_grid(2, 0, NS);
+        Grid* left = root.add_grid(1, 0, NS);
         left->row_weight(2, 1);
         left->add(label("Find"), 0, 0, S(265), line_h(), EW);
         find_ = edit();
@@ -278,10 +135,9 @@ public:
         SendMessageW(list_, LB_SETITEMHEIGHT, 0, line_h() + S(4));
         left->add(list_, 2, 0, S(265), S(300), NSEW);
         text_ = rich();
-        SendMessageW(text_, EM_EXLIMITTEXT, 0, 0x7ffffffe);
         SendMessageW(text_, EM_SETBKGNDCOLOR, 0, RGB(255, 255, 255));
         SendMessageW(text_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(16), S(16)));
-        root.add(text_, 2, 1, S(560), S(400), NSEW);
+        root.add(text_, 1, 1, S(560), S(400), NSEW);
         on_command(find_, [this](int code) { if (code == EN_CHANGE) search(); });
         on_command(list_, [this](int code) { if (code == LBN_SELCHANGE) show_topic(); });
         on_destroy = []() { g_guide = nullptr; };
@@ -293,19 +149,16 @@ public:
     }
     void show_tab(int i) {
         if (i == at_ && !i) return;
-        keep();
-        load(i);
+        if (i != at_) { std::swap(kept_, cur_); topics_.swap(other_); std::swap(open_, kept_open_); }
+        at_ = i;
+        if (i) { topics_ = radio_topics(other_); open_ = {0}; cur_ = 1; }   // made again each time: another radio may have been chosen
+        shut_.clear();
+        set_text(find_, "");
+        searched_ = false;
+        fill();
+        SendMessageW(list_, LB_SETTOPINDEX, 0, 0);
     }
-    void refresh() { if (!rescan() && at_) show_tab(at_); }
-    LRESULT handle(UINT msg, WPARAM wp, LPARAM lp) override {
-        const LRESULT r = Window::handle(msg, wp, lp);
-        if (msg == WM_ACTIVATE && LOWORD(wp) != WA_INACTIVE && text_) after(1, [this]() { rescan(); });   // back from the folder, perhaps with a new file in it
-        if (msg == WM_SIZE && text_ && at_ > 1 && wp != SIZE_MINIMIZED) {   // the pictures fit the new width
-            if (sizing_) kill_timer(sizing_);
-            sizing_ = after(150, [this]() { sizing_ = 0; if (room() != room_) redraw(); });
-        }
-        return r;
-    }
+    void refresh() { if (at_) show_tab(1); }
     void search() {
         shut_.clear();
         if (wanted().empty() && searched_ && cur_ >= 0) open_.insert(group_of((size_t)cur_));   // the topic found stays in view
@@ -338,131 +191,14 @@ public:
     }
 
 private:
-    struct Page { std::vector<Topic> topics; std::set<size_t> open; int cur = -1; };
-    std::vector<Topic> topics_;           // of the tab that is shown
-    std::map<Str, Page> kept_;            // the other tabs, by name, as they were left
-    std::vector<Help> helps_;             // the tabs after the first two
-    Grid* bar_ = nullptr;                 // the buttons of a radio tab
-    std::vector<HWND> buttons_;
-    int room_ = 0, sizing_ = 0;           // the width the pictures were made for
+    std::vector<Topic> topics_, other_;   // of the tab that is shown, and of the other one
     std::vector<size_t> shown_;
-    HWND find_ = nullptr, list_ = nullptr, text_ = nullptr, tab_ = nullptr;
-    int at_ = 0;
+    HWND find_, list_, text_, tab_ = nullptr;
+    int at_ = 0, kept_ = 1;
+    std::set<size_t> kept_open_;
     int cur_ = -1;                    // the topic shown
     std::set<size_t> open_, shut_;    // groups opened, and those closed while searching
     bool searched_ = false;
-
-    StrVec names() const {
-        StrVec v = {"All topics", "Radio setup"};
-        for (auto& h : helps_) v.push_back(u::replace_all(h.name, "&", "&&"));
-        return v;
-    }
-    Str key(int i) const { return i < 2 ? Str(i ? "1" : "0") : "help:" + helps_[i - 2].dir; }
-    void keep() { kept_[key(at_)] = {std::move(topics_), open_, cur_}; topics_.clear(); }
-    void load(int i) {
-        at_ = i;
-        Page& p = kept_[key(i)];
-        if (i) {   // made again each time: another radio may have been chosen, or a file changed
-            const size_t had = p.topics.size();
-            p.topics = i == 1 ? radio_topics(kept_["0"].topics) : help_topics(helps_[i - 2]);
-            if (i == 1 || had != p.topics.size()) {
-                p.open = {0};
-                p.cur = 0;
-                while (p.cur + 1 < (int)p.topics.size() && p.topics[p.cur].group) p.cur++;
-            }
-        }
-        topics_ = std::move(p.topics);
-        open_ = p.open;
-        cur_ = p.cur;
-        shut_.clear();
-        set_text(find_, "");
-        searched_ = false;
-        make_buttons();
-        fill();
-        SendMessageW(list_, LB_SETTOPINDEX, 0, 0);
-    }
-    bool rescan() {   // true: the help folder has changed, and the tabs with it
-        std::vector<Help> now = scan_help();
-        if (now == helps_) return false;
-        const Str was = key(at_);
-        keep();
-        helps_ = std::move(now);
-        SendMessageW(tab_, WM_SETREDRAW, FALSE, 0);
-        TabCtrl_DeleteAllItems(tab_);
-        int at = 0, n = 0;
-        for (auto& s : names()) {
-            std::wstring w = u::W(s);
-            TCITEMW ti{};
-            ti.mask = TCIF_TEXT;
-            ti.pszText = &w[0];
-            TabCtrl_InsertItem(tab_, n, &ti);
-            if (key(n) == was) at = n;
-            n++;
-        }
-        TabCtrl_SetCurSel(tab_, at);
-        SendMessageW(tab_, WM_SETREDRAW, TRUE, 0);
-        load(at);
-        return true;
-    }
-    void menu_under(HWND b, const StrVec& items, std::function<void(int)> chosen) {
-        HMENU m = CreatePopupMenu();
-        for (size_t i = 0; i < items.size(); i++) AppendMenuW(m, MF_STRING, i + 1, u::W(u::replace_all(items[i], "&", "&&")).c_str());
-        RECT r;
-        GetWindowRect(b, &r);
-        const int k = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, r.left, r.bottom, 0, hwnd, nullptr);
-        DestroyMenu(m);
-        if (k > 0) chosen(k - 1);
-    }
-    void make_buttons() {   // the manuals of the radio, its folder, and where to get more
-        for (HWND b : buttons_) { cmd_.erase(GetDlgCtrlID(b)); DestroyWindow(b); }
-        buttons_.clear();
-        bar_->clear();
-        bar_->hgap = S(6);
-        auto add = [this](const Str& name, std::function<void()> fn) {
-            HWND b = button(u::replace_all(name, "&", "&&"), fn);
-            bar_->add(b, 0, (int)buttons_.size(), button_w(name), button_h());
-            buttons_.push_back(b);
-            return b;
-        };
-        if (at_ > 1) {
-            const Help h = helps_[at_ - 2];
-            auto name = [](const Str& f) {   // the file's name; a long one is cut
-                std::wstring w = u::W(u::stem(f));
-                if (w.size() > 26) w = w.substr(0, 25) + L"\u2026";
-                return u::N(w) + " (PDF)";
-            };
-            if (h.pdfs.size() < 3) for (auto& f : h.pdfs) add(name(f), [h, f]() { u::open_shell(u::path_join(h.dir, f)); });
-            else {
-                HWND* b = &more_;
-                more_ = add("Manuals (PDF)...", [this, h, b]() { menu_under(*b, h.pdfs, [h](int i) { u::open_shell(u::path_join(h.dir, h.pdfs[i])); }); });
-            }
-            if (h.pdfs.empty() && h.links.size() == 1) add("Maker's manual (web)", [h]() { u::open_shell(h.links[0].second); });
-            else if (h.pdfs.empty() && !h.links.empty()) {
-                StrVec v;
-                for (auto& l : h.links) v.push_back(l.first);
-                HWND* b = &more_;
-                more_ = add("Maker's manuals (web)...", [this, h, v, b]() { menu_under(*b, v, [h](int i) { u::open_shell(h.links[i].second); }); });
-            }
-            add("Open the folder", [h]() { u::open_shell(h.dir); });
-        } else if (at_ == 1) add("Open the help folder", [this]() {
-            if (!u::make_dirs(help_dir())) { ui::error(this, "The folder cannot be made:\n" + help_dir()); return; }
-            u::open_shell(help_dir());
-        });
-        if (at_) add("Get radio help (web page)", []() { u::open_shell(HELP_WEB); });
-        relayout();
-    }
-    HWND more_ = nullptr;
-    int room() {   // the width for a picture
-        RECT r;
-        GetClientRect(text_, &r);
-        return std::max(S(200), (int)r.right - S(32) - S(8) - (GetWindowLongW(text_, GWL_STYLE) & WS_VSCROLL ? 0 : GetSystemMetrics(SM_CXVSCROLL)));
-    }
-    void redraw() {   // the same topic again, at the same place
-        const int line = (int)SendMessageW(text_, EM_GETFIRSTVISIBLELINE, 0, 0), ch = (int)SendMessageW(text_, EM_LINEINDEX, line, 0);
-        show_text((size_t)std::max(cur_, 0));
-        const int now = (int)SendMessageW(text_, EM_EXLINEFROMCHAR, 0, ch), top = (int)SendMessageW(text_, EM_GETFIRSTVISIBLELINE, 0, 0);
-        SendMessageW(text_, EM_LINESCROLL, 0, now - top);
-    }
 
     Str wanted() { return u::trim(text(find_)); }
     static bool in_lines(const Str& t, const Str& f) {   // a % does not run on into the next paragraph
@@ -541,7 +277,7 @@ private:
         const int row = f.empty() ? pick : named >= 0 ? named : pick >= 0 ? pick : first;
         SendMessageW(list_, LB_SETCURSEL, std::max(row, 0), 0);
         if (row >= 0) show_topic();
-        else show_text((size_t)(cur_ >= 0 ? cur_ : 1));   // its group is closed; the first time: Welcome
+        else show_text((size_t)std::max(cur_, 1));   // its group is closed; the first time: Welcome
     }
     // groups are closed at first. While searching all are open, except those closed by hand
     bool is_open(size_t g) { return wanted().empty() ? open_.count(g) > 0 : !shut_.count(g); }
@@ -569,9 +305,7 @@ private:
     }
     void set_rtf(const Str& r) {
         SETTEXTEX st{ST_DEFAULT, CP_ACP};
-        SendMessageW(text_, EM_SETREADONLY, FALSE, 0);   // while read-only it leaves pictures out
         SendMessageW(text_, EM_SETTEXTEX, (WPARAM)&st, (LPARAM)r.c_str());
-        SendMessageW(text_, EM_SETREADONLY, TRUE, 0);
     }
     void show_topic() {
         int i = (int)SendMessageW(list_, LB_GETCURSEL, 0, 0);
@@ -582,11 +316,7 @@ private:
         if (topic >= topics_.size()) return;
         cur_ = (int)topic;
         SendMessageW(text_, WM_SETREDRAW, FALSE, 0);
-        room_ = room();
-        HDC dc = GetDC(text_);
-        const int dpi = GetDeviceCaps(dc, LOGPIXELSX);
-        ReleaseDC(text_, dc);
-        set_rtf(topic_rtf(topics_[cur_], at_ > 1 ? helps_[at_ - 2].dir : Str(), room_, dpi));
+        set_rtf(topic_rtf(topics_[cur_]));
         long first = 0;
         auto marks = found(wanted());
         for (auto& m : marks) {
