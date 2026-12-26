@@ -2,7 +2,7 @@
 
 A free amateur radio logbook for Windows and Linux. It looks up callsigns as you type, reads your radio, and keeps your log on your own computer.
 
-**[Download OpenLogBook](https://github.com/AD8MP/OpenLogBook/releases/latest)** · **[Download contest modules](https://github.com/AD8MP/OpenLogBook/releases/tag/contest-modules)**
+**[Download OpenLogBook](https://github.com/AD8MP/OpenLogBook/releases/latest)** · **[Download contest modules](https://github.com/AD8MP/OpenLogBook/releases/tag/contest-modules)** · **[Download radio help](https://github.com/AD8MP/OpenLogBook/releases/tag/radio-help)**
 
 ## Windows (10 or 11, 64-bit)
 1. Run **OpenLogBook-Setup-x.y.z.exe**. If Windows warns about an unknown program, choose **More info > Run anyway** if you trust the download. It needs no administrator password.
@@ -19,6 +19,9 @@ Press **F1** for the user guide.
 
 ## Contests
 Winter Field Day, ARRL Field Day, RAC Winter Contest, North American QSO Party and 43 state QSO parties are on their own page, [Contest modules](https://github.com/AD8MP/OpenLogBook/releases/tag/contest-modules), one zip each or all the QSO parties in one zip. Copy the .dll files to a folder named `contest` beside `openlogbook.exe`, then use the **Contest** menu.
+
+## Radio help
+How to use the radio itself, basic and advanced, with our own drawings: Icom IC-7300MKII, Icom IC-706MKII and Xiegu G90 are on their own page, [Radio help](https://github.com/AD8MP/OpenLogBook/releases/tag/radio-help), one zip each. Extract it in a folder named `help` beside `openlogbook.exe`: the radio gets a tab in **Help > User guide**. PDF manuals you put in the same folder get a button there.
 
 ## Updating
 Close OpenLogBook and run the new installer, or replace the program files with the new ones. Your log and settings are in the `data` folder and are not touched.

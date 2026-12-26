@@ -1,0 +1,225 @@
+version: 1.0
+link: Instruction manual | https://www.icomjapan.com/support/manual/2850/
+= Start here
+# About this help
+This is a short guide to the **Icom IC-706MKII**, written for OpenLogBook in our own words, with our own drawings. It is not from Icom and does not replace the manual. The buttons at the top open the maker's manual if it is in the folder of this radio, or the page where Icom offers it.
+
+It is for the **MKII**. The first IC-706 and the IC-706MKIIG are similar, but some items, bands and the CI-V address differ.
+
+- **Basic** gets you on the air: the panels, the menus, the connections, the first contact, voice, CW, FM and the tuner.
+- **Advanced** is for later: filters, split, memories, scanning, the settings, digital modes and the computer.
+- Names in **bold capitals** are keys on the radio or words on its display.
+- **Hold** means press for about two seconds.
+
+Read the safety pages of the maker's manual before you connect power. If this help and the manual differ, the manual is right.
+= Basic
+# Front panel
+!front.png | The front of the radio. The microphone socket is underneath.
+@1 POWER | Press to switch on. Hold to switch off.
+@2 P.AMP/ATT | Preamplifier (light green). Hold: attenuator of 20 dB (light red).
+@3 TUNER/CALL | On HF and 6 m the optional tuner; on 2 m the call channel.
+@4 PHONES | Headphones, 4 to 16 ohm. A small switch on the back of the front panel changes the jack to a loudspeaker output.
+@5 AF, inner knob | Volume.
+@6 RF/SQL, outer knob | Receiver gain and squelch.
+@7 Display | Frequency, mode, meter, and at the bottom the menu.
+@8 TS | Tuning step. Hold: 1 Hz steps, or choose the step.
+@9 MODE | Goes through SSB, CW, RTTY and FM. Hold: LSB or USB, reversed CW and RTTY, WFM and AM.
+@10 Main dial | Frequency.
+@11 and 19 BAND | Next and previous band.
+@12 SHIFT, outer knob | Moves the receive filter.
+@13 M-CH, inner knob | Memory channels, RIT, or a second dial.
+@14 RIT/SUB | RIT (light red) or second dial (light green).
+@15 MENU | Next line of the menu.
+@16 F-1, F-2, F-3 | The three choices shown above them.
+@17 DISPLAY | Next group of menus. Hold: quick settings.
+@18 LOCK | Locks the dial.
+@20 Dial tension | A small lever at the side.
+
+The front can be taken off and mounted apart from the radio with the optional cable OPC-581 and the bracket MB-63.
+# Rear and side
+!rear.png | The rear of the radio, seen from behind, and the four screws on the side.
+@1 ANT 1 | Antenna for HF and 6 m.
+@2 ANT 2 | Antenna for 2 m.
+@3 GND | Ground.
+@4 ACC | 13 pins: sound, keying, tuner.
+@5 RTTY | Keying input for RTTY, 3.5 mm.
+@6 REMOTE | CI-V: control by a computer, 3.5 mm.
+@7 MIC | A second microphone socket. Do not use both at the same time.
+@8 KEY | Paddle or straight key, 6.35 mm.
+@9 TUNER | Control cable of the AH-3.
+@10 EXT SP | Loudspeaker, 4 to 16 ohm.
+@11 COMP GAIN | Strength of the speech compression.
+@12 BEEP/SIDETONE | Volume of the beeps and of the CW tone.
+@13 VOX GAIN | How easily the voice starts sending.
+@14 ANTI VOX | Stops the loudspeaker from starting it.
+@15 DC 13.8 V | Power supply.
+# The menus
+Most functions are in three groups of menu lines.
+!menus.png | All menu lines, and what F-1, F-2 and F-3 do in them.
+- **DISPLAY** goes to the next group: M, S, G.
+- **MENU** goes to the next line of the group.
+- Lost? Switch the radio off, then hold **MENU** and press **POWER**: it starts with M1.
+- During split, F-3 in M1 is **XFC**: listen on the transmit frequency. In memory mode, F-2 in M2 is **MCL**: clear the channel.
+
+**Quick settings:** hold **DISPLAY**. MENU goes to the next item, the main dial changes it, DISPLAY leaves. What is shown depends on the mode.
+!quickset.png | The quick settings in each mode.
+# Connections
+!connections.png | What goes where.
+1. Ground the radio with a short, heavy wire.
+2. Connect the antennas: HF and 6 m to ANT 1, 2 m to ANT 2. Never transmit without an antenna or a dummy load.
+3. With the power supply **off**, connect the DC cable: red to plus, black to minus.
+4. Connect microphone, key and loudspeaker.
+
+- **Power supply:** 13.8 V, 20 A. The radio works from about 12 to 15 V. **Never connect it to 24 V.**
+- **In a car:** straight to the battery, not to the lighter socket. Keep both 30 A fuses in the cable, close to the battery.
+- An antenna with an SWR below 1.5 to 1 is best. The radio lowers its power when the SWR is high.
+- The SWR meter works for ANT 1 only.
+# The first contact
+1. Turn volume and RF/SQL all the way left and SHIFT to the middle.
+2. Press **POWER**.
+3. Turn up the volume, and set RF/SQL to about 10 o'clock: full gain.
+4. Press **BAND** until the band you want appears.
+5. Press **MODE** until SSB shows; hold it to change between LSB (below 10 MHz) and USB (above).
+6. Tune with the main dial. If it goes in large steps, press **TS** until the small triangle goes away.
+7. Check that the frequency is free, and that your licence allows it.
+8. Press the microphone key, speak normally, and release it to listen.
+9. Log the contact in OpenLogBook. With the computer connected, frequency and mode are filled in.
+# Frequency and tuning steps
+- **SSB, CW, RTTY:** without a triangle the dial goes in 10 Hz steps. Hold TS to change to 1 Hz.
+- **Larger steps:** press TS so that a triangle stands above the kHz digit. Hold TS, turn the dial to choose from 0.1 to 100 kHz, and press TS. Each mode has its own step.
+- **FM, WFM, AM:** TS changes between your step and 1 MHz steps.
+- **Second dial:** press RIT/SUB so that its light is green, and tune with M-CH in clicks. In SSB, CW and RTTY this needs setting 24, SUBDIAL RIT, on FREQ.
+- **Two VFOs:** A/B in M1 changes between them, A=B makes them equal.
+- **Band memories:** the keys in S3 go back to the last places on the bands. Hold one to give it another band.
+- **1/4** in M4 slows the dial in CW and RTTY.
+# Receiving well
+- **RF/SQL:** in SSB, CW and RTTY it is normally the receiver gain, in FM the squelch. Setting 21 changes this.
+- **Preamplifier:** mostly useful from 15 m up. On the lower bands leave it off.
+- **Attenuator:** hold P.AMP/ATT if strong stations nearby spoil reception.
+- **AGC** in M4: fast for CW and RTTY, slow for voice.
+- **NB** in M3: for clicking noise such as an ignition. For AM it must be allowed in setting 22.
+- **RIT:** press RIT/SUB so that its light is red, and turn M-CH. Only the receive frequency moves, by up to 9.99 kHz. Hold RIT/SUB to add it to the frequency.
+# Voice: SSB, AM and FM
+- **Power:** quick setting Q1, RF POWER: 5 to 100 W on HF and 6 m, 2 to 20 W on 2 m. In AM up to 40 W, on 2 m up to 8 W.
+- **Meter:** MET in M3 changes between power, ALC and SWR.
+- **Microphone gain:** quick setting Q2. Show ALC and set it so that the meter stays inside its zone when you speak normally. The value 5 is a good start.
+- **Compression:** set the microphone gain between 2 and 5, switch on **COM** in M4, and turn the screw COMP GAIN on the side until the ALC meter stays inside its zone.
+- **VOX:** switch it on in M4. Turn VOX GAIN until your voice starts it, ANTI VOX until the loudspeaker does not. Q3 sets the delay.
+- **WFM** is for listening to broadcast stations only.
+# CW
+1. Connect the paddle or key.
+2. In CW, hold DISPLAY. **Q4 CW PADDLE:** n for a paddle, r for a paddle with the sides swapped, OFF for a straight key, ud to key with the up and down keys of the microphone.
+   A paddle can also go to the front microphone socket, with two resistors: see the manual.
+3. **Q5** sets the speed, 6 to 60 words a minute, **Q6** the ratio of dash to dot, **Q2** the pitch.
+4. **BRK** in M4 is break-in: **F-BK** lets you hear between the characters, **BK** waits a little; Q3 sets how long.
+
+- With break-in off you hear your keying but nothing is sent, unless you press the transmit key: good for practice.
+- Hold MODE for reversed CW, to get away from a signal on the other side.
+!plugs.png | Key plug and microphone socket.
+# FM repeaters
+1. Choose FM and tune to the repeater's **output** frequency.
+2. Set the distance once in setting 17, DUP OFFSET: in the USA usually 0.6 MHz for 2 m. See Initial settings.
+3. In FM, hold DISPLAY and choose the access tone in Q4, RPTR TONE.
+4. Switch the tone on with **TON** in M4.
+5. Hold **SPL** in M1: the radio now sends on the repeater's input.
+
+Hold **XFC** in M1 to listen on the input. If the shift goes the wrong way, change its sign in setting 17. The tone squelch needs the optional unit UT-86.
+# Antenna tuner
+The radio has no tuner inside. Two Icom tuners fit it:
+
+- **AT-180:** press TUNER to switch it in or out, hold it to tune. On HF it also tunes by itself when the SWR is above about 1.5 to 1. On 6 m always start it by hand.
+- **AH-3:** for a wire, HF only. Hold TUNER to tune. The wire should be longer than 3 m for 80 m and up, longer than 12 m for 160 m, and not half a wavelength long.
+
+A tuner from another maker works too: send a little carrier at low power (RTTY, 10 W) and tune at the tuner.
+= Advanced
+# Filters and IF shift
+**SHIFT** moves the receive filter. Normally it stands in the middle.
+!shift.png | How SHIFT removes a disturbance.
+G2 shows the position on the display.
+
+**FIL** in M3 changes between normal, narrow and wide, if filters for that are fitted. Two can be put in:
+@FL-100 | 500 Hz, CW and RTTY
+@FL-101 | 250 Hz, CW and RTTY
+@FL-232 | 350 Hz, CW and RTTY
+@FL-223 | 1.9 kHz, narrow SSB
+@FL-103 | 2.8 kHz, wide SSB
+
+After fitting one, tell the radio in settings 19 and 20. The filters are no longer made; look for used ones.
+# Split
+!split.png | Split: listen on one frequency and send on another.
+1. Tune to the station.
+2. Hold **SPL** in M1: quick split. The other VFO takes over the frequency, plus the distance of setting 16.
+3. Hold **XFC** (F-3) and turn the dial to where you want to send. You hear that frequency as long as you hold it.
+4. Release it, listen, and call.
+5. Press SPL to end. A split that was left on is the most common reason why nobody answers.
+
+G3 shows the transmit frequency.
+# Memories
+There are 99 channels, the pair P1 and P2 for the limits of a scan, and the call channel for 2 m.
+
+- **V/M** changes between VFO and memory, **M-CH** chooses the channel.
+- **Save:** choose a channel, set frequency and mode, and hold **MW** until it beeps.
+- **To the VFO:** hold **M>V**.
+- **Clear:** in memory mode, hold **MCL**.
+- **Split** is saved too: good for repeaters.
+- **Name:** in G4 press F-3, choose a letter with the dial, move with F-3 and F-1, put a space with F-2, and end with MENU. Up to 9 characters.
+- **Memo pads** in S1: **MPW** notes the frequency, **MPR** goes back to it. There are 5, or 10 with setting 14.
+# Scanning and band scope
+Close the squelch first. Then in S2:
+
+- **SCN** in VFO mode scans between the frequencies of P1 and P2.
+- **SCN** in memory mode scans the channels. **SEL** marks channels for a scan of only those.
+- **PRI** looks at a channel every few seconds while you listen elsewhere.
+
+Settings 9 and 10 say whether it goes on after a signal, and how fast.
+
+**Band scope** in G1: F-1 chooses the step, 0.5 to 100 kHz, F-3 starts one sweep, F-2 goes back to where you were. You hear nothing during the sweep.
+# Initial settings
+These are set seldom.
+
+1. Switch the radio off.
+2. Hold **LOCK** and press **POWER**.
+3. MENU goes to the next item, the main dial changes it.
+4. Switch the radio off and on to save.
+
+!initialset.png | The initial settings. Items for a unit that is not fitted may not appear.
+# RTTY and digital modes: FT8
+This radio has no USB socket and no data mode. You need an interface box with a sound device and a transmit line, connected to **ACC**.
+!acc.png | ACC socket.
+1. Sound to the computer comes from pin 12. The volume knob does not change it.
+2. Sound from the computer goes to pin 11, about 100 mV. More distorts.
+3. The transmit line grounds pin 3 for HF and 6 m, or pin 7 for 2 m. Ground is pin 2.
+4. Choose **USB**, compression off, NB off, AGC fast.
+5. **Unplug the microphone**, or the room is heard as well.
+6. Set the sound level so that the ALC meter just starts to move, and the power to 30 W or less.
+
+**RTTY with keying:** choose the RTTY mode and connect the keying line to the RTTY jack or pin 10. The quick settings have the tone (2125, 1615 or 1275 Hz), the shift (170, 200 or 425 Hz) and the polarity. Amateurs use 2125 and 170.
+# Connecting OpenLogBook
+!computer.png | Computer connections.
+1. Connect a CI-V interface to **REMOTE**: Icom's CT-17 or a USB cable for CI-V.
+2. In OpenLogBook: **Settings > Rig control**. Choose the Icom IC-706MKII and the COM port of the cable.
+3. Address **4E**, speed 9600 or 19200. The radio finds the speed by itself when setting 26 is on AUTO.
+4. **Detect** looks for both.
+
+- Leave setting 27, CI-V TRN, on: then the program follows the dial at once.
+- Setting 28, CI-V 731, stays **OFF**.
+- The cable carries no sound. **Voice Key** and the **CW Decoder** need the sound interface at ACC.
+- This radio answers fewer commands than new ones. Rig Control shows only what works.
+# Reset and care
+- **Reset:** radio off, hold both **BAND** keys, and press POWER. This erases all memories and settings.
+- The memories need no battery: they stay when the radio has no power.
+- The radio gets hot when it sends for long. Leave room at the back, and use less power in RTTY, FM and FT8.
+- Clean with a dry, soft cloth only.
+= Help
+# Solving problems
+@Does not switch on | Power supply on? Fuses in the cable? Red on plus? There is another fuse of 4 A inside.
+@No sound | Volume. RF/SQL too far right? Headphones in? Is the PHONES/SPEAKER switch on the back of the front panel right?
+@Weak reception | Attenuator on (red light)? RF/SQL too far to the right? Antenna at the right socket?
+@Voice sounds wrong | Wrong sideband: hold MODE. SHIFT not in the middle?
+@Little power | RF POWER in the quick settings. Microphone gain. High SWR lowers the power. Is the supply strong enough?
+@Nobody answers | Split or RIT still on? Is a repeater tone missing?
+@Dial does nothing | LOCK is on.
+@Tunes in big steps | Press TS until the triangle goes away.
+@SWR shows nothing | It works on ANT 1 only, and needs some power.
+@Computer does not find the radio | Plug in REMOTE, not in RTTY? Address 4E? COM port of the cable? Radio on?
+@Display is strange or stuck | Switch off and on. If that does not help, reset; this erases the memories.

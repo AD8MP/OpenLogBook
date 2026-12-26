@@ -2,6 +2,8 @@
 /openlogbook.exe
 /libsqlite3-0.dll
 /contest/
+/help/
+*.pdf
 /cpp/build/
 /cpp/installer/build/
 /OpenLogBook-Setup-*.exe

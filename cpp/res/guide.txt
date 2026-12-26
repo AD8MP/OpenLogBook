@@ -17,6 +17,8 @@ On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**.
 ## How to use this guide
 The tab **Radio setup** at the top shows only what concerns the radio you chose in the settings: how to connect it, and what to set on it for sound and CW.
 
+Radios with help of their own have a tab too: how to use the radio itself, with drawings, and the maker's manuals. See the topic **Radio help**.
+
 Click a group's name on the left to open it, then pick a topic. Click the name again to close it. With the keyboard, use the right and left arrow keys. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
 
 If you are new to OpenLogBook, read **Getting started** and then **Logging a contact**.
@@ -160,6 +162,26 @@ Many Icom radios can send recorded messages, such as a CQ call. The recording is
 **Commands** sends any command in the radio's own language and shows the answer. The radio's CAT or CI-V manual lists them. Be careful: the radio does what the command says.
 ## With WSJT-X
 WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window stops transmitting and closes, and the button is grey until you turn the link off.
+
+# Radio help
+This guide has a tab for each radio that has a folder in the folder **help** beside openlogbook.exe. The tab explains the radio itself in a **Basic** part (panels, connections, first contact) and an **Advanced** part (filters, split, memories, digital modes, computer), with drawings. If there are more tabs than fit, arrows appear beside them.
+
+Each radio is a separate file, so you get only the ones you use. There is help for the Icom IC-7300MKII, the Icom IC-706MKII and the Xiegu G90.
+## Adding the help for a radio
+1. In the tab **Radio setup** or of a radio, choose **Get radio help (web page)** and download the file for your radio.
+2. Choose **Open the help folder**. If there is no such folder yet, OpenLogBook makes it.
+3. Extract the .zip file there, so that the radio has its own folder, for example **help\Xiegu G90** with **help.txt** and the pictures in it.
+4. Come back to this window. The tab is there.
+## Adding the maker's manuals
+The makers' manuals are not part of the download, because they belong to the makers. The button **Maker's manual (web)** opens the page where you get them.
+
+1. Save the PDF in the folder of the radio. **Open the folder** in its tab opens it.
+2. Give it a short name, such as **Basic manual.pdf**: the button gets that name.
+3. Come back to this window. Each PDF has a button at the top of the tab that opens it.
+
+This works for any radio: make a folder with the name of the radio in **help** and put a PDF in it. It gets a tab with the buttons, even without written help. PDFs that are not in a folder come together in the tab **Other manuals**.
+## Removing
+Delete the folder of the radio. The tab goes when you come back to this window.
 
 # Voice Key
 The **Voice Key** button, next to **Rig Control**, opens a window with ten messages, such as a CQ call. You record them with a microphone connected to the computer, and the computer plays them over the radio. Each message can last two minutes.
@@ -1007,6 +1029,8 @@ Everything is in the **data** folder beside openlogbook.exe. **File > Backup > O
 @log.db | Your contacts
 @config.db | Your settings, including the QRZ password and API key. These are **not encrypted**.
 @callbook.db | The offline callsign and park lists, which can be downloaded again
+
+The folder **help** has the help and the manuals of your radios. They are not in the backups.
 
 To move OpenLogBook to another computer, close it and copy its whole folder.
 

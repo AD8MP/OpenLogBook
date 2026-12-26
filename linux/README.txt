@@ -1,4 +1,4 @@
-OpenLogBook 1.81.1 - amateur radio logbook, for Linux (64-bit Intel or AMD)
+OpenLogBook 1.82.1 - amateur radio logbook, for Linux (64-bit Intel or AMD)
 
 This is the Windows program, run by Wine, a free add-on that runs Windows programs
 on Linux. Wine gets a folder of its own for OpenLogBook and touches nothing else.
@@ -43,6 +43,12 @@ CONTESTS
 Winter Field Day, ARRL Field Day and other contests are separate downloads.
 Contest > Get contest modules opens the page. Copy the .dll file from the
 download to the folder "contest" beside openlogbook.exe.
+
+RADIO HELP
+Help > User guide can have a tab for your radio, with drawings and the maker's
+manuals. The help for each radio is a separate download: "Get radio help" in
+the guide opens the page. Extract it in the folder "help" beside
+openlogbook.exe.
 
 Source code and new versions: https://github.com/AD8MP/OpenLogBook
 License: GNU General Public License v3.0, see LICENSE.txt

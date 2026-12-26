@@ -46,4 +46,29 @@ https://github.com/AD8MP/OpenLogBook
     with zipfile.ZipFile(O+'/contests/OpenLogBook-All-State-QSO-Parties.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
         for n in parties: z.writestr(n,rd('contest/'+n))
         for a,b in [('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',crlf(rd('THIRD-PARTY-NOTICES.txt')))]: z.writestr(a,b)
-print(os.listdir(O),os.listdir(O+'/contests'))
+# in <output folder>/radio-help one zip for each radio, for the release radio-help: our own text and drawings only, never a maker's PDF
+H=R+'/cpp/help'; os.makedirs(O+'/radio-help',exist_ok=True)
+for n in sorted(os.listdir(H)):
+    if not os.path.exists(f'{H}/{n}/help.txt'): continue
+    t=rd(f'cpp/help/{n}/help.txt'); ver=re.search(r'^version: (\S+)',t.decode(),re.M).group(1); pages='\n'.join('   '+l for l in re.findall(r'^link: (.+?)\r?$',t.decode(),re.M))
+    txt=f"""{n} - radio help {ver} for OpenLogBook (1.82.0 or newer)
+
+1. In OpenLogBook choose Help > User guide, the tab Radio setup, and "Open the help folder".
+   It is the folder "help" beside openlogbook.exe. Make it if it is not there.
+2. Copy the folder "{n}" from this zip into it, so that you have
+   help\\{n}\\help.txt
+3. Go back to the User guide. It has a tab "{n}".
+
+THE MAKER'S MANUALS (not included: they belong to the maker)
+Get them here and save the PDF files in the folder help\\{n}.
+Each then has a button in the tab.
+{pages}
+
+The text and the drawings are our own and are not from the maker of the radio.
+https://github.com/AD8MP/OpenLogBook
+"""
+    with zipfile.ZipFile(f"{O}/radio-help/OpenLogBook-Radio-Help-{n.replace(' ','-')}-{ver}.zip",'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+        for f in sorted(os.listdir(f'{H}/{n}')):
+            if f.endswith('.png'): z.writestr(f'{n}/{f}',rd(f'cpp/help/{n}/{f}'))
+        for a,b in [(n+'/help.txt',crlf(t)),('README.txt',crlf(txt.encode())),('LICENSE.txt',crlf(rd('LICENSE')))]: z.writestr(a,b)
+print(os.listdir(O),os.listdir(O+'/contests'),os.listdir(O+'/radio-help'))
