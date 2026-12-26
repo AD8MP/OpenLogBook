@@ -9,7 +9,7 @@
 
 namespace ui {
 HINSTANCE hinst;
-HFONT f_normal, f_bold, f_small, f_small_bold, f_mono, f_mono_bold, f_mono_big, f_call, f_hdr, f_mono_small;
+HFONT f_normal, f_bold, f_small, f_small_bold, f_mono, f_mono_bold, f_mono_big, f_call, f_call_low, f_hdr, f_mono_small;
 static int g_dpi = 96;
 static HWND g_msgwnd = nullptr;
 static const UINT WM_APP_RUN = WM_APP + 1;
@@ -153,6 +153,11 @@ void init(HINSTANCE h) {
     f_mono_bold = mkfont(L"Consolas", 10, true);
     f_mono_big = mkfont(L"Consolas", 12, true);
     f_call = mkfont(L"Consolas", 18, true);
+    for (int pt = 18; pt >= 9; pt--) {   // the largest one that fits a box of the usual height, frame included
+        f_call_low = mkfont(L"Consolas", pt, true);
+        if (line_h(f_call_low) <= edit_h() - S(6)) break;
+        if (pt > 9) DeleteObject(f_call_low);
+    }
     compute_theme("Standard");
     WNDCLASSEXW wc{sizeof wc};
     wc.lpfnWndProc = msg_proc;

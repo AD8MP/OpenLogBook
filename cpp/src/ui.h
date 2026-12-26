@@ -16,7 +16,7 @@
 
 namespace ui {
 extern HINSTANCE hinst;
-extern HFONT f_normal, f_bold, f_small, f_small_bold, f_mono, f_mono_bold, f_mono_big, f_call, f_hdr, f_mono_small;
+extern HFONT f_normal, f_bold, f_small, f_small_bold, f_mono, f_mono_bold, f_mono_big, f_call, f_call_low, f_hdr, f_mono_small;
 int S(int px);                       // scale 96-dpi pixels to the screen
 int char_w(HFONT f = nullptr);       // average character width
 int line_h(HFONT f = nullptr);       // text line height

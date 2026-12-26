@@ -763,6 +763,7 @@ void App::layout_form(bool docked) {
         int h = call ? (small_ ? eh : edit_h(f_call)) : notes && !docked && !small_ ? line_h() * 2 + S(8) : eh;
         g->add(e, line * 2 + 1, c, w, h, notes && !docked ? NSEW : EW, span, 1, {S(3), 0, S(3), small_ ? S(1) : S(6)});
     };
+    SendMessageW(fld["call"], WM_SETFONT, (WPARAM)(small_ ? f_call_low : f_call), TRUE);
     put(0, 0, "call", 14, 2);
     g->add(dupe_, 0, 1, S(docked ? 80 : 200), lh, W_, 1);
     put(0, 2, "time_on", 8);
