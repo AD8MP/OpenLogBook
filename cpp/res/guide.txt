@@ -84,7 +84,7 @@ If you already use flrig or Hamlib's rigctld, choose it as the **Interface**. Le
 - Press **Enter** in the **Freq** box to send that frequency to the radio. **Tune rig** sends the mode as well.
 - Clicking a DX spot tunes the radio.
 
-OpenLogBook only changes frequency and mode. It never makes the radio transmit.
+The logbook itself only changes frequency and mode. Only **Rig Control** and **Voice Key** can make the radio transmit, and only when you use them to.
 
 ## The radio meters
 The colored lamp shows **RX**, **TX** or the state of the connection. Beside it are the power setting, output power, SWR and signal strength. The output, SWR and S meters work with Icom radios. **Peak this QSO** is the highest output since the form was last cleared.
@@ -157,10 +157,11 @@ The **Voice Key** button, next to **Rig Control**, opens a window with ten messa
 1. **Microphone:** choose the one you speak into. **Microphone** or **Line** of a **USB Audio** device is often the radio's receiver, not a microphone.
 2. **To the radio:** choose the sound output that goes to the radio. For a radio with a USB cable it is usually called **USB Audio CODEC** or **USB Audio Device**. OpenLogBook suggests one if it finds it.
 3. **Listen on:** choose the speaker or headphones to check a recording with.
-4. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to the radio** to the left.
+4. **Recording level:** press **Record** beside an empty message, speak normally and watch the meter. Move the slider until the needle mostly stays in the green part. It is the microphone's level in Windows, so other programs that use this microphone get it too.
+5. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to the radio** to the left.
 ## Recording
-1. Press **Record** beside a message and speak. The bar at the bottom shows how loud you are: it should move well, but not turn red.
-2. Press **Stop**. After two minutes it stops by itself.
+1. Press **Record** beside a message and speak. Keep the needle of the meter in the green part. If the **PEAK** lamp lights, lower the **Recording level** and record again.
+2. Press **Stop**. After two minutes it stops by itself. The silence before and after your words is cut off.
 3. Type a short description in the box between the buttons.
 4. Press **Listen** to hear it on the computer. This does not transmit.
 
@@ -174,11 +175,25 @@ Press **Play** in front of a message. The bar turns red and says **ON THE AIR** 
 - To end it, press **Stop** or **Esc**. Closing the window ends it as well, and so does turning the radio to another frequency.
 - **Play** of another message ends the present one and starts that one.
 - With no radio connection chosen in the settings, OpenLogBook only plays the sound. An interface that keys the radio by itself (VOX), such as a SignaLink, works that way.
+## Keys
+While the Voice Key window is open, these keys work in every window of OpenLogBook, also in the contest windows. They wait while a dialog is open.
+
+@F1 to F10 | Send message 1 to 10 over the radio. The same key again stops it, another one changes to that message
+@Ctrl+F1 to Ctrl+F10 | Play message 1 to 10 on the computer only
+@F12 | Repeat on or off, also for the message that plays now
+@Esc | Stop
+@Shift with F1, F2, F5, F6 or F12 | What the key does without Voice Key, such as Shift+F1 for this guide
+
+When you close the window, the F keys do their usual work again. Voice Key can stay open behind the main window or minimized.
+## The meter
+The needle shows the level of your voice while you record, and of the message while one plays. Otherwise it rests, and OpenLogBook does not use the microphone.
+
+All messages play equally loud, also when one was recorded softer than another. The recordings themselves are not changed, so older ones profit too.
 ## Repeating
-Tick **Repeat** and choose the **Pause** before you press **Play**. The message is then sent again and again with 3, 5 or 10 seconds in between, in which you hear the band in the normal voice mode. It ends when you:
+Tick **Repeat** or press **F12**, and choose the **Pause**. The message is then sent again and again with 3, 5 or 10 seconds in between, in which you hear the band in the normal voice mode. It ends when you:
 
 - press **Stop** or **Esc**
-- type a callsign in the main window. The message that is on the air is still finished
+- type a callsign in the main window, or type in a contest window. The message that is on the air is still finished
 - press the PTT of the radio during a pause. Some radios do not tell the computer about it: use **Stop** with those
 - change the frequency or the mode
 
@@ -422,6 +437,7 @@ POTA gives one grid for a whole park. In a large park, or a trail through severa
 @F2 | Go to the Callsign box
 @F5 | Look up the callsign
 @F6 | Map the current station
+@With Voice Key open | F1 to F12 belong to Voice Key. Use Shift+F1, Shift+F2, Shift+F5, Shift+F6 and Shift+F12 for the above
 @Double-click in log | Edit the contact
 @Delete in log | Delete the highlighted contacts
 @Right-click in log | More choices

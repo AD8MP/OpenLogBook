@@ -173,10 +173,11 @@ void init(HINSTANCE h) {
     RegisterClassExW(&w2);
 }
 
-std::function<bool(MSG&)> other_windows;
+std::function<bool(MSG&)> first_look, other_windows;
 bool translate(MSG& m) {
     HWND root = m.hwnd ? GetAncestor(m.hwnd, GA_ROOT) : nullptr;
     if (!root) return false;
+    if (first_look && first_look(m)) return true;
     Window* w = Window::from(root);
     if (!w) return other_windows && other_windows(m);
     return w->pre_translate(m) || IsDialogMessageW(root, &m);

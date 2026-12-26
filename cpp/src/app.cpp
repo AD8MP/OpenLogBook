@@ -577,7 +577,9 @@ void App::build_ui() {
     }
     btn("Clear (Esc)", [this]() { clear_form(); });
     btn("Lookup (F5)", [this]() { do_lookup(true); });
+    lookup_btn_ = bt->items.back().hwnd;
     btn("Map (F6)", [this]() { map_current(); });
+    map_btn_ = bt->items.back().hwnd;
     btn("QRZ.com page", [this]() { open_qrz_page(); });
     btn("Tune rig", [this]() { tune_rig(true); });
     btn("Rig Control", [this]() { open_rig_panel(this); });
@@ -1016,6 +1018,15 @@ bool App::pre_translate(MSG& m) {
         if (_wcsicmp(cls, L"Edit") && _wcsicmp(cls, L"RichEdit20W") && _wcsicmp(cls, L"RICHEDIT50W")) { undo(); return true; }
     }
     return false;
+}
+
+void App::voice_keys(bool on) {
+    if (!IsWindow(lookup_btn_)) return;
+    ui::set_text(lookup_btn_, on ? "Lookup" : "Lookup (F5)");
+    ui::set_text(map_btn_, on ? "Map" : "Map (F6)");
+    if (!menu_) return;
+    for (auto& [id, t, k] : {std::make_tuple((UINT)M_MAP_CUR, Str("Map current contact"), Str("F6")), std::make_tuple((UINT)M_GUIDE, Str("User guide"), Str("F1"))})
+        ModifyMenuW(menu_, id, MF_BYCOMMAND | MF_STRING, id, u::W(t + "\t" + (on ? "Shift+" : "") + k).c_str());
 }
 
 void App::time_click(const Str& key) {

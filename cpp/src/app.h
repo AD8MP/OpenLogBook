@@ -65,6 +65,8 @@ public:
     std::shared_ptr<Rig> rig_now() { std::lock_guard<std::mutex> g(rig_mx_); return rig_; }
     HWND rig_btn_ = nullptr;             // Rig Control
     HWND voice_btn_ = nullptr;           // Voice Key
+    HWND lookup_btn_ = nullptr, map_btn_ = nullptr;
+    void voice_keys(bool on);            // Voice Key has F1 to F12: the usual ones need Shift
     std::shared_ptr<class PaintBox> s_bar_;   // the S meter
     int s_level_ = 0;                    // 0 (S0) to 120 (S9) to 241 (S9+60dB)
     void show_s_level(int raw);

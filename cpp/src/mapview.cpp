@@ -722,6 +722,34 @@ std::vector<PointF> gc_path(const Proj& pr, const LatLon& a, double lat, double 
 void lines(Graphics& g, Pen& pen, const std::vector<PointF>& pts, double jump) {
     for (auto& seg : split(pts, jump)) g.DrawLines(&pen, seg.data(), (INT)seg.size());
 }
+// Only the part of a line that is in view. Wine works out every dot of a dotted line, also thousands of pixels outside
+// the window, and Wine 6 (Ubuntu 22.04) runs out of stack at the outline of a circle about 10000 pixels away.
+void in_view(Graphics& g, Pen& pen, const std::vector<PointF>& pts, int w, int h) {
+    const double lo = -10, xm = w + 10.0, ym = h + 10.0;
+    std::vector<PointF> run;
+    auto flush = [&] { if (run.size() >= 2) g.DrawLines(&pen, run.data(), (INT)run.size()); run.clear(); };
+    for (size_t i = 1; i < pts.size(); i++) {
+        const double x = pts[i - 1].X, y = pts[i - 1].Y, dx = pts[i].X - x, dy = pts[i].Y - y;
+        double t0 = 0, t1 = 1;
+        auto cut = [&](double d, double room) {   // keeps the part where d * t <= room
+            if (d == 0) return room >= 0;
+            if (d < 0) t0 = std::max(t0, room / d); else t1 = std::min(t1, room / d);
+            return t0 < t1;
+        };
+        if (!(cut(-dx, x - lo) && cut(dx, xm - x) && cut(-dy, y - lo) && cut(dy, ym - y))) { flush(); continue; }
+        if (t0 > 0) flush();
+        if (run.empty()) run.push_back(PointF((REAL)(x + t0 * dx), (REAL)(y + t0 * dy)));
+        run.push_back(PointF((REAL)(x + t1 * dx), (REAL)(y + t1 * dy)));
+        if (t1 < 1) flush();
+    }
+    flush();
+}
+void circle(Graphics& g, Pen& pen, double cx, double cy, double r, int w, int h) {
+    std::vector<PointF> pts;
+    const int n = std::min(1440, std::max(72, (int)(r / 2)));
+    for (int i = 0; i <= n; i++) pts.push_back(PointF((REAL)(cx + r * cos(2 * PI * i / n)), (REAL)(cy + r * sin(2 * PI * i / n))));
+    in_view(g, pen, pts, w, h);
+}
 Font& map_font(REAL px, bool bold) {   // made once per size; a map can have thousands of labels
     static FontFamily* ff = new FontFamily(L"Segoe UI");
     static std::map<int, Font*> fonts;
@@ -881,7 +909,7 @@ void MapWindow::render(int w, int h) {
             if (az) {
                 REAL rr = (REAL)(PI * pr.k);
                 g.FillEllipse(&ob, (REAL)pr.cx - rr, (REAL)pr.cy - rr, 2 * rr, 2 * rr);
-                g.DrawEllipse(&rim, (REAL)pr.cx - rr, (REAL)pr.cy - rr, 2 * rr, 2 * rr);
+                circle(g, rim, pr.cx, pr.cy, rr, w, h);
             } else {
                 PointF a = pr(90, -180), b = pr(-90, 180);
                 g.FillRectangle(&ob, a.X, a.Y, b.X - a.X, b.Y - a.Y);
@@ -890,7 +918,7 @@ void MapWindow::render(int w, int h) {
         } else if (az) {
             Pen rim(C(st.rim), 2.0f);
             REAL rr = (REAL)(PI * pr.k);
-            g.DrawEllipse(&rim, (REAL)pr.cx - rr, (REAL)pr.cy - rr, 2 * rr, 2 * rr);
+            circle(g, rim, pr.cx, pr.cy, rr, w, h);
         }
         // ---- countries / states
         auto draw_rings = [&](const std::vector<Feature>& feats, const char* fill, const char* outline) {
@@ -950,7 +978,7 @@ void MapWindow::render(int w, int h) {
                 if (az_zoom_ > 4) step_km /= 5;
                 for (int n = 1; n * step_km < EARTH_CIRCUMFERENCE_KM / 2; n++) {
                     REAL rr = (REAL)((n * step_km / 6371.0) * pr.k);
-                    g.DrawEllipse(&gp, (REAL)pr.cx - rr, (REAL)pr.cy - rr, 2 * rr, 2 * rr);
+                    circle(g, gp, pr.cx, pr.cy, rr, w, h);
                     Str lab = units == "mi" ? u::commas((long long)std::lround(n * step_km / KM_PER_MI)) + " mi"
                                             : u::commas((long long)std::lround(n * step_km)) + " km";
                     text(g, lab, (REAL)pr.cx + 3, (REAL)pr.cy - rr - 1, 10, false, txtc, 2);
@@ -960,7 +988,7 @@ void MapWindow::render(int w, int h) {
                 Color bl = (bgs == "#ffffff" || bgs == "#e9eef3" || bgs == "#dfe9f2" || bgs == "#cfcfcf") ? C("#3d5f80") : txtc;
                 for (int b = 0; b < 360; b += 30) {
                     double br = rad(b);
-                    g.DrawLine(&gp, (REAL)pr.cx, (REAL)pr.cy, (REAL)(pr.cx + R * sin(br)), (REAL)(pr.cy - R * cos(br)));
+                    in_view(g, gp, {PointF((REAL)pr.cx, (REAL)pr.cy), PointF((REAL)(pr.cx + R * sin(br)), (REAL)(pr.cy - R * cos(br)))}, w, h);
                     text(g, std::to_string(b) + "\xC2\xB0", (REAL)(pr.cx + (R + 11) * sin(br)), (REAL)(pr.cy - (R + 11) * cos(br)), 11,
                          true, bl, 1);
                 }
@@ -970,11 +998,11 @@ void MapWindow::render(int w, int h) {
                 dash.SetDashStyle(DashStyleDot);
                 for (int lat = -90; lat <= 90; lat += step) {
                     PointF a = pr(lat, -180), b = pr(lat, 180);
-                    g.DrawLine(lat ? &dash : &gp, a, b);
+                    in_view(g, lat ? dash : gp, {a, b}, w, h);
                 }
                 for (int lon = -180; lon <= 180; lon += step) {
                     PointF a = pr(90, lon), b = pr(-90, lon);
-                    g.DrawLine(lon ? &dash : &gp, a, b);
+                    in_view(g, lon ? dash : gp, {a, b}, w, h);
                 }
             }
         }
@@ -1039,8 +1067,10 @@ void MapWindow::render(int w, int h) {
             PointF sp = pr(decl, slon);
             SolidBrush sun(C("#ffd600"));
             Pen sunp(C("#c79100"), 2.0f);
-            g.FillEllipse(&sun, sp.X - 7, sp.Y - 7, 14.0f, 14.0f);
-            g.DrawEllipse(&sunp, sp.X - 7, sp.Y - 7, 14.0f, 14.0f);
+            if (sp.X > -10 && sp.X < w + 10 && sp.Y > -10 && sp.Y < h + 10) {
+                g.FillEllipse(&sun, sp.X - 7, sp.Y - 7, 14.0f, 14.0f);
+                g.DrawEllipse(&sunp, sp.X - 7, sp.Y - 7, 14.0f, 14.0f);
+            }
         }
         // ---- paths
         std::map<std::pair<double, double>, LatLon> starts;   // my other grids, marked below
@@ -1076,7 +1106,7 @@ void MapWindow::render(int w, int h) {
             Pen pen(Str(st.text) != "#ffffff" ? C("#777777") : C("#cccccc"), 1.0f);
             REAL dashes[] = {6, 4};
             pen.SetDashPattern(dashes, 2);
-            lines(g, pen, pts, pr.jump);
+            for (auto& seg : split(pts, pr.jump)) in_view(g, pen, seg, w, h);
         }
         // ---- markers
         bool labels = ui::checked(opt_["labels"]) && points_.size() <= 150;
