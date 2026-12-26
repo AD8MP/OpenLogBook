@@ -285,6 +285,7 @@ static UINT place_flags(HWND h, int x, int y, int w, int hh) {
     return SWP_NOZORDER | SWP_NOACTIVATE | (same ? 0 : SWP_NOCOPYBITS);
 }
 void Grid::place(RECT rc, HDWP& dwp) {
+    if (before_place) before_place(rc.bottom - rc.top);
     std::vector<int> cols, rows;
     sizes(cols, rows);
     int W = rc.right - rc.left - 2 * margin, H = rc.bottom - rc.top - 2 * margin;

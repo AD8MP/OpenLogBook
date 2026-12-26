@@ -126,9 +126,12 @@ enum MenuId {
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
     M_DATA_EVERY = 250,  // Data > Update ALL offline data automatically: how often (250 + n), on which day (260 + n)
     M_DATA_DAY = 260,
+    M_LOG_HEIGHT = 270,  // View > Height of the log list (270 + n)
     P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_REUP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
 };
 
+static const int LOG_HEIGHTS[] = {0, 15, 20, 25, 30, 35, 40, 50};   // percent of the window's height; 0: all that is left
+static const int LOG_HEIGHT_USUAL = 30;
 static const char* const DATA_EVERY[5][2] = {{"never", "Never"}, {"daily", "Daily"}, {"weekly", "Weekly"},
                                              {"2weeks", "Every 2 weeks"}, {"monthly", "Monthly, on the 1st"}};
 static const char* const DAY_NAMES[7] = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"};
@@ -244,6 +247,12 @@ void App::build_menu() {
         for (int i = 0; i < 4; i++) add(lim, M_LIMIT + i, i ? Str("Newest ") + u::commas(std::stoll(lims[i])) : Str("All"));
     }
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)lim, L"Contacts in log list");
+    HMENU hgt = CreatePopupMenu();
+    for (int i = 0; i < (int)std::size(LOG_HEIGHTS); i++) {
+        add(hgt, M_LOG_HEIGHT + i, i ? u::fmt("%d%% of the window", LOG_HEIGHTS[i]) + (LOG_HEIGHTS[i] == LOG_HEIGHT_USUAL ? " (usual)" : "") : Str("All the room that is left"));
+        if (!i) sep(hgt);
+    }
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)hgt, L"Height of the log list");
     HMENU sch = CreatePopupMenu();
     {
         int i = 0;
@@ -469,6 +478,11 @@ void App::build_menu() {
     on_menu(M_RF_EXPOSURE, [this]() { open_rf_exposure(this); });
     on_menu(M_HEARS, [this]() { open_hears(this); });
     on_menu(M_SMALL, [this]() { set_small(!small_); });
+    for (int i = 0; i < (int)std::size(LOG_HEIGHTS); i++) on_menu(M_LOG_HEIGHT + i, [this, i]() {
+        settings["log_height"] = std::to_string(LOG_HEIGHTS[i]);
+        log->set_settings({{"log_height", settings["log_height"]}});
+        relayout();
+    });
     on_menu(M_ABOUT, [this]() {
         ui::info(this, Str(APP_NAME) + " " + APP_VERSION + "\nAmateur radio logbook for Windows, by AD8MP\n\n"
                        "OpenLogBook keeps a record of your radio contacts on your own computer. Type a callsign and it finds the name, "
@@ -492,16 +506,18 @@ void App::build_ui() {
     root.margin = S(8);
     root.vgap = S(4);
     root.col_weight(0, 1);
-    root.row_weight(2, 1);
+    root.before_place = [this](int room) { log_height(room); };
     Grid* top = root.add_grid(0, 0, NSEW);
     top->col_weight(0, 2);   // extra width: 2/3 to the form, 1/3 to Station Information / Previous QSOs
     top->col_weight(1, 1);
     top->hgap = S(8);
+    top->row_weight(0, 1);
     HWND formbox = group(" New Contact ");
     HWND infobox = group(" Station Information ");
     // the block: form boxes (and beside them the DX spotter, if wanted), radio meters, buttons
     Grid* g = block_ = top->add_group(formbox, 0, 0, NSEW);
     g->col_weight(0, 1);
+    g->row_weight(0, 1);
     form_ = g->add_grid(0, 0, NSEW);
     dock_ = g->add_grid(0, 1, NSEW);
     int lh = line_h(f_small), eh = edit_h();
@@ -737,6 +753,7 @@ void App::layout_form(bool docked) {
     block_->halves = docked;
     const int lh = line_h(f_small), eh = edit_h(), ncol = docked ? 6 : 9;
     for (int c = 0; c < ncol; c++) g->col_weight(c, 1);
+    g->row_weight(13, docked ? 0 : 1);   // the notes take the height that is left
     // box `key` at column c of line `line`, `chars` wide, over `span` columns; its label is above it
     auto put = [&](int line, int c, const Str& key, int chars, int span = 1) {
         HWND l = lbl_[key], e = fld[key];
@@ -744,7 +761,7 @@ void App::layout_form(bool docked) {
         g->add(l, line * 2, c, text_w(ui::text(l), f_small) + S(4), lh, W_, call ? 1 : span, 1, {S(3), 0, S(3), 0});
         int w = call ? edit_w(14, f_call) / 2 : edit_w(chars) + (cb ? S(18) : 0);
         int h = call ? (small_ ? eh : edit_h(f_call)) : notes && !docked && !small_ ? line_h() * 2 + S(8) : eh;
-        g->add(e, line * 2 + 1, c, w, h, EW, span, 1, {S(3), 0, S(3), small_ ? S(1) : S(6)});
+        g->add(e, line * 2 + 1, c, w, h, notes && !docked ? NSEW : EW, span, 1, {S(3), 0, S(3), small_ ? S(1) : S(6)});
     };
     put(0, 0, "call", 14, 2);
     g->add(dupe_, 0, 1, S(docked ? 80 : 200), lh, W_, 1);
@@ -830,6 +847,27 @@ void App::layout_form(bool docked) {
         pf->add(act_lbl_, 2, 0, S(docked ? 300 : 600), lh, EW, 6, 1, {S(3), S(2), S(3), 0});
         ShowWindow(act_lbl_, SW_SHOW);
     }
+}
+
+// The log list gets its part of the window, but never so much that something else finds no room.
+void App::log_height(int room) {
+    using namespace ui;
+    Item* it = nullptr;
+    for (auto& x : root.items) if (x.hwnd == logv_.hwnd) it = &x;
+    if (!it) return;
+    int part = (int)u::to_int(u::get(settings, "log_height")).value_or(LOG_HEIGHT_USUAL), at = -1;
+    for (int i = 0; i < (int)std::size(LOG_HEIGHTS); i++) if (LOG_HEIGHTS[i] == part) at = i;
+    if (at < 0) for (int i = 0; i < (int)std::size(LOG_HEIGHTS); i++) if (LOG_HEIGHTS[i] == (part = LOG_HEIGHT_USUAL)) at = i;
+    CheckMenuRadioItem(menu_, M_LOG_HEIGHT, M_LOG_HEIGHT + (int)std::size(LOG_HEIGHTS) - 1, M_LOG_HEIGHT + at, MF_BYCOMMAND);
+    it->ph = 0;
+    const int least = S(76), others = root.measure().cy;   // the header and three contacts
+    const int left = std::max(least, room - others);
+    it->ph = part ? std::clamp(room * part / 100, least, left) : left;
+    root.row_weight(0, part ? 1 : 0);
+    root.row_weight(2, part ? 0 : 1);
+    RECT fr{0, 0, 100, others + least};
+    AdjustWindowRectEx(&fr, GetWindowLongW(hwnd, GWL_STYLE), TRUE, GetWindowLongW(hwnd, GWL_EXSTYLE));
+    minh_ = MulDiv(fr.bottom - fr.top, 1000, S(1000)) + 1;   // the window cannot be made too low for everything
 }
 
 // View > Small screen: tighter form, shorter boxes, so the whole window fits a 1366 x 768 screen with its taskbar

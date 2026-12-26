@@ -72,6 +72,7 @@ public:
     std::vector<Item> items;
     int margin = 0;
     int hgap = 0, vgap = 0;
+    std::function<void(int)> before_place;   // may change the sizes wanted, knowing the height there is
     bool halves = false;          // columns 0 and 1 share the width equally, whatever is in them
 private:
     void sizes(std::vector<int>& cols, std::vector<int>& rows);

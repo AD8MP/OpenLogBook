@@ -10,6 +10,8 @@ OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook loo
 
 On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The contest windows have the same choice in their own View menu.
 
+**View > Height of the log list** sets how much of the window the log takes, 30% by default. The rest goes to the DX spots, Station Information, Previous QSOs and the notes. The log gives way when the window is too low for everything. **All the room that is left** keeps the rest small and shows as many contacts as fit.
+
 ## How to use this guide
 The tab **Radio setup** at the top shows only what concerns the radio you chose in the settings: how to connect it, and what to set on it for sound and CW.
 

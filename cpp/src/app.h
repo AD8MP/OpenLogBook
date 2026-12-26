@@ -143,6 +143,7 @@ private:
     void build_menu();
     void build_ui();
     void build_radio_panel(ui::Grid* g);
+    void log_height(int room);          // how high the log list is, in a window with this much room
     void layout_form(bool docked);       // arrange the form over the whole block, or its left half
     ui::Grid *block_ = nullptr, *form_ = nullptr, *dock_ = nullptr;
     std::map<Str, HWND> lbl_;            // label of each form box
