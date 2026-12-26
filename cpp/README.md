@@ -53,7 +53,7 @@ Anything new must work under Wine: do not call other Windows programs. `net.cpp`
 | lan, lan_ui | Network menu: Off / Server / Client. Clients send each SQL statement to the server (TCP port 52740, one JSON line each way; the server gives each client connection its own SQLite connection), get "changed" events, find servers by UDP broadcast on 52741, and keep contacts logged while the server is away in pending.db. Four-digit code, 5 wrong tries = 10 min lockout, private addresses only. `HAMLOG_NET_BIND` limits the server to one address for testing |
 | contests | Contest menu: lists the .dll files of the `contest` folder beside the exe, loads one when it is chosen, and answers its requests (settings, log, lookup, map, undo, network). Modules never see passwords or other settings. The interface is `contest/shared/contest_api.h` |
 | grids | Tools > Update grids from POTA parks: lists the grids that differ from the (first) park in each contact, and after review and a backup updates them and the distances |
-| guide | Help > User guide (F1): shows `res\guide.txt`, which is built into the exe. Edit that file when a feature changes. `= Group` lines group the `# topic`s in the topic list |
+| guide | Help > User's Guide (F1): shows `res\guide.txt`, which is built into the exe. Edit that file when a feature changes. `= Group` lines group the `# topic`s in the topic list |
 | mapview | offline map (GDI+): 10 styles, flat (wraps around: one world copy per 360° in view) or azimuthal, gray line, paths, zoom/pan, PNG export; also the live DX spot map |
 | qrz (lookups) | QRZ XML and HamQTH XML lookups; `Lookup` runs the ordered, switchable methods in setting `lookup_methods` ("qrz=1,hamqth=0,callbook=1,log=1,cty=1"), each filling only empty fields |
 | fillblanks | Edit > Fill blanks: chosen empty fields of many contacts looked up per callsign in the chosen offline and online sources (worker thread), reviewed, then written in one undo step |
@@ -78,7 +78,7 @@ Anything new must work under Wine: do not call other Windows programs. `net.cpp`
 - Everything else, including settings keys, the database schema, the backup format and ADIF output, matches the Python version.
 
 ## Contest modules (`contest` folder)
-One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, guide) and `.txt` (its topics for Help > User guide). `contest\build.bat` makes `contest\<Name>.dll` in the repository folder; the file name is what the Contest menu shows. Each has its own version number, in its `.rc`.
+One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, guide) and `.txt` (its topics for Help > User's Guide). `contest\build.bat` makes `contest\<Name>.dll` in the repository folder; the file name is what the Contest menu shows. Each has its own version number, in its `.rc`.
 
 | File in `contest/shared` | What it is |
 |---|---|
@@ -89,6 +89,6 @@ One contest = `contest/<Name of the contest>.cpp` (the rules), `.rc` (version, g
 | michigan_counties.inc, counties/*.inc | outlines of the counties, from the US Census Bureau file cb_2023_us_county_5m (Hawaii: districts, dividing lines approximate) |
 | sectmap | ARRL/RAC section map and checklist |
 
-A module with an RCDATA resource named `GROUP` is listed in that submenu of the Contest menu and in that group of the user guide (`State QSO Parties`). A state QSO party is a `QsoPartyRules` struct (`shared/qsoparty.h`): bands, points, what counts as a multiplier and how often, powers, categories, bonus functions.
+A module with an RCDATA resource named `GROUP` is listed in that submenu of the Contest menu and in that group of the User's Guide (`State QSO Parties`). A state QSO party is a `QsoPartyRules` struct (`shared/qsoparty.h`): bands, points, what counts as a multiplier and how often, powers, categories, bonus functions.
 
 A new contest of another kind writes its own window with `module` and `../../src/ui`, and returns a `ContestModule` from `contest_module()`.

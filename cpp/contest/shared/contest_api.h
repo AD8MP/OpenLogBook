@@ -60,5 +60,5 @@ struct OlbContest {
 // last second of the event), due is text; [] when the dates of that year are not known.
 typedef void (*OlbDatesFn)(int year, OlbOut out, void* ctx);
 
-// the one function a module must export. Its resources (RCDATA): MODULE_VERSION, such as 1.0.0, and GUIDE, topics for Help > User guide.
+// the one function a module must export. Its resources (RCDATA): MODULE_VERSION, such as 1.0.0, and GUIDE, topics for Help > User's Guide.
 typedef const struct OlbContest* (*OlbContestFn)(void);

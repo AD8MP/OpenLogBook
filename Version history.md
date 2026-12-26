@@ -111,3 +111,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.80.1 | 2026-12-26 | Fix | With View > Small screen, the callsign text fits its box and is no longer cut off at the bottom |
 | 1.81.0 | 2026-12-26 | Feature | CW Decode button next to CW Keyer. View > Advanced shows or hides the Rig Control, Voice Key, CW Keyer and CW Decode buttons. The eQSL Viewer is in the QSL menu only, and the CW items are no longer in the Tools menu |
 | 1.81.1 | 2026-12-26 | Fix | New logo: a globe with AD8MP in place of the diamond. The notices of the parts made by others are in every download and Help > About |
+| 1.81.2 | 2026-12-26 | Small | The User guide is called User's Guide, and its Radio setup tab is gone |

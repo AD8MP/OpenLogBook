@@ -187,7 +187,7 @@ int host_call(const OlbHost* self, const char* op, const char* args, OlbOut out,
 }
 }  // namespace
 
-std::vector<std::pair<Str, Str>> contest_guides() {   // each module's topics for the user guide
+std::vector<std::pair<Str, Str>> contest_guides() {   // each module's topics for the User's Guide
     std::vector<std::pair<Str, Str>> v;
     for (auto& f : module_files()) {
         Str t = module_text(f, L"GUIDE");

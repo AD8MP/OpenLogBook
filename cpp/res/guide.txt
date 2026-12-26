@@ -15,8 +15,6 @@ On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**.
 **View > Advanced** shows or hides the buttons **Rig Control**, **Voice Key**, **CW Keyer** and **CW Decode**. Untick what you do not use, and tick it again to get the button back.
 
 ## How to use this guide
-The tab **Radio setup** at the top shows only what concerns the radio you chose in the settings: how to connect it, and what to set on it for sound and CW.
-
 Click a group's name on the left to open it, then pick a topic. Click the name again to close it. With the keyboard, use the right and left arrow keys. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
 
 If you are new to OpenLogBook, read **Getting started** and then **Logging a contact**.

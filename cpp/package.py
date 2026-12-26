@@ -27,7 +27,7 @@ for n in sorted(os.listdir(R+'/contest')) if os.path.isdir(R+'/contest') else []
 2. Copy "{n}" to the folder "contest" beside openlogbook.exe. Make the folder if it is not there.
 3. Start OpenLogBook and choose Contest > {menu}{name}.
 
-Help > User guide has a topic about it. Your contest logs are kept when you update or remove the module.
+Help > User's Guide has a topic about it. Your contest logs are kept when you update or remove the module.
 https://github.com/AD8MP/OpenLogBook
 """
     with zipfile.ZipFile(f"{O}/contests/OpenLogBook-Contest-{name.replace(' ','-')}-{ver}.zip",'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
@@ -40,7 +40,7 @@ if parties:
 2. Copy the .dll files you want, or all of them, to the folder "contest" beside openlogbook.exe. Make the folder if it is not there.
 3. Start OpenLogBook and choose Contest > State QSO Parties.
 
-Help > User guide has a topic about each. Your contest logs are kept when you update or remove a module.
+Help > User's Guide has a topic about each. Your contest logs are kept when you update or remove a module.
 https://github.com/AD8MP/OpenLogBook
 """
     with zipfile.ZipFile(O+'/contests/OpenLogBook-All-State-QSO-Parties.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:

@@ -1,4 +1,4 @@
-OpenLogBook 1.81.1 - amateur radio logbook, for Linux (64-bit Intel or AMD)
+OpenLogBook 1.81.2 - amateur radio logbook, for Linux (64-bit Intel or AMD)
 
 This is the Windows program, run by Wine, a free add-on that runs Windows programs
 on Linux. Wine gets a folder of its own for OpenLogBook and touches nothing else.
@@ -18,7 +18,7 @@ TO RUN
    (the USA list is about 190 MB).
 
 To put OpenLogBook in your applications menu:  ./openlogbook.sh --menu
-Press F1 in the program for the user guide.
+Press F1 in the program for the User's Guide.
 
 CONNECTING A RADIO BY USB
 Your radio's USB port has a COM number in Settings > Rig control:

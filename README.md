@@ -11,7 +11,7 @@ A free amateur radio logbook for Windows and Linux. It looks up callsigns as you
 
 Without installing: unzip **OpenLogBook-Windows.zip** into a folder of your own, not `Program Files`, and run `openlogbook.exe`.
 
-Press **F1** for the user guide.
+Press **F1** for the User's Guide.
 
 ## Linux (64-bit Intel or AMD)
 1. Install [Wine](https://www.winehq.org), for example `sudo apt install wine`.

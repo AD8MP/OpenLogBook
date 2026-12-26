@@ -21,7 +21,7 @@ std::vector<ContestDate> contest_dates(int year);   // contests.cpp: what each m
 Str contest_calendar_path();
 void contest_calendar(class App* app, bool create);   // calendar.cpp: make the list and show it, or show the one made before
 void no_qsl_yet(std::map<Str, Str>& q);               // a new contact: QSL card sent and received are N
-std::vector<std::pair<Str, Str>> contest_guides();   // contests.cpp: the user guide topics of the contest modules, with the submenu each is in
+std::vector<std::pair<Str, Str>> contest_guides();   // contests.cpp: the User's Guide topics of the contest modules, with the submenu each is in
 
 class App : public ui::Window {
 public:
@@ -325,7 +325,7 @@ void open_sota_export(App* app);
 void open_stats(App* app);
 void open_qsl_card(App* app, std::vector<long long> ids);   // qsl.cpp
 void open_spot_dialog(App* app, const std::vector<long long>& ids);   // spotpost.cpp
-void open_guide(App* app = nullptr);                        // guide.cpp. app: known from the first time on
+void open_guide();                                          // guide.cpp
 void open_grid_update(App* app);
 void fit_window(ui::Window* w);     // grow it (never shrink) so that everything in its root grid fits, then centre it on its owner
 void open_wwff_export(App* app);

@@ -361,7 +361,7 @@ void App::build_menu() {
     add(se, M_LOOKUPS, "Lookup methods...");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)se, L"Settings");
     HMENU h = CreatePopupMenu();
-    add(h, M_GUIDE, "User guide\tF1");
+    add(h, M_GUIDE, "User's Guide\tF1");
     add(h, M_KEYS, "Keyboard shortcuts");
     sep(h);
     add(h, M_ABOUT, "About");
@@ -473,7 +473,7 @@ void App::build_menu() {
     on_menu(M_EDIT_SEL, [this]() { edit_selected(); });
     spot_view_changed(u::get(settings, "spot_view", "off"));
     on_menu(M_KEYS, [this]() { show_shortcuts(); });
-    on_menu(M_GUIDE, [this]() { open_guide(this); });
+    on_menu(M_GUIDE, [this]() { open_guide(); });
     on_menu(M_NET_OFF, [this]() { set_net_mode("off"); });
     on_menu(M_NET_SERVER, [this]() { set_net_mode("server"); });
     on_menu(M_NET_CLIENT, [this]() { set_net_mode("client"); });
@@ -496,7 +496,7 @@ void App::build_menu() {
                        "location, distance and beam heading, reads frequency and mode from your radio, and saves the contact.\n\n"
                        "It also handles POTA, SOTA and WWFF activity, live DX spots, maps, QSL cards, award totals, backups and the "
                        "QRZ Logbook. Logging and lookups work without the internet once the offline data is downloaded.\n\n"
-                       "To learn how to use it, choose Help > User guide (F1).\n\n"
+                       "To learn how to use it, choose Help > User's Guide (F1).\n\n"
                        "Data sources\n"
                        "Callsigns: FCC, ISED, country-files.com, QRZ.com, HamQTH.com\n"
                        "Parks: pota.app\nSpots: spothole.app\nWeather: Open-Meteo\nSolar data: N0NBH, hamqsl.com\n"
@@ -1071,7 +1071,7 @@ bool App::pre_translate(MSG& m) {
     if (vk == VK_F12 || (ctrl && vk == 'S')) { save_qso(); return true; }
     if (vk == VK_F5) { do_lookup(true); return true; }
     if (vk == VK_F6) { map_current(); return true; }
-    if (vk == VK_F1) { open_guide(this); return true; }
+    if (vk == VK_F1) { open_guide(); return true; }
     if (vk == VK_F2) { SetFocus(fld["call"]); return true; }
     if (ctrl && vk == 'Z' && !shift) {   // in a text box Ctrl+Z undoes typing; elsewhere it undoes the last log change
         wchar_t cls[32] = L"";
@@ -1105,7 +1105,7 @@ void App::voice_keys(bool on) {
     ui::set_text(lookup_btn_, on ? "Lookup" : "Lookup (F5)");
     ui::set_text(map_btn_, on ? "Map" : "Map (F6)");
     if (!menu_) return;
-    for (auto& [id, t, k] : {std::make_tuple((UINT)M_MAP_CUR, Str("Map current contact"), Str("F6")), std::make_tuple((UINT)M_GUIDE, Str("User guide"), Str("F1"))})
+    for (auto& [id, t, k] : {std::make_tuple((UINT)M_MAP_CUR, Str("Map current contact"), Str("F6")), std::make_tuple((UINT)M_GUIDE, Str("User's Guide"), Str("F1"))})
         ModifyMenuW(menu_, id, MF_BYCOMMAND | MF_STRING, id, u::W(t + "\t" + (on ? "Shift+" : "") + k).c_str());
 }
 
@@ -1194,7 +1194,7 @@ void App::show_shortcuts() {
              "Esc  -  Clear the form\n"
              "Tab / Shift+Tab  -  Next / previous box (order: Settings > Tab order)\n"
              "Click Time On / Time Off  -  Set it to the current UTC time\n"
-             "F1  -  User guide\n"
+             "F1  -  User's Guide\n"
              "F2  -  Focus callsign\n"
              "F5  -  Look up callsign\n"
              "F6  -  Map current contact\n"
