@@ -729,6 +729,7 @@ public:
     }
     void heard(const std::shared_ptr<Link>& l, const News& n);
     const RigCommands& commands() const { return c_; }
+    bool working() { return link_->deadline > 0 || link_->now_doing(); }
 
 private:
     App* app_;
@@ -945,6 +946,7 @@ private:
     void transmit(const Str& what, std::function<void(RigCommands&, Rig&)> fn) {
         if (!link_->allow) { status("Tick Allow transmit first."); return; }
         if (link_->now_doing()) { status("Not while settings are saved or loaded: see the Settings files menu."); return; }
+        if (voice_key_sending()) { status("Voice Key is sending. Stop it there first."); return; }
         link_->put("", [l = link_, fn](Rig& r) {
             if (!l->allow) return;
             l->deadline = u::mono_seconds() + tx_limit();
@@ -1097,7 +1099,7 @@ private:
     bool ready() {
         if (!connected_) { warn(this, "The radio is not connected."); return false; }
         if (link_->now_doing()) { warn(this, "Settings are being saved or loaded already."); return false; }
-        if (on_air()) { warn(this, "The radio is transmitting. Stop that first."); return false; }
+        if (on_air() || voice_key_sending()) { warn(this, "The radio is transmitting. Stop that first."); return false; }
         return true;
     }
     void start(const std::shared_ptr<Task>& t) {
@@ -1558,6 +1560,8 @@ void open_rig_panel(App* app) {
     new RigPanel(app, kind, model, power);
 }
 void close_rig_panel() { if (g_win) { g_win->finish(); if (g_win->hwnd) DestroyWindow(g_win->hwnd); } }
+bool rig_panel_busy() { return g_win && g_win->working(); }
+bool rig_chosen(App* app, Str& kind, Str& model, int& power) { return chosen(app, kind, model, power); }
 void rig_panel_receive() { if (g_win) g_win->receive_now(); }
 void rig_panel_changed(App* app) {
     if (!g_win) return;

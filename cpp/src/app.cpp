@@ -563,12 +563,12 @@ void App::build_ui() {
     build_radio_panel(g);
     // buttons
     Grid* bt = g->add_grid(14, 0, EW, 2, 1, {0, S(4), 0, 0});
-    bt->hgap = S(6);
+    bt->hgap = S(3);
     int bh = button_h();
     int col = 0;
     auto btn = [&](const Str& t, std::function<void()> fn, bool big = false) {
         HWND b = button(t, fn, big);
-        bt->add(b, 0, col++, button_w(t) + (big ? S(16) : 0), bh + (big ? S(4) : 0), W_);
+        bt->add(b, 0, col++, button_w(t) - S(8) + (big ? S(16) : 0), bh + (big ? S(4) : 0), W_);
     };
     {   // same colour as the other buttons; bold text marks it as the main action
         HWND lb = button("Log QSO  (Enter)", [this]() { save_qso(); });
@@ -582,6 +582,8 @@ void App::build_ui() {
     btn("Tune rig", [this]() { tune_rig(true); });
     btn("Rig Control", [this]() { open_rig_panel(this); });
     rig_btn_ = bt->items.back().hwnd;
+    btn("Voice Key", [this]() { open_voice_key(this); });
+    voice_btn_ = bt->items.back().hwnd;
     bt->col_weight(col, 1);
     qrz_live_ = check("Also send to QRZ", u::get(settings, "qrz_upload_live") == "1",
                       [this]() { live_upload_changed(); });
@@ -1002,7 +1004,7 @@ bool App::pre_translate(MSG& m) {
         return false;
     }
     if (vk == VK_TAB && !k.empty() && !ctrl) { tab_move(k, shift ? -1 : 1); return true; }
-    if (vk == VK_ESCAPE) { if (dropped) return false; clear_form(); return true; }
+    if (vk == VK_ESCAPE) { if (dropped) return false; if (voice_key_stop()) return true; clear_form(); return true; }
     if (vk == VK_F12 || (ctrl && vk == 'S')) { save_qso(); return true; }
     if (vk == VK_F5) { do_lookup(true); return true; }
     if (vk == VK_F6) { map_current(); return true; }
@@ -1261,6 +1263,7 @@ void App::first_run_checks() {
 // ---------------------------------------------------------------- form behaviour
 void App::call_changed() {
     Str val = get("call");
+    if (!val.empty()) voice_key_typed();   // typed, or taken from a spot
     Str up = u::replace_all(u::replace_all(u::upper(val), " ", ""), ";", ",");
     if (up != val) {
         HWND e = fld["call"];
@@ -2977,6 +2980,7 @@ static const int RIG_RETRY_DELAY_MS = 5000;
 void App::color_rig_label(COLORREF bg, COLORREF fg) { color(rig_lbl_, fg, bg); }
 
 void App::stop_rig() {
+    voice_key_receive();
     rig_panel_receive();
     rig_gen_++;
     if (rig_stop_) {
@@ -3001,8 +3005,9 @@ void App::stop_rig() {
 }
 
 void App::start_rig() {
-    if (rig_left_alone()) close_rig_panel();   // WSJT-X has the radio
+    if (rig_left_alone()) { close_voice_key(); close_rig_panel(); }   // WSJT-X has the radio
     ui::enable(rig_btn_, !rig_left_alone());
+    ui::enable(voice_btn_, !rig_left_alone());
     stop_rig();
     rig_panel_changed(this);
     Str kind = u::get(settings, "rig_type", "none");
@@ -3240,7 +3245,8 @@ void App::tune_to(double mhz, const Str& mode) {
         tune_rig(!mode.empty());
     } else status(u::fmt("Freq set to %.4f MHz (no rig connected)", mhz));
 }
-void App::rig_update(double mhz, const Str& mode) {
+void App::rig_update(double mhz, const Str& mode0) {
+    const Str mode = voice_key_mode(mode0);
     rig_last_ = std::make_pair(mhz, mode);
     if (u::mono_seconds() < rig_hold_) return;   // still changing to a spot
     if (GetFocus() == fld["freq"]) return;   // user is typing a frequency
@@ -3475,6 +3481,7 @@ void App::on_exit() {
             if (!ui::ask(this, "The shutdown backup failed:\n" + ui::text(status_) + "\n\nExit anyway?")) return;
         }
     }
+    close_voice_key();
     close_rig_panel();
     if (rig_stop_) { rig_stop_->store(true); if (rig_cv_) rig_cv_->notify_all(); }
     rig_gen_++;

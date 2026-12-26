@@ -721,6 +721,58 @@ void RigCommands::ptt(Rig& r, bool on) const {
     else if (kind == "rigctld") r.raw(on ? "T 1" : "T 0");
     else r.raw(Str("rig.set_ptt|int|") + (on ? "1" : "0"));
 }
+static Str bare(const Str& mode) { return u::ends(mode, "-D") ? mode.substr(0, mode.size() - 2) : mode; }
+bool RigCommands::voice_mode(const Str& mode) const {
+    static const std::set<Str> V = {"LSB", "USB", "SSB", "AM", "FM", "FMN", "FM-N", "NFM", "PKTLSB", "PKTUSB", "PKTFM", "DIG", "PKT"};
+    Str b = bare(u::upper(mode));
+    return V.count(b) || (kind == "flrig" && (u::contains(b, "SB") || u::contains(b, "DATA") || u::contains(b, "DIG") || u::contains(b, "PKT") || u::contains(b, "FM")));
+}
+bool RigCommands::needs_data(const Str& mode) const {
+    static const std::set<Str> V = {"LSB", "USB", "AM", "FM"};
+    if (!V.count(mode)) return false;   // it is one already
+    if (kind == "kenwood") return !u::contains(model, "Elecraft");
+    if (kind == "yaesu" || kind == "rigctld") return mode != "AM";
+    return kind == "icom" || (kind == "flrig" && u::ends(mode, "SB"));
+}
+void RigCommands::computer_sound(Rig& r, const Str& mode, int filter, bool on) const {
+    if (kind == "kenwood") { try { r.raw(on ? "DA1;" : "DA0;", false); } catch (CatError&) { if (!on) throw; } return; }
+    if (!on) { set_mode(r, mode, filter); return; }
+    try {
+        if (kind == "rigctld") set_mode(r, "PKT" + mode, 0);
+        else if (kind == "flrig") {   // each radio has its own names there
+            const char x = mode[0];
+            for (auto& m : u::split(r.raw("rig.get_modes"), ',', true)) {
+                Str n = u::upper(u::trim(m));
+                static const std::vector<Str> U = {"USB-D", "USB-D1", "DATA-U", "DATA-USB", "PKT-U", "PKTUSB", "PSK-U", "DIGU", "D-USB", "USB-DATA"}, L = {"LSB-D", "LSB-D1", "DATA-L", "DATA-LSB", "PKT-L", "PKTLSB", "PSK-L", "DIGL", "D-LSB", "LSB-DATA"};
+                auto& v = x == 'U' ? U : L;
+                if (std::find(v.begin(), v.end(), n) != v.end()) { set_mode(r, u::trim(m), 0); return; }
+            }
+        } else set_mode(r, mode + "-D", filter);
+    } catch (CatError& e) {
+        if (!u::contains(e.what(), "NG") && !u::contains(e.what(), "refused") && !u::contains(e.what(), "has no mode")) throw;   // an older radio without data modes: as it is
+    }
+}
+static const RigItem* input_item(const std::vector<RigItem>& items, bool data) {
+    for (auto& it : items)
+        if (data ? it.name == "Input with data mode on" || it.name == "Input with data mode 1" : it.name == "Input with data mode off") return &it;
+    return nullptr;
+}
+Str RigCommands::sound_item(bool data) const { auto* it = input_item(items, data); return it ? it->name : ""; }
+Str RigCommands::sound_input(Rig& r, bool data) const {
+    auto* it = input_item(items, data);
+    if (!it) return "";
+    try {
+        auto v = read(r, *it);
+        int same = 0;
+        Str t;
+        if (v) for (auto& c : it->choices) if (c.first == v->n) { same++; t = c.second; }
+        return same == 1 ? t : "";
+    } catch (CatError&) { return ""; }
+}
+void RigCommands::send_sound(Rig& r, bool on) const {
+    if (on && kind == "kenwood" && (u::contains(model, "590") || u::contains(model, "890") || u::contains(model, "990") || u::contains(model, "480"))) r.raw("TX1;", false);   // TX; would send the microphone
+    else ptt(r, on);
+}
 void RigCommands::tune(Rig& r) const {
     if (kind == "icom") r.raw(Str("\x1C\x01\x02", 3));
     else if (kind == "kenwood") r.raw("AC111;", false);

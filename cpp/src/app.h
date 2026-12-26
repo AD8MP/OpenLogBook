@@ -64,6 +64,7 @@ public:
     void stop_rig();
     std::shared_ptr<Rig> rig_now() { std::lock_guard<std::mutex> g(rig_mx_); return rig_; }
     HWND rig_btn_ = nullptr;             // Rig Control
+    HWND voice_btn_ = nullptr;           // Voice Key
     std::shared_ptr<class PaintBox> s_bar_;   // the S meter
     int s_level_ = 0;                    // 0 (S0) to 120 (S9) to 241 (S9+60dB)
     void show_s_level(int raw);
@@ -297,6 +298,15 @@ void open_rig_panel(App* app);                              // rigpanel.cpp: the
 void close_rig_panel();                                     // back to receive, and gone when this returns
 void rig_panel_changed(App* app);                           // another radio may have been chosen
 void rig_panel_receive();                                   // the connection is about to close: stop transmitting first
+bool rig_panel_busy();                                      // transmitting, or saving or loading settings
+bool rig_chosen(App* app, Str& kind, Str& model, int& power);   // the radio in the settings; false: none
+void open_voice_key(App* app);                              // voicekey.cpp: recorded messages over the radio
+void close_voice_key();                                     // back to receive, and gone when this returns
+void voice_key_receive();                                   // the connection is about to close: stop transmitting first
+void voice_key_typed();                                     // a callsign is being typed: no more repeats
+bool voice_key_stop();                                      // Esc; false: nothing was playing
+bool voice_key_sending();
+Str voice_key_mode(const Str& mode);                        // the radio's mode without the data mode Voice Key chose for a while
 void open_pota_export(App* app);
 void open_sota_export(App* app);
 void open_stats(App* app);

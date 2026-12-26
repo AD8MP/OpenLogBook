@@ -25,7 +25,7 @@ Close OpenLogBook and run the new installer, or replace the program files with t
 
 ## Features
 - Callsign lookup: offline FCC, Canadian and country lists, QRZ.com, HamQTH
-- Radio control: Icom, Kenwood, Yaesu, Elecraft and others, flrig, rigctld; the Rig Control window shows and sets all the radio allows
+- Radio control: Icom, Kenwood, Yaesu, Elecraft and others, flrig, rigctld; the Rig Control window shows and sets all the radio allows; Voice Key plays recorded messages over the radio
 - DX spots, POTA, SOTA, WWFF and Tiles on the Air, WSJT-X and JTDX
 - Maps, awards, statistics, QSL cards, eQSL.cc and QRZ Logbook
 - ADIF import and export, automatic backups, one log shared on a local network

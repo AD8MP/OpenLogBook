@@ -43,6 +43,13 @@ public:
     Str hint(const RigItem& it) const;
 
     void ptt(Rig& r, bool on) const;
+    // Voice Key: sound of the computer over the radio
+    bool voice_mode(const Str& mode) const;       // SSB, AM or FM, also as a data mode
+    bool needs_data(const Str& mode) const;       // the computer's sound goes out in the data mode that belongs to it
+    void computer_sound(Rig& r, const Str& mode, int filter, bool on) const;   // to that data mode, or back to mode
+    Str sound_input(Rig& r, bool data) const;     // which inputs the radio's menu sends, as "MIC and USB"; empty: not known
+    Str sound_item(bool data) const;              // the name of that menu item
+    void send_sound(Rig& r, bool on) const;       // ptt for the computer's sound
     void tune(Rig& r) const;
     void send_cw(Rig& r, const Str& text) const;  // empty: stop
     void power_off(Rig& r) const;

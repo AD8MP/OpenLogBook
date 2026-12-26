@@ -151,6 +151,45 @@ Many Icom radios can send recorded messages, such as a CQ call. The recording is
 ## With WSJT-X
 WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window stops transmitting and closes, and the button is grey until you turn the link off.
 
+# Voice Key
+The **Voice Key** button, next to **Rig Control**, opens a window with ten messages, such as a CQ call. You record them with a microphone connected to the computer, and the computer plays them over the radio. Each message can last two minutes.
+## Before the first time
+1. **Microphone:** choose the one you speak into. **Microphone** or **Line** of a **USB Audio** device is often the radio's receiver, not a microphone.
+2. **To the radio:** choose the sound output that goes to the radio. For a radio with a USB cable it is usually called **USB Audio CODEC** or **USB Audio Device**. OpenLogBook suggests one if it finds it.
+3. **Listen on:** choose the speaker or headphones to check a recording with.
+4. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to the radio** to the left.
+## Recording
+1. Press **Record** beside a message and speak. The bar at the bottom shows how loud you are: it should move well, but not turn red.
+2. Press **Stop**. After two minutes it stops by itself.
+3. Type a short description in the box between the buttons.
+4. Press **Listen** to hear it on the computer. This does not transmit.
+
+- Recording again replaces the old recording, after a question. **Recordings > Delete a recording** empties one.
+- The recordings are ordinary WAV files in the **Voice Key** folder of your data folder. **Recordings > Open the folder with the recordings** shows it. A 16-bit WAV file of your own works too when you give it the name of a message, such as **Message 3.wav**.
+## Playing over the radio
+Press **Play** in front of a message. The bar turns red and says **ON THE AIR** until it ends.
+
+- The radio must be connected, and in SSB, AM or FM. In CW nothing is sent.
+- For the message, OpenLogBook changes the radio to the data mode of the same sideband: USB to USB-D, LSB to LSB-D. Afterwards it goes back, so your hand microphone works again.
+- To end it, press **Stop** or **Esc**. Closing the window ends it as well, and so does turning the radio to another frequency.
+- **Play** of another message ends the present one and starts that one.
+- With no radio connection chosen in the settings, OpenLogBook only plays the sound. An interface that keys the radio by itself (VOX), such as a SignaLink, works that way.
+## Repeating
+Tick **Repeat** and choose the **Pause** before you press **Play**. The message is then sent again and again with 3, 5 or 10 seconds in between, in which you hear the band in the normal voice mode. It ends when you:
+
+- press **Stop** or **Esc**
+- type a callsign in the main window. The message that is on the air is still finished
+- press the PTT of the radio during a pause. Some radios do not tell the computer about it: use **Stop** with those
+- change the frequency or the mode
+
+In any case it ends 10 minutes after you pressed **Play**.
+## When there is a problem
+- **It transmits, but nobody hears you:** look at **To the radio** and at **Volume to the radio**, then at the radio's menu. For Icom, **DATA MOD** in **SET > Connectors > MOD Input** must be **USB**, and **USB MOD Level** sets how strong it is.
+- **The recording is silent:** choose another microphone, and look in Windows at **Settings > Privacy & security > Microphone** whether desktop apps may use it.
+- **The connection to the radio breaks while sending:** OpenLogBook keeps trying to put the radio back to receive. If it says that the radio does not answer, stop it at the radio.
+## With WSJT-X
+WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window closes, and the button is grey until you turn the link off.
+
 # Offline data
 The **Data** menu downloads free public lists, so OpenLogBook can look up stations without the internet:
 
@@ -271,6 +310,7 @@ Type the frequency in MHz, for example 14.250, and the band is set for you. If y
 @QRZ.com page | Opens the station's page in your web browser.
 @Tune rig | Sends the frequency and mode in the form to the radio.
 @Rig Control | Opens the window with everything your radio lets the computer read and set. Grey while the WSJT-X link is on.
+@Voice Key | Records messages with a microphone of the computer and plays them over the radio. Grey while the WSJT-X link is on.
 @Also send to QRZ | When ticked, each new contact is also sent to your QRZ Logbook.
 
 # The New Contact boxes
