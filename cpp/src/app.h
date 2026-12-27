@@ -13,7 +13,6 @@ struct Spot;
 struct SpotFound;
 struct SpotView;
 
-Str fmt_freq(const Str& f);
 bool is_confirmed(const Row& q);
 extern const StrVec US_STATES;
 struct ContestDate { Str name, file; int64_t start = 0, end = 0; Str due; };   // start 0: no dates, and due says why
@@ -176,6 +175,9 @@ private:
     void tick();
     void call_changed();
     void freq_changed();
+    Str freq_exact_;                     // MHz: what the Freq box shows, before rounding
+    void read_shown();                   // settings -> u::shown
+    void set_shown(const Str& key, const Str& value);   // View > Date pattern, View > Frequency
     void band_selected();
     void mode_changed();
     void grid_changed();

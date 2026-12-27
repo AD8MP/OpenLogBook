@@ -27,6 +27,7 @@ Str spot_freq_text(double mhz);                       // MHz for the Freq box: 1
 class App;
 struct SpotView {
     virtual ~SpotView() {}
+    virtual void units_changed() = 0;   // the frequencies are shown another way
     virtual void front() = 0;
     virtual bool enter(HWND focus) = 0;   // Enter key: true if the list had the focus and took it
     virtual void close_view() {}

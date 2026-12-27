@@ -356,7 +356,7 @@ private:
         if (radio_ <= 0) { set_text(info_, "Click a band to tune the radio."); return; }
         auto k = allowed(radio_);
         Str b = freq_to_band(radio_);
-        Str t = u::fmt("Radio %.4f MHz", radio_) + (b.empty() ? "" : " (" + b + ")") + "  -  ";
+        Str t = "Radio " + freq_text(radio_) + " " + freq_unit() + (b.empty() ? "" : " (" + b + ")") + "  -  ";
         t += k ? Str(class_name(my_class())) + ": " + kind_name(*k) : "outside " + Str(class_name(my_class())) + " privileges";
         set_text(info_, t);
         if (k) uncolor(info_);
@@ -441,7 +441,7 @@ private:
                 REAL x = fx(f);
                 g.DrawLine(&tick, x, ty - S(1), x, ty + S(3));
                 if (single || nt % 2 == 0) {
-                    Str t = step < 0.1 ? u::fmt("%.3f", f) : step < 1 ? u::fmt("%.1f", f) : u::fmt("%.0f", f);
+                    Str t = u::shown.khz ? u::fmt("%.0f", f * 1000) : step < 0.1 ? u::fmt("%.3f", f) : step < 1 ? u::fmt("%.1f", f) : u::fmt("%.0f", f);
                     RectF tr(x - S(30), ty + S(2), (REAL)S(60), (REAL)S(12));
                     g.DrawString(u::W(t).c_str(), -1, &small, tr, &ctr, &grey);
                 }
@@ -502,14 +502,14 @@ private:
     }
     void hover(int x, int y) {
         if (const Spot* s = spot_at(x, y)) {
-            set_text(info_, s->call + u::fmt("  %.1f kHz ", s->mhz * 1000) + (s->mode.empty() ? s->raw_mode : s->mode) + "  " +
+            set_text(info_, s->call + "  " + freq_text(s->mhz) + " " + freq_unit() + " " + (s->mode.empty() ? s->raw_mode : s->mode) + "  " +
                                 (s->type == "DX" ? s->comment : s->type + " " + s->ref));
             uncolor(info_);
             return;
         }
         if (auto f = freq_at(x, y)) {
             auto k = allowed(*f);
-            set_text(info_, u::fmt("%.4f MHz  -  ", *f) + (k ? Str(class_name(my_class())) + ": " + kind_name(*k) : "outside your privileges") +
+            set_text(info_, freq_text(*f) + " " + freq_unit() + "  -  " + (k ? Str(class_name(my_class())) + ": " + kind_name(*k) : "outside your privileges") +
                                 "  (click to tune)");
             if (k) uncolor(info_);
             else color(info_, RGB(0xc6, 0x28, 0x28));
@@ -520,7 +520,7 @@ private:
     void clicked(int x, int y) {
         if (const Spot* s = spot_at(x, y)) { Spot copy = *s; app_->use_spot(copy); return; }
         if (auto f = freq_at(x, y)) {
-            if (!allowed(*f)) app_->status(u::fmt("%.4f MHz is outside ", *f) + class_name(my_class()) + " privileges");
+            if (!allowed(*f)) app_->status(freq_text(*f) + " " + freq_unit() + " is outside " + class_name(my_class()) + " privileges");
             app_->tune_to(*f);
             radio_ = *f;
             box_.redraw();

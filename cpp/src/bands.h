@@ -40,7 +40,23 @@ Str parse_adif_latlon(const Str& text);    // "" if not parseable, else decimal 
 Str base_call(const Str& call);   // VE3/W1ABC/P -> W1ABC
 extern const std::set<Str> PORTABLE_SUFFIXES;
 bool call_valid(const Str& call);
-Str fmt_date(const Str& d);       // 20261222 -> 2026-12-22
+Str fmt_date(const Str& d);       // 20261222 -> 2026-12-22, 12/22/2026 or 22/12/2026 (View > Date pattern)
+Str fmt_stamp(const Str& s);      // "2026-12-22 18:00..." with its date as chosen; anything else as it is
+Str date_hint();                  // YYYY-MM-DD, MM/DD/YYYY or DD/MM/YYYY
+Str date_example();               // 31 January 2026 in the chosen pattern
 Str fmt_time(const Str& t);       // 160500 -> 16:05
-Str parse_date(const Str& s);     // "" if invalid
+Str parse_date(const Str& s);     // YYYYMMDD, YYYY-MM-DD or the chosen pattern -> YYYYMMDD; "" if invalid
+// ---------- frequencies as shown (View > Frequency); the log keeps MHz ----------
+Str freq_unit();                                      // MHz or kHz
+Str freq_text(double mhz);                            // 14.074 -> 14.074 or 14074.0
+Str fmt_freq(const Str& mhz);                         // the same for the text the log keeps
+Str freq_typed(const Str& t, const Str& was = "");    // what is typed -> MHz; `was` (MHz) again if it is only shown rounded
+Str freq_kept(const Str& mhz);                        // to 1 kHz, or as fine as it is shown
+Str freq_whole(const Str& mhz);                       // in the chosen unit, not rounded
+Str mhz_text(double mhz);                             // 14.06 -> 14.060, 14.0605 -> 14.0605
+// a field of a contact: its title, and its value as shown and as typed
+bool is_date_field(const Str& col);
+bool is_freq_field(const Str& col);
+Str field_label(const Str& col, const Str& label);    // "Freq (MHz)" -> "Freq (kHz)"
+Str field_shown(const Str& col, const Str& v);
 Str parse_time(const Str& s);

@@ -246,7 +246,18 @@ bool call_valid(const Str& call) {
     static const std::regex re(R"(^[A-Z0-9]{1,4}/?[A-Z0-9]*\d[A-Z0-9]*[A-Z](/[A-Z0-9]+)*$|^[A-Z0-9]+(/[A-Z0-9]+)+$)");
     return std::regex_match(call, re);
 }
-Str fmt_date(const Str& d) { return d.size() == 8 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) : d; }
+Str fmt_date(const Str& d) {
+    if (d.size() != 8 || !u::is_digits(d)) return d;
+    const Str y = d.substr(0, 4), m = d.substr(4, 2), dd = d.substr(6, 2);
+    return u::shown.date == 'M' ? m + "/" + dd + "/" + y : u::shown.date == 'D' ? dd + "/" + m + "/" + y : y + "-" + m + "-" + dd;
+}
+Str fmt_stamp(const Str& s) {
+    if (s.size() < 10 || s[4] != '-' || s[7] != '-') return s;
+    const Str d = s.substr(0, 4) + s.substr(5, 2) + s.substr(8, 2);
+    return u::is_digits(d) ? fmt_date(d) + s.substr(10) : s;
+}
+Str date_hint() { return u::shown.date == 'M' ? "MM/DD/YYYY" : u::shown.date == 'D' ? "DD/MM/YYYY" : "YYYY-MM-DD"; }
+Str date_example() { return fmt_date("20260131"); }
 Str fmt_time(const Str& t) { return t.size() >= 4 ? t.substr(0, 2) + ":" + t.substr(2, 2) : t; }
 static Str digits_only(const Str& s) {
     Str o;
@@ -255,7 +266,23 @@ static Str digits_only(const Str& s) {
 }
 Str parse_date(const Str& s) {
     Str d = digits_only(s);
+    StrVec part{""};   // 1/5/2026: the zeros may be left out between separators
+    for (char c : u::trim(s)) {
+        if (c >= '0' && c <= '9') part.back() += c;
+        else if (!part.back().empty()) part.push_back("");
+    }
+    if (part.back().empty()) part.pop_back();
+    if (part.size() == 3 && part[0].size() <= 4 && part[1].size() <= 2) {
+        auto two = [](const Str& x) { return x.size() == 1 ? "0" + x : x; };
+        if (part[0].size() == 4 && part[2].size() <= 2) d = part[0] + two(part[1]) + two(part[2]);
+        else if (part[0].size() <= 2 && part[2].size() == 4) d = two(part[0]) + two(part[1]) + part[2];
+    }
     if (d.size() != 8) return "";
+    // the year is last when the middle is a century (19, 20): no month is that high, so the two never mix
+    if (d.substr(4, 2) == "19" || d.substr(4, 2) == "20") {
+        if (u::shown.date == 'Y') return "";   // month or day first? Not known
+        d = d.substr(4) + (u::shown.date == 'M' ? d.substr(0, 4) : d.substr(2, 2) + d.substr(0, 2));
+    }
     int y = std::stoi(d.substr(0, 4)), m = std::stoi(d.substr(4, 2)), dd = std::stoi(d.substr(6, 2));
     static const int ml[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     if (y < 1 || m < 1 || m > 12 || dd < 1) return "";
@@ -270,3 +297,45 @@ Str parse_time(const Str& s) {
     if (std::stoi(d.substr(0, 2)) > 23 || std::stoi(d.substr(2, 2)) > 59 || std::stoi(d.substr(4, 2)) > 59) return "";
     return d;
 }
+
+// ---------- frequencies as shown ----------
+Str freq_unit() { return u::shown.khz ? "kHz" : "MHz"; }
+Str freq_text(double mhz) { return u::fmt("%.*f", u::shown.dec, u::shown.khz ? mhz * 1000 : mhz); }
+Str mhz_text(double mhz) {
+    Str s = u::fmt("%.6f", mhz);
+    while (s.size() > 4 && s.back() == '0' && s[s.size() - 4] != '.') s.pop_back();
+    return s;
+}
+Str fmt_freq(const Str& f) {
+    if (u::trim(f).empty()) return "";
+    auto v = u::to_double(u::trim(f));
+    return v ? freq_text(*v) : f;
+}
+Str freq_typed(const Str& text, const Str& was) {
+    const Str t = u::trim(text);
+    if (t.empty()) return "";
+    if (!was.empty() && t == fmt_freq(was)) return was;
+    auto v = u::to_double(t);
+    if (!v) return t;
+    // the other unit is understood too, when only that gives an amateur band: 14074 with MHz chosen, 14.074 with kHz
+    const double own = u::shown.khz ? *v / 1000 : *v, other = u::shown.khz ? *v : *v / 1000;
+    return mhz_text(freq_to_band(own).empty() && !freq_to_band(other).empty() ? other : own);
+}
+Str freq_kept(const Str& mhz) {
+    auto v = u::to_double(u::trim(mhz));
+    return v ? mhz_text(u::to_double(u::fmt("%.*f", u::shown.khz ? 3 + u::shown.dec : 3, *v)).value_or(*v)) : mhz;
+}
+Str freq_whole(const Str& mhz) {
+    auto v = u::to_double(u::trim(mhz));
+    if (!v || !u::shown.khz) return mhz;
+    Str s = u::fmt("%.3f", *v * 1000);
+    while (s.back() == '0' && s[s.size() - 2] != '.') s.pop_back();
+    return s;
+}
+bool is_date_field(const Str& c) {
+    static const std::set<Str> v = {"qso_date", "qso_date_off", "qslsdate", "qslrdate", "qrzcom_qso_upload_date"};
+    return v.count(c) > 0;
+}
+bool is_freq_field(const Str& c) { return c == "freq" || c == "freq_rx"; }
+Str field_label(const Str& col, const Str& label) { return is_freq_field(col) ? u::replace_all(label, "(MHz)", "(" + freq_unit() + ")") : label; }
+Str field_shown(const Str& col, const Str& v) { return is_date_field(col) ? fmt_date(v) : is_freq_field(col) ? fmt_freq(v) : v; }

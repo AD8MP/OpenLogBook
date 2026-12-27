@@ -117,13 +117,13 @@ public:
             for (size_t i = 0; i < fields.size(); i++) {
                 int r = (int)i / 2, c = (int)i % 2;
                 if (!fields[i]) continue;
-                add_label(this, pg, r, c * 2, fields[i]->label, E_, nullptr, {c ? S(8) : 0, 0, S(4), 0});
-                HWND e = edit(u::get(q_, fields[i]->col), Str(fields[i]->col) == "call" ? ES_UPPERCASE : 0);
+                add_label(this, pg, r, c * 2, field_label(fields[i]->col, fields[i]->label), E_, nullptr, {c ? S(8) : 0, 0, S(4), 0});
+                HWND e = edit(field_shown(fields[i]->col, u::get(q_, fields[i]->col)), Str(fields[i]->col) == "call" ? ES_UPPERCASE : 0);
                 vars_[fields[i]->col] = e;
                 pg->add(e, r, c * 2 + 1, edit_w(30), edit_h(), EW);
             }
         }
-        HWND h = label("Dates are YYYYMMDD, times HHMMSS (UTC). Mode/submode use ADIF names (e.g. MFSK / FT4).", f_small);
+        HWND h = label("Dates are " + date_hint() + ", times HHMMSS (UTC). Mode/submode use ADIF names (e.g. MFSK / FT4).", f_small);
         color(h, GREY);
         root.add(h, 2, 0, S(600), line_h(f_small) + S(4), EW, 1, 1, {S(2), S(4), 0, 0});
         Grid* b = root.add_grid(3, 0, EW, 1, 1, {0, S(8), 0, 0});
@@ -153,7 +153,13 @@ private:
     std::map<Str, HWND> vars_, texts_;
     Row values() {
         Row d;
-        for (auto& [k, h] : vars_) d[k] = u::trim(text(h));
+        for (auto& [k, h] : vars_) {   // as the log keeps them; what was not touched stays exactly as it was
+            Str t = u::trim(text(h));
+            const Str was = u::get(q_, k);
+            if (is_date_field(k)) t = t == field_shown(k, was) ? was : parse_date(t).empty() ? t : parse_date(t);
+            else if (is_freq_field(k)) t = freq_typed(t, was);
+            d[k] = t;
+        }
         for (auto& [k, h] : texts_) d[k] = u::trim(u::replace_all(text(h), "\r\n", "\n"));
         if (!u::get(d, "freq").empty() && u::get(d, "band").empty()) d["band"] = freq_to_band(d["freq"]);
         return d;
@@ -161,7 +167,7 @@ private:
     bool save(bool close_after) {
         Row d = values();
         if (u::get(d, "call").empty() || parse_date(u::get(d, "qso_date")).empty() || parse_time(u::get(d, "time_on")).empty()) {
-            warn(this, "Call, a valid date (YYYYMMDD) and time on (HHMM[SS]) are required.");
+            warn(this, "Call, a valid date (" + date_hint() + ") and time on (HHMM[SS]) are required.");
             return false;
         }
         d["qso_date"] = parse_date(d["qso_date"]);
@@ -742,7 +748,7 @@ private:
             RigReading r;
             try { r = rig->read(); } catch (...) { rig->close(); throw; }
             rig->close();
-            Str txt = u::fmt("OK: %.6f MHz  ", r.mhz) + r.mode;
+            Str txt = "OK: " + freq_text(r.mhz) + " " + freq_unit() + "  " + r.mode;
             if (r.power) txt += "  set " + std::to_string(*r.power) + " W";
             auto& m = r.meters;
             if (m.has_tx) txt += m.tx ? "  TX" : "  RX";
@@ -828,7 +834,7 @@ private:
         HWND kl = label("backups (older ones are deleted automatically)", nullptr, SS_CENTERIMAGE);
         kf->add(kl, 0, 2, text_w("backups (older ones are deleted automatically)") + S(4), edit_h(), W_, 1, 1, {S(8), 0, 0, 0});
         add_label(this, p, 6, 0, "Last backup");
-        Str lb = u::get(s_, "last_backup");
+        Str lb = fmt_stamp(u::get(s_, "last_backup"));
         bk_last_ = label(lb.empty() ? "never" : lb, nullptr, SS_CENTERIMAGE);
         p->add(bk_last_, 6, 1, S(400), edit_h(), W_, 2, 1, {0, S(6), 0, S(6)});
         Grid* bf = p->add_grid(7, 1, W_, 2, 1, {0, S(10), 0, 0});
@@ -859,7 +865,7 @@ private:
         Settings b = backup_settings();
         for (auto& [k, v] : b) app_->settings[k] = v;
         app_->log->set_settings(b);
-        if (app_->auto_backup("manual", true)) set_text(bk_last_, u::get(app_->settings, "last_backup"));
+        if (app_->auto_backup("manual", true)) set_text(bk_last_, fmt_stamp(u::get(app_->settings, "last_backup")));
     }
     // ---------------------------------------------------------------- tab order page
     void build_tab_order(Grid* p) {
@@ -1386,7 +1392,7 @@ public:
         static const std::set<Str> skip_cols = {"id", "call", "qso_date", "time_on", "qrzcom_qso_upload_status",
                                                 "qrzcom_qso_upload_date", "qrz_logid", "notes", "comment"};
         std::vector<std::pair<Str, Str>> fields;
-        for (auto& f : QSO_FIELDS) if (!skip_cols.count(f.col)) fields.push_back({f.label, f.col});
+        for (auto& f : QSO_FIELDS) if (!skip_cols.count(f.col)) fields.push_back({field_label(f.col, f.label), f.col});
         std::sort(fields.begin(), fields.end(), [](auto& a, auto& b) { return u::lower(a.first) < u::lower(b.first); });
         for (auto& [lab, col] : fields) targets_.push_back({lab + "  [" + col + "]", col});
         root.margin = S(10);
@@ -1607,10 +1613,10 @@ public:
         add_label(this, &root, 1, 0, "Format", E_, nullptr, {0, S(4), S(8), S(4)});
         fmt_ = combo({"SOTA CSV V2 (sotadata upload)", "ADIF (MY_SOTA_REF / SOTA_REF)"}, false, "SOTA CSV V2 (sotadata upload)");
         root.add(fmt_, 1, 1, edit_w(34) + S(18), edit_h(), W_, 1, 1, {0, S(4), 0, S(4)});
-        add_label(this, &root, 2, 0, "From date (YYYY-MM-DD)", E_, nullptr, {0, S(4), S(8), S(4)});
+        add_label(this, &root, 2, 0, "From date (" + date_hint() + ")", E_, nullptr, {0, S(4), S(8), S(4)});
         from_ = edit();
         root.add(from_, 2, 1, edit_w(14), edit_h(), W_, 1, 1, {0, S(4), 0, S(4)});
-        add_label(this, &root, 3, 0, "To date (YYYY-MM-DD)", E_, nullptr, {0, S(4), S(8), S(4)});
+        add_label(this, &root, 3, 0, "To date (" + date_hint() + ")", E_, nullptr, {0, S(4), S(8), S(4)});
         to_ = edit();
         root.add(to_, 3, 1, edit_w(14), edit_h(), W_, 1, 1, {0, S(4), 0, S(4)});
         on_command(from_, [this](int code) { if (code == EN_CHANGE) count(); });
@@ -1631,7 +1637,8 @@ private:
     std::vector<Row> selected() {
         Str rl = combo_text(role_);
         Str role = rl == "Activator (my summit)" ? "activator" : rl == "Chaser (their summit)" ? "chaser" : "all";
-        Str a = u::trim(u::replace_all(text(from_), "-", "")), b = u::trim(u::replace_all(text(to_), "-", ""));
+        auto day = [](HWND h) { const Str t = text(h), d = parse_date(t); return d.empty() ? u::trim(u::replace_all(t, "-", "")) : d; };
+        Str a = day(from_), b = day(to_);
         std::vector<Row> qs;
         for (auto& q : app_->log->conn.query("SELECT * FROM qso")) {
             Str d = u::get(q, "qso_date");

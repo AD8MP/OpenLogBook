@@ -247,12 +247,12 @@ public:
         dt->add(label("to", nullptr, SS_CENTERIMAGE), 0, 1, text_w("to") + S(2), edit_h(), W_);
         to_ = edit();
         dt->add(to_, 0, 2, edit_w(11), edit_h(), W_);
-        HWND dh = label("YYYY-MM-DD, UTC; leave empty for no limit", f_small, SS_CENTERIMAGE);
+        HWND dh = label(date_hint() + ", UTC; leave empty for no limit", f_small, SS_CENTERIMAGE);
         color(dh, GREY);
-        dt->add(dh, 0, 3, text_w("YYYY-MM-DD, UTC; leave empty for no limit", f_small) + S(4), edit_h(), W_);
+        dt->add(dh, 0, 3, text_w(date_hint() + ", UTC; leave empty for no limit", f_small) + S(4), edit_h(), W_);
         for (HWND h : {from_, to_}) on_command(h, [this](int code) { if (code == EN_CHANGE) preview(); });
         lab(r, "Field");
-        for (auto& f : QSO_FIELDS) fields_.push_back({f.label + "  (" + f.col + ")", f.col});
+        for (auto& f : QSO_FIELDS) fields_.push_back({field_label(f.col, f.label) + "  (" + f.col + ")", f.col});
         std::stable_sort(fields_.begin(), fields_.end(), [](auto& a, auto& b) { return u::lower(a.first) < u::lower(b.first); });
         StrVec names;
         for (auto& f : fields_) names.push_back(f.first);
@@ -332,10 +332,10 @@ private:
         return "";
     }
     Str col_label() {
-        for (auto& f : QSO_FIELDS) if (f.col == col()) return f.label;
+        for (auto& f : QSO_FIELDS) if (f.col == col()) return field_label(f.col, f.label);
         return col();
     }
-    static bool is_time_col(const Str& c) { return c == "qso_date" || c == "time_on" || c == "time_off"; }
+    static bool is_time_col(const Str& c) { return is_date_field(c) || c == "time_on" || c == "time_off"; }
     Mode mode() {
         if (SendMessageW(find_r_, BM_GETCHECK, 0, 0) == BST_CHECKED) return FIND;
         return SendMessageW(append_, BM_GETCHECK, 0, 0) == BST_CHECKED ? APPEND : REPLACE;
@@ -373,7 +373,7 @@ private:
         if (c != cache_col_) {
             cache_.clear();
             for (auto& r : app_->log->conn.query("SELECT id, " + sql_quote_ident(c) + " AS v FROM qso"))
-                cache_[u::to_int(r["id"]).value_or(0)] = r["v"];
+                cache_[u::to_int(r["id"]).value_or(0)] = is_freq_field(c) ? freq_whole(r["v"]) : r["v"];
             cache_col_ = c;
         }
         return cache_;
@@ -418,8 +418,9 @@ private:
                                     "in capitals).");
         Str msg;
         bool ok = false;
-        if (dates_bad()) msg = "Type the dates as YYYY-MM-DD (or YYYYMMDD), or leave them empty.";
+        if (dates_bad()) msg = "Type the dates as " + date_hint() + " (or YYYYMMDD), or leave them empty.";
         else if (ids().empty()) msg = date_box(from_).empty() && date_box(to_).empty() ? "No contacts are chosen." : "No chosen contact is between those dates.";
+        else if (m == APPEND && (is_time_col(c) || is_freq_field(c))) msg = "Text can't be added to dates, times and frequencies. Use Replace with.";
         else if (m == APPEND && v.empty()) msg = "Type the text to add.";
         else if (m == FIND && is_time_col(c)) msg = "Find and replace can't be used on dates and times. Use Replace with.";
         else if (m == FIND && text(find_).empty() && v.empty()) msg = "Type what to put in the empty fields.";
@@ -434,7 +435,11 @@ private:
                 msg = u::commas((long long)list.size()) + " contact" + (list.size() == 1 ? "" : "s") + " will have " + col_label() +
                       (m == APPEND ? " added to." : m == FIND ? (text(find_).empty() ? " filled in." : " changed.") : v.empty() ? " emptied." : " replaced.");
                 if (auto q = app_->log->get_qso(list[0])) {
-                    Str old = u::get(*q, c), now = result(old);
+                    Str old = u::get(*q, c);
+                    if (is_freq_field(c)) old = freq_whole(old);
+                    if (is_date_field(c)) old = fmt_date(old);
+                    Str now = result(old);
+                    if (is_date_field(c) && !parse_date(now).empty()) now = fmt_date(parse_date(now));
                     if (c == "call") now = u::upper(now);
                     msg += "\nFor example " + u::get(*q, "call") + " " + fmt_date(u::get(*q, "qso_date")) + ":  \"" + old +
                            "\"  becomes  \"" + now + "\"";
@@ -451,12 +456,15 @@ private:
         Str c = col(), v = text(value_), f = text(find_);
         if (list.empty() || c.empty()) return;
         if (m == FIND && is_time_col(c)) return;
-        if (c == "qso_date" && m == REPLACE && parse_date(v).empty()) { warn(this, "Type a date as YYYYMMDD or YYYY-MM-DD."); return; }
+        if (m == APPEND && (is_time_col(c) || is_freq_field(c))) return;
+        if (is_freq_field(c) && m == REPLACE && !v.empty() && !u::to_double(v)) { warn(this, "Type a frequency in " + freq_unit() + ", for example " + freq_text(14.25) + "."); return; }
+        if (is_date_field(c) && m == REPLACE && parse_date(v).empty() && (c == "qso_date" || !v.empty())) { warn(this, "Type a date as YYYYMMDD or " + date_hint() + "."); return; }
         if ((c == "time_on" || c == "time_off") && m == REPLACE && !v.empty() && parse_time(v).empty()) {
             warn(this, "Type a time as HHMM or HH:MM (UTC).");
             return;
         }
-        if (c == "qso_date") v = parse_date(v);
+        if (is_date_field(c) && m == REPLACE && !parse_date(v).empty()) v = parse_date(v);
+        if (is_freq_field(c) && m == REPLACE) v = freq_typed(v);
         if ((c == "time_on" || c == "time_off") && !v.empty() && m == REPLACE) v = parse_time(v);
         Str what = m != FIND      ? "Change " + col_label()
                    : f.empty()    ? "Put \"" + v + "\" in the empty " + col_label()
@@ -490,10 +498,14 @@ private:
                     auto q = conn->one("SELECT " + sql_quote_ident(c) + " AS v, qrzcom_qso_upload_status AS up FROM qso WHERE id=?", {list[i]});
                     if (!q) continue;
                     Str old = (*q)["v"], now;
+                    const bool mhz = is_freq_field(c) && m != REPLACE;   // changed as it is shown, kept in MHz
+                    if (mhz) old = freq_whole(old);
                     if (m == FIND) now = replace_text(old, f, v, mc, wild);
                     else if (m == APPEND) now = old.empty() ? v : old + (sp && !v.empty() ? " " : "") + v;
                     else now = v;
                     if (now == old) continue;
+                    if (mhz && !now.empty() && !u::to_double(now)) continue;   // no longer a number
+                    if (mhz) now = freq_typed(now);
                     Row upd = {{c, now}};
                     if ((*q)["up"] == "Y" && !qrz_cols.count(c)) upd["qrzcom_qso_upload_status"] = "M";   // changed since upload
                     app->log->update_qso(list[i], upd, conn.get());

@@ -390,7 +390,7 @@ All times and dates are UTC.
 Click in **Time On** or **Time Off** at any moment to set it to the time now.
 
 ## Frequency, band and mode
-Type the frequency in MHz, for example 14.250, and the band is set for you. If you pick a band instead, a usual frequency for that band is filled in. Choosing a mode sets the normal signal report: 59 for voice, 599 for CW.
+Type the frequency, for example 14.250, and the band is set for you. **View > Frequency** chooses megahertz or kilohertz. If you pick a band instead, a usual frequency for that band is filled in. Choosing a mode sets the normal signal report: 59 for voice, 599 for CW.
 
 ## Warnings
 - **DUPE** means you already worked this station today on the same band and mode. You can still log it: OpenLogBook asks first.
@@ -532,8 +532,34 @@ Choose **View > Log columns** to pick the columns the log list shows and their o
 ## Colors
 **View > Color scheme** changes the window colors at once.
 
+## Dates and frequencies
+**View > Date pattern** sets how dates are shown and typed:
+
+@YMD | 2026-12-31
+@MDY | 12/31/2026
+@DMY | 31/12/2026
+
+Typing a date as 20261231 works with all three.
+
+**View > Frequency** sets megahertz or kilohertz, and 1, 2 or 3 decimal places. 14060.5 kHz with 1 decimal place is 14.060 or 14.061 MHz with 3.
+
+- Both apply at once to the New Contact boxes, the log, the DX spots, the maps, the band plan, the edit windows, QSL cards, reports and the CSV export. A window that is already open may need to be opened again.
+- What is in the log does not change. A frequency that is only shown rounded keeps its full value. New contacts are kept to 1 kHz, or finer if you show finer: choose kilohertz to log 14060.5.
+- If you type a frequency in the other unit, it is understood when it is in an amateur band: 14250 or 14.250.
+- ADIF files, POTA, SOTA, WWFF and Tiles logs, QRZ and eQSL uploads, and spots you send keep the form those programs and sites ask for. File names keep 20261231, and **Rig Control** always shows every digit.
+
 ## Finding contacts
-Type in **Search log** to look through callsign, name, town, state, country, grid, band, mode, park, summit, comments and notes. For a date, type it without dashes: 20260704 for one day, or 202607 for the month.
+Type in **Search log** to look through callsign, name, town, state, country, grid, band, mode, park, summit, comments and notes.
+
+To see the contacts of a date, type it there too:
+
+@20261231 | One day, in UTC.
+@20261201-20261231 | From the first date to the last, both included.
+@20261231l | The letter **l** at the end: that day in local time, midnight to midnight, with the summer time of that year. It works after a range too.
+@20261231z | The letter **z**, or nothing: UTC (zulu) time.
+@202612 | The whole month, in UTC.
+
+You can also type a date the way the log shows it, for example 12/31/2026. The line at the right above the log says which dates it found. The list beside the search box narrows the result further.
 
 ## Searching with % and ?
 Every search box takes these two characters: **Search log**, **Find** in the DX spotter and in this guide, the two text boxes on the map, and **Find** in the bulk update once you tick **% and ? match any**.
@@ -588,7 +614,7 @@ Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edi
 
 ## Bulk update
 1. Choose the contacts: the **highlighted** ones, all those **shown** in the log list (after a search or filter), or the **entire log**.
-2. To change only contacts between two dates, fill in **Dates from** and **to** (YYYY-MM-DD, UTC). Leave either empty for no limit.
+2. To change only contacts between two dates, fill in **Dates from** and **to** (UTC). Leave either empty for no limit.
 3. Choose the **field**, for example Comment, Their POTA park or Power.
 4. Choose how to change it (see below), and type the text.
 5. The preview shows how many contacts will change and one of them before and after. Press **Update** and agree to the number of contacts.
@@ -597,7 +623,7 @@ Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edi
 - **Add to the end**: the new text goes after what is there, with or without a space between.
 - **Find and replace**: type the text to **Find** and what to **Replace with**. Every copy of it in the field is changed, and only contacts holding it are touched. Tick **Match case** to find only that exact upper and lower case. Tick **% and ? match any** to use them as in the search boxes: Find US-12?? changes every park number from US-1200 to US-1299. Without the tick they are ordinary characters. Leave Replace with empty to remove the text. Leave **Find** empty to fill in only the contacts where the field is blank, for example to put your rig in every contact that has none. This can't be used on dates and times.
 
-Dates must be YYYYMMDD and times HHMM or HHMMSS. Contacts already uploaded to QRZ are marked as changed. **Edit > Undo** takes the whole bulk update back in one step.
+Type dates as YYYYMMDD or in your date pattern, and times as HHMM or HHMMSS. Contacts already uploaded to QRZ are marked as changed. **Edit > Undo** takes the whole bulk update back in one step.
 
 ## Fill blanks
 **Edit > Fill blanks from the databases** finds what is missing in your log. A field that already holds something is never changed.

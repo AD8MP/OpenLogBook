@@ -1260,8 +1260,8 @@ private:
         w.root.margin = S(10);
         w.root.vgap = S(6);
         w.root.col_weight(0, 1);
-        auto at = [](const RigSnapshot& s) { return u::fmt("%.4f MHz ", s.mhz) + s.mode; };
-        w.root.add(w.label("Saved " + file.saved + " on " + at(file) + ". The radio is on " + at(now) + "."), 0, 0, S(600), line_h(), EW);
+        auto at = [](const RigSnapshot& s) { return freq_text(s.mhz) + " " + freq_unit() + " " + s.mode; };
+        w.root.add(w.label("Saved " + fmt_stamp(file.saved) + " on " + at(file) + ". The radio is on " + at(now) + "."), 0, 0, S(600), line_h(), EW);
         w.root.add(w.label("Only what has an x is loaded. Click the x or press the space bar to change it."), 1, 0, S(600), line_h(), EW);
         ListView lv;
         lv.attach(&w, w.listview());

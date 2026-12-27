@@ -1344,7 +1344,7 @@ private:
         const Settings& s = app_->settings;
         Str call = u::upper(u::trim(u::get(s, "station_callsign")));
         Pdf p;
-        p.footer("RF exposure evaluation, " + (call.empty() ? Str("amateur station") : call) + ", " + u::utc_str("%Y-%m-%d") +
+        p.footer("RF exposure evaluation, " + (call.empty() ? Str("amateur station") : call) + ", " + u::utc_str("%x") +
                  ". Prepared with OpenLogBook " APP_VERSION ".");
         p.new_page();
         // title and station
@@ -1367,7 +1367,7 @@ private:
         kv("Station address", station_address(s));
         if (auto ll = parse_latlon(u::get(s, "station_latlon"))) kv("Station position", u::fmt("%.6f, %.6f (latitude, longitude)", ll->lat, ll->lon));
         kv("Grid square", u::get(s, "my_gridsquare"));
-        kv("Date of evaluation", u::utc_str("%Y-%m-%d"));
+        kv("Date of evaluation", u::utc_str("%x"));
         kv("Antennas evaluated", std::to_string(used.size()));
         p.y += 4;
 

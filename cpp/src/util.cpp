@@ -256,6 +256,7 @@ DT utc_now() { SYSTEMTIME st; GetSystemTime(&st); return from_st(st); }
 DT local_now() { SYSTEMTIME st; GetLocalTime(&st); return from_st(st); }
 static const char* MON[] = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
 static const char* DAY[] = {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
+Shown shown;
 Str strftime_dt(const DT& d, const char* f) {
     Str o;
     for (const char* p = f; *p; p++) {
@@ -269,6 +270,8 @@ Str strftime_dt(const DT& d, const char* f) {
             case 'H': o += fmt("%02d", d.hour); break;
             case 'M': o += fmt("%02d", d.min); break;
             case 'S': o += fmt("%02d", d.sec); break;
+            case 'x': o += strftime_dt(d, shown.date == 'M' ? "%m/%d/%Y" : shown.date == 'D' ? "%d/%m/%Y" : "%Y-%m-%d"); break;
+            case 'X': o += strftime_dt(d, shown.date == 'M' ? "%m/%d" : shown.date == 'D' ? "%d/%m" : "%m-%d"); break;
             case 'b': o += MON[(d.mon + 11) % 12]; break;
             case 'a': { int64_t e = to_epoch(d); int wd = (int)(((e / 86400) % 7 + 11) % 7); o += DAY[wd]; break; }
             case 'I': o += fmt("%02d", d.hour % 12 ? d.hour % 12 : 12); break;

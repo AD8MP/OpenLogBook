@@ -482,7 +482,7 @@ Str show_log_web(const std::vector<Row>& qsos, const Str& my_grid, const Str& my
         for (size_t i = 0; i < qs.size() && i < 8; i++) {
             const Row& x = *qs[i];
             Str m = u::get(x, "submode").empty() ? u::get(x, "mode") : u::get(x, "submode");
-            lines += "<br>" + html_escape(u::get(x, "qso_date")) + " " + html_escape(u::get(x, "band")) + " " + html_escape(m);
+            lines += "<br>" + html_escape(fmt_date(u::get(x, "qso_date"))) + " " + html_escape(u::get(x, "band")) + " " + html_escape(m);
         }
         Json p = Json::object();
         p["ll"] = ll_json(ll.lat, ll.lon);

@@ -407,7 +407,7 @@ public:
         dt->add(label("to", nullptr, SS_CENTERIMAGE), 0, 1, text_w("to") + S(2), edit_h(), W_);
         to_ = edit();
         dt->add(to_, 0, 2, edit_w(11), edit_h(), W_);
-        const Str dates = "YYYY-MM-DD, UTC; leave empty for no limit";
+        const Str dates = date_hint() + ", UTC; leave empty for no limit";
         HWND dh = label(dates, f_small, SS_CENTERIMAGE);
         color(dh, GREY);
         dt->add(dh, 0, 3, text_w(dates, f_small) + S(4), edit_h(), W_);
@@ -529,7 +529,7 @@ private:
             if (any) { contacts++; calls.insert(u::upper(u::trim(u::get(rows_[i], "call")))); }
         }
         Str msg;
-        if (!dates_ok_) msg = "Type the dates as YYYY-MM-DD (or YYYYMMDD), or leave them empty.";
+        if (!dates_ok_) msg = "Type the dates as " + date_hint() + " (or YYYYMMDD), or leave them empty.";
         else if (picked_.empty()) msg = "No contacts are chosen.";
         else if (f.empty()) msg = "Tick at least one field.";
         else if (!contacts) msg = "None of these fields is blank in the chosen contacts.";

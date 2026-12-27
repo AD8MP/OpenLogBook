@@ -181,7 +181,7 @@ void draw_card(Graphics& g, const QslCard& c, const Style& st, Bitmap* pic) {
     y += 154;
     // contact table
     static const REAL cw[] = {0.20f, 0.11f, 0.15f, 0.12f, 0.16f, 0.13f, 0.13f};
-    static const char* heads[] = {"Date", "UTC", "MHz", "Band", "Mode", "RST sent", "RST rcvd"};
+    static const char* heads[] = {"Date", "UTC", "", "Band", "Mode", "RST sent", "RST rcvd"};
     const int nc = 7;
     size_t n = std::min(c.rows.size(), QSL_ROWS);
     REAL hh = 42, rh = n > 3 ? 52.f : n > 1 ? 66.f : 90.f, ts = n > 3 ? 35.f : n > 1 ? 41.f : 48.f, th = hh + rh * (REAL)n;
@@ -194,7 +194,7 @@ void draw_card(Graphics& g, const QslCard& c, const Style& st, Bitmap* pic) {
     for (int i = 0; i < nc; i++) {
         REAL w = bw * cw[i];
         g_halo = Color(0, 0, 0, 0);
-        text_in(g, heads[i], cx, y, w, hh, 27, white, true, StringAlignmentCenter);
+        text_in(g, i == 2 ? freq_unit() : Str(heads[i]), cx, y, w, hh, 27, white, true, StringAlignmentCenter);
         g_halo = body_halo;
         for (size_t r = 0; r < n; r++)
             if (i < (int)c.rows[r].size())

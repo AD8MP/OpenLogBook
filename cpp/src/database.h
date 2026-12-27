@@ -6,6 +6,12 @@ struct FieldDef { Str col, label, group; };
 extern const std::vector<FieldDef> QSO_FIELDS;                    // fields_gen.cpp
 extern const std::vector<std::pair<Str, Str>> DEFAULT_SETTINGS;   // fields_gen.cpp
 const StrVec& QSO_COLUMNS();
+// The log's search box: a date (20261226, or as dates are shown) or two with a dash between them; l at the end means
+// local time, z (or nothing) UTC. `where` picks the contacts, `text` says what was understood.
+struct DateSearch { Str where, text; Params params; };
+std::optional<DateSearch> date_search(const Str& typed);
+Str local_midnight_utc(const Str& yyyymmdd);   // the start of that local day as UTC YYYYMMDDHHMMSS, with the summer time of that year
+Str next_day(const Str& yyyymmdd);
 const std::set<Str>& NONSTANDARD_COLUMNS();   // AC Log (N3FJP) fields (the Other tab, and Initials): exported to files, not to QRZ
 bool is_qso_column(const Str& col);
 

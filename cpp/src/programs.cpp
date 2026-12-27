@@ -116,7 +116,7 @@ public:
             on_command(e, [this](int code) { if (code == EN_CHANGE && ready_) fill(); });
             return e;
         };
-        const Str today = u::utc_str("%Y-%m-%d");
+        const Str today = u::utc_str("%x");
         d1_ = box("From", today, 11); t1_ = box("at", "00:00", 6); d2_ = box("to", today, 11); t2_ = box("at", "23:59", 6);
         tile_ = box("     Tile, if not My Grid", "", 9);
         lv_.attach(this, listview());
@@ -141,15 +141,14 @@ private:
     std::vector<Activation> acts_;
     bool ready_ = false;
 
-    // "2026-12-24" + "14:30" -> "202612241430"; "" if it is not a date and time
+    // a date + "14:30" -> "202612241430"; "" if it is not a date and time
     Str moment(HWND d, HWND t) {
-        Str a, b;
-        for (char ch : text(d)) if (isdigit((unsigned char)ch)) a += ch;
+        const Str a = parse_date(text(d));
+        Str b;
         for (char ch : text(t)) if (isdigit((unsigned char)ch)) b += ch;
         if (b.size() == 3) b = "0" + b;
-        if (a.size() != 8 || b.size() != 4) return "";
-        const int m = atoi(a.substr(4, 2).c_str()), day = atoi(a.substr(6).c_str());
-        return m < 1 || m > 12 || day < 1 || day > 31 || b.substr(0, 2) > "23" || b.substr(2) > "59" ? Str() : a + b;
+        if (a.empty() || b.size() != 4) return "";
+        return b.substr(0, 2) > "23" || b.substr(2) > "59" ? Str() : a + b;
     }
     void fill() {
         const bool range = combo_text(which_) == RANGE;
@@ -160,7 +159,7 @@ private:
         if (!tile.empty() && tile_of(tile).empty()) problem = "The tile is 6 characters, such as EN82nr.";
         if (range) {
             const Str a = moment(d1_, t1_), b = moment(d2_, t2_);
-            if (a.empty() || b.empty()) problem = "Type dates as YYYY-MM-DD and times as HH:MM.";
+            if (a.empty() || b.empty()) problem = "Type dates as " + date_hint() + " and times as HH:MM.";
             else if (a > b) problem = "The end is before the start.";
             else if (problem.empty())
                 qs = app_->log->conn.query("SELECT * FROM qso WHERE qso_date||SUBSTR(COALESCE(time_on,'')||'0000',1,4) BETWEEN ? AND ?", {a, b});

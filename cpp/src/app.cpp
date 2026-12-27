@@ -21,11 +21,6 @@ const StrVec US_STATES = u::split_ws(
     "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ "
     "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY");
 
-Str fmt_freq(const Str& f) {
-    if (u::trim(f).empty()) return "";
-    auto v = u::to_double(u::trim(f));
-    return v ? u::fmt("%.3f", *v) : f;
-}
 bool is_confirmed(const Row& q) {
     return u::get(q, "qsl_rcvd") == "Y" || u::get(q, "lotw_qsl_rcvd") == "Y" || u::get(q, "eqsl_qsl_rcvd") == "Y";
 }
@@ -67,7 +62,7 @@ static bool in(const StrVec& v, const Str& k) { return std::find(v.begin(), v.en
 const StrVec App::DEFAULT_CARRY = {"date", "time_on", "freq", "band", "mode", "tx_pwr", "contest_id", "prop_mode",
                                    "sat_name", "my_pota_ref", "my_sota_ref", "my_wwff_ref", "n3fjp_initials"};
 const std::map<Str, Str>& App::FIELD_TITLES() {
-    static const std::map<Str, Str> m = {
+    static std::map<Str, Str> m = {
         {"call", "Callsign"}, {"date", "Date (UTC)"}, {"time_on", "Time On"}, {"time_off", "Time Off"},
         {"freq", "Freq (MHz)"}, {"band", "Band"}, {"mode", "Mode"}, {"rst_sent", "RST Sent"}, {"rst_rcvd", "RST Rcvd"},
         {"tx_pwr", "Power (W)"}, {"contest_id", "Contest"}, {"stx_string", "Exch Sent"}, {"srx_string", "Exch Rcvd"},
@@ -77,6 +72,7 @@ const std::map<Str, Str>& App::FIELD_TITLES() {
         {"comment", "Comment"}, {"pota_ref", "Their POTA park(s)"}, {"my_pota_ref", "My POTA park(s)"},
         {"sota_ref", "Their SOTA summit"}, {"my_sota_ref", "My SOTA summit"}, {"wwff_ref", "Their WWFF"},
         {"my_wwff_ref", "My WWFF"}, {"notes", "Notes (private)"}, {"n3fjp_initials", "Op (operator initials)"}};
+    m["freq"] = "Freq (" + freq_unit() + ")";
     return m;
 }
 
@@ -86,7 +82,7 @@ const char* DEFAULT_LOG_COLUMNS =
 const std::vector<LogColumn>& log_column_catalog() {
     static const std::vector<LogColumn> v = {
         {"date", "Date", "Date (UTC)", 0, 0}, {"time_on", "UTC", "Time on (UTC)", 0, 0}, {"time_off", "Off", "Time off (UTC)", 0, 0},
-        {"call", "Call", "Callsign", 0, 0}, {"band", "Band", "Band", 0, 0}, {"freq", "Freq", "Frequency (MHz)", 0, 0},
+        {"call", "Call", "Callsign", 0, 0}, {"band", "Band", "Band", 0, 0}, {"freq", "Freq", "Frequency", 0, 0},
         {"mode", "Mode", "Mode", 0, 0}, {"rst_sent", "Sent", "RST sent", 0, 0}, {"rst_rcvd", "Rcvd", "RST received", 0, 0},
         {"tx_pwr", "Pwr", "Power (W)", 0, 0}, {"name", "Name", "Name", 190, 80}, {"qth", "QTH", "QTH / city", 170, 80},
         {"state", "St", "State / province", 0, 0}, {"cnty", "County", "County", 150, 80}, {"country", "Country", "Country", 170, 80},
@@ -128,10 +124,15 @@ enum MenuId {
     M_DATA_DAY = 260,
     M_LOG_HEIGHT = 270,  // View > Height of the log list (270 + n)
     M_BUTTONS = 280,     // View > Advanced: the buttons that can be hidden (280 + n)
+    M_DATE_PAT = 285,    // View > Date pattern (285 + n)
+    M_FREQ_UNIT = 290,   // View > Frequency: the unit (290 + n) and the decimal places (293 + n)
+    M_FREQ_DEC = 293,
     P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_REUP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
 };
 
 static const char* const MORE_BUTTONS[4][2] = {{"Rig Control", "btn_rig"}, {"Voice Key", "btn_voice"}, {"CW Keyer", "btn_cwkeyer"}, {"CW Decode", "btn_cwdecode"}};
+static const char* const DATE_PATTERNS[3][2] = {{"YMD", "YMD   2026-12-31"}, {"MDY", "MDY   12/31/2026"}, {"DMY", "DMY   31/12/2026"}};
+static const char* const FREQ_UNITS[2][2] = {{"MHz", "Megahertz (MHz)"}, {"kHz", "Kilohertz (kHz)"}};
 static const int LOG_HEIGHTS[] = {0, 15, 20, 25, 30, 35, 40, 50};   // percent of the window's height; 0: all that is left
 static const int LOG_HEIGHT_USUAL = 30;
 static const char* const DATA_EVERY[5][2] = {{"never", "Never"}, {"daily", "Daily"}, {"weekly", "Weekly"},
@@ -162,6 +163,7 @@ App::App() {
     cb = std::make_unique<CallbookDB>();
     resolver = std::make_unique<CountryResolver>(*cb);
     settings = log->get_settings();
+    read_shown();
     set_download_urls(settings);
     configure_qrz();
 }
@@ -261,6 +263,13 @@ void App::build_menu() {
         for (auto& c : ui::color_schemes()) add(sch, M_SCHEME + i++, c.first);
     }
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)sch, L"Color scheme");
+    HMENU dp = CreatePopupMenu(), fq = CreatePopupMenu();
+    for (int i = 0; i < 3; i++) add(dp, M_DATE_PAT + i, DATE_PATTERNS[i][1]);
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)dp, L"Date pattern");
+    for (int i = 0; i < 2; i++) add(fq, M_FREQ_UNIT + i, FREQ_UNITS[i][1]);
+    sep(fq);
+    for (int i = 0; i < 3; i++) add(fq, M_FREQ_DEC + i, i ? u::fmt("%d decimal places", i + 1) : Str("1 decimal place"));
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)fq, L"Frequency");
     add(vw, M_SMALL, "Small screen (1366 x 768)");
     sep(vw);
     HMENU sp = CreatePopupMenu();
@@ -438,6 +447,9 @@ void App::build_menu() {
             });
         }
     }
+    for (int i = 0; i < 3; i++) on_menu(M_DATE_PAT + i, [this, i]() { set_shown("date_pattern", DATE_PATTERNS[i][0]); });
+    for (int i = 0; i < 2; i++) on_menu(M_FREQ_UNIT + i, [this, i]() { set_shown("freq_unit", FREQ_UNITS[i][0]); });
+    for (int i = 0; i < 3; i++) on_menu(M_FREQ_DEC + i, [this, i]() { set_shown("freq_decimals", std::to_string(i + 1)); });
     on_menu(M_QSL, [this]() { open_qsl_card(this, selected_ids()); });
     on_menu(M_CARDS, [this]() { open_card_viewer(this); });
     on_menu(M_CARDS_DIR, [this]() { open_cards_folder(this); });
@@ -548,7 +560,7 @@ void App::build_ui() {
     clock_loc_ = label("", f_mono_big);
     weather_ = label("", f_mono_bold, SS_ENDELLIPSIS | SS_NOPREFIX);
     wind_ = label("", f_mono_bold, SS_ENDELLIPSIS | SS_NOPREFIX);
-    ent("freq", "Freq (MHz)");
+    ent("freq", FIELD_TITLES().at("freq"));
     cmb("band", "Band", BAND_NAMES());
     cmb("mode", "Mode", MODES());
     ent("rst_sent", "RST Sent");
@@ -654,7 +666,7 @@ void App::build_ui() {
     bar->add(sl, 0, 0, text_w("Search log:") + S(4), eh, W_);
     search_ = edit();
     bar->add(search_, 0, 1, edit_w(28), eh, W_);
-    SendMessageW(search_, EM_SETCUEBANNER, FALSE, (LPARAM)L"% any text   ? one character");
+    SendMessageW(search_, EM_SETCUEBANNER, FALSE, (LPARAM)L"Text, or a date: 20261231");
     filter_ = combo(LOG_FILTERS, false, "All QSOs", [this]() { refresh_log(); });
     bar->add(filter_, 0, 2, edit_w(24), eh, W_);
     int c = 3;
@@ -742,7 +754,8 @@ void App::build_ui() {
                     ui::post([this]() { stamp_time_on(); });   // after the focus change completes
                     do_lookup();
                 }
-                else if (key == "freq") set("freq", fmt_freq(get("freq")));
+                else if (key == "freq") set("freq", get("freq") == freq_exact_ ? freq_exact_ : freq_kept(get("freq")));
+                else if (key == "date") set("date", get("date"));
                 else if (u::ends(key, "_ref")) {
                     ref_upper(key);
                     parks_changed();
@@ -1015,13 +1028,47 @@ Str App::get(const Str& k) {
     if (it == fld.end()) return "";
     Str t = ui::text(it->second);
     if (k == "notes") t = u::replace_all(t, "\r\n", "\n");
+    if (k == "freq") return freq_typed(t, freq_exact_);   // MHz and YYYY-MM-DD, however they are shown
+    if (k == "date") {
+        const Str d = parse_date(t);
+        return d.empty() ? t : d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6);
+    }
     return t;
 }
 void App::set(const Str& k, const Str& v) {
     auto it = fld.find(k);
     if (it == fld.end()) return;
     if (k == "notes") ui::set_text(it->second, u::replace_all(u::replace_all(v, "\r\n", "\n"), "\n", "\r\n"));
-    else ui::set_text(it->second, v);
+    else if (k == "freq") {
+        freq_exact_ = v;
+        ui::set_text(it->second, fmt_freq(v));
+    } else if (k == "date") {
+        const Str d = parse_date(v);
+        ui::set_text(it->second, d.empty() ? v : fmt_date(d));
+    } else ui::set_text(it->second, v);
+}
+void App::read_shown() {
+    const Str p = u::get(settings, "date_pattern", "YMD");
+    u::shown.date = p == "MDY" ? 'M' : p == "DMY" ? 'D' : 'Y';
+    u::shown.khz = u::get(settings, "freq_unit", "MHz") == "kHz";
+    u::shown.dec = std::clamp((int)u::to_int(u::get(settings, "freq_decimals", "3")).value_or(3), 1, 3);
+}
+void App::set_shown(const Str& key, const Str& value) {
+    const Str f = get("freq"), d = get("date"), band = get("band");
+    settings[key] = value;
+    log->set_settings({{key, value}});
+    read_shown();
+    set("freq", f);
+    set("date", d);
+    set("band", band);
+    ui::set_text(lbl_["freq"], FIELD_TITLES().at("freq"));
+    view_menu_checks();
+    tick();
+    log_w_.clear();   // the columns are measured again
+    refresh_log();
+    if (several_calls()) render_calls();
+    else if (lookup_result_) render_info();
+    for (SpotView* v : {spot_win, spot_dock}) if (v) v->units_changed();
 }
 Str App::key_of(HWND h) {
     for (int i = 0; i < 2 && h; i++) {
@@ -1220,13 +1267,13 @@ static Str tz_abbrev() {
 }
 void App::tick() {
     u::DT now = u::utc_now(), loc = u::local_now();
-    ui::set_text(utc_lbl_, u::strftime_dt(now, "UTC %Y-%m-%d  %H:%M:%S"));
+    ui::set_text(utc_lbl_, u::strftime_dt(now, "UTC %x  %H:%M:%S"));
     auto clock = [](HWND h, Str zone, const u::DT& t) {   // a narrow window: less space, then no year, so the time always shows
         RECT r;
         GetClientRect(h, &r);
         Str s = zone, wide = zone;
         while (wide.size() < 6) wide += ' ';
-        for (const char* f : {" %a %Y-%m-%d  %H:%M:%S", " %a %Y-%m-%d %H:%M:%S", " %a %m-%d %H:%M:%S", " %H:%M:%S"}) {
+        for (const char* f : {" %a %x  %H:%M:%S", " %a %x %H:%M:%S", " %a %X %H:%M:%S", " %H:%M:%S"}) {
             s = wide + u::strftime_dt(t, f);
             wide = zone;
             if (ui::text_w(s, ui::f_mono_big) <= r.right) break;
@@ -1961,7 +2008,7 @@ std::optional<Row> App::form_qso(Str& err, const Str& one) {
         set("time_on", u::strftime_dt(now, "%H:%M"));
     }
     Str date = parse_date(g("date"));
-    if (date.empty()) { err = "Date must be YYYY-MM-DD (UTC)."; return std::nullopt; }
+    if (date.empty()) { err = "Date must be " + date_hint() + " (UTC)."; return std::nullopt; }
     Str t_on = parse_time(g("time_on"));
     if (t_on.empty()) { err = "Time On must be HH:MM or HH:MM:SS (UTC)."; return std::nullopt; }
     u::DT now = u::utc_now();
@@ -1990,8 +2037,8 @@ std::optional<Row> App::form_qso(Str& err, const Str& one) {
     Str freq = g("freq");
     if (!freq.empty()) {
         auto f = u::to_double(freq);
-        if (!f) { err = "Frequency must be a number in MHz (e.g. 14.074)."; return std::nullopt; }
-        freq = u::fmt("%.3f", *f);
+        if (!f) { err = "Frequency must be a number in " + freq_unit() + " (e.g. " + freq_text(14.074) + ")."; return std::nullopt; }
+        freq = freq_kept(freq);
     }
     Str band = g("band");
     if (band.empty()) band = freq_to_band(freq);
@@ -2193,24 +2240,9 @@ std::pair<Str, Params> App::filter_clause() {
     if (f == "Not confirmed") return {"NOT (qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' OR eqsl_qsl_rcvd='Y')", {}};
     if (f == "Today (UTC)") return {"qso_date=?", {u::utc_str("%Y%m%d")}};
     if (f == "Today (local time)") {   // local midnight to midnight, as UTC date+time
-        SYSTEMTIME lt;
-        GetLocalTime(&lt);
-        auto utc_of = [](SYSTEMTIME l) {
-            SYSTEMTIME u2{};
-            TzSpecificLocalTimeToSystemTime(nullptr, &l, &u2);
-            return u::fmt("%04d%02d%02d%02d%02d%02d", u2.wYear, u2.wMonth, u2.wDay, u2.wHour, u2.wMinute, u2.wSecond);
-        };
-        SYSTEMTIME a = lt;
-        a.wHour = a.wMinute = a.wSecond = a.wMilliseconds = 0;
-        FILETIME ft;
-        SystemTimeToFileTime(&a, &ft);
-        ULARGE_INTEGER x{{ft.dwLowDateTime, ft.dwHighDateTime}};
-        x.QuadPart += 864000000000ULL;   // + 1 day
-        ft = {x.LowPart, x.HighPart};
-        SYSTEMTIME b;
-        FileTimeToSystemTime(&ft, &b);
+        const Str day = u::strftime_dt(u::local_now(), "%Y%m%d");
         return {"qso_date || substr(COALESCE(time_on,'') || '000000', 1, 6) >= ? AND qso_date || substr(COALESCE(time_on,'') || '000000', 1, 6) < ?",
-                {utc_of(a), utc_of(b)}};
+                {local_midnight_utc(day), local_midnight_utc(next_day(day))}};
     }
     if (f == "Has notes") return {"COALESCE(notes,'')<>''", {}};
     return {"", {}};
@@ -2241,7 +2273,14 @@ void App::refresh_log() {
         else need.insert(k);
     }
     StrVec cl(need.begin(), need.end());
-    auto rows = log->search(ui::text(search_), limit, where, params, u::join(cl, ", "));
+    Str look = ui::text(search_), when;
+    if (auto d = date_search(look)) {   // a date or a range of dates
+        where += (where.empty() ? "" : " AND ") + ("(" + d->where + ")");
+        params.insert(params.end(), d->params.begin(), d->params.end());
+        when = ", " + d->text;
+        look.clear();
+    }
+    auto rows = log->search(look, limit, where, params, u::join(cl, ", "));
     auto sel = logv_.selected_ids();
     std::set<long long> keep(sel.begin(), sel.end());
     shown_ids.clear();
@@ -2277,7 +2316,8 @@ void App::refresh_log() {
     fit_log_columns(true);
     long long total = log->count();
     Str more = limit > 0 && (int)rows.size() >= limit ? " (newest " + u::commas(limit) + ")" : "";
-    ui::set_text(count_lbl_, "Showing " + u::commas((long long)rows.size()) + more + " of " + u::commas(total) + " QSOs");
+    ui::set_text(count_lbl_, when.empty() ? "Showing " + u::commas((long long)rows.size()) + more + " of " + u::commas(total) + " QSOs"
+                                          : u::commas((long long)rows.size()) + (rows.size() == 1 ? " QSO" : " QSOs") + more + when);
 }
 StrVec App::log_columns() {
     StrVec out;
@@ -2428,7 +2468,7 @@ void App::wsjtx_apply() {
         bool rig;
         { std::lock_guard<std::mutex> g(rig_mx_); rig = (bool)rig_; }
         if (!rig && st.dial_mhz > 0) {   // WSJT-X has the radio: take its frequency and mode
-            set("freq", u::fmt("%.3f", st.dial_mhz));
+            set("freq", mhz_text(st.dial_mhz));
             freq_changed();
             if (!st.mode.empty()) { set("mode", st.mode); mode_changed(); }
         }
@@ -2733,7 +2773,7 @@ void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids)
                     if (res.first == "OK") r.ok++; else r.dup++;
                 } else {
                     r.fail++;
-                    r.errors.push_back(u::get(q, "call") + " " + u::get(q, "qso_date") + ": " + res.second);
+                    r.errors.push_back(u::get(q, "call") + " " + fmt_date(u::get(q, "qso_date")) + ": " + res.second);
                     if (u::icontains(res.second, "invalid") && u::icontains(res.second, "key")) break;
                 }
                 int total = (int)ids.size();
@@ -2889,12 +2929,12 @@ void App::export_csv() {
     auto rows = qsos_for("all");
     Str out = "\xEF\xBB\xBF";
     StrVec head = {"ID"};
-    for (auto& f : QSO_FIELDS) head.push_back(f.label);
+    for (auto& f : QSO_FIELDS) head.push_back(field_label(f.col, f.label));
     for (size_t i = 0; i < head.size(); i++) out += (i ? "," : "") + u::csv_escape(head[i]);
     out += "\r\n";
     for (auto& r : rows) {
         out += u::csv_escape(u::get(r, "id"));
-        for (auto& f : QSO_FIELDS) out += "," + u::csv_escape(u::get(r, f.col));
+        for (auto& f : QSO_FIELDS) out += "," + u::csv_escape(field_shown(f.col, u::get(r, f.col)));
         out += "\r\n";
     }
     if (!u::write_file(path, out)) { ui::error(this, "Could not write " + path); return; }
@@ -2955,10 +2995,10 @@ void App::show_data_status() {
         total = u::to_int(c->scalar("SELECT COUNT(*) FROM callbook", {}, "0")).value_or(0);
     } catch (...) {}
     auto m = [&](const Str& k, const Str& d) { Str v = u::get(meta, k); return v.empty() ? d : v; };
-    Str msg = "Country prefixes: " + m("cty_count", "0") + " entities, updated " + m("cty_updated", "never") + "\n" +
-              "USA (FCC): " + u::commas(u::to_int(m("fcc_count", "0")).value_or(0)) + " licences, updated " + m("fcc_updated", "never") + "\n" +
-              "Canada (ISED): " + u::commas(u::to_int(m("ised_count", "0")).value_or(0)) + " callsigns, updated " + m("ised_updated", "never") + "\n" +
-              "POTA parks: " + u::commas(u::to_int(m("pota_parks_count", "0")).value_or(0)) + " parks, updated " + m("pota_parks_updated", "never") +
+    Str msg = "Country prefixes: " + m("cty_count", "0") + " entities, updated " + fmt_stamp(m("cty_updated", "never")) + "\n" +
+              "USA (FCC): " + u::commas(u::to_int(m("fcc_count", "0")).value_or(0)) + " licences, updated " + fmt_stamp(m("fcc_updated", "never")) + "\n" +
+              "Canada (ISED): " + u::commas(u::to_int(m("ised_count", "0")).value_or(0)) + " callsigns, updated " + fmt_stamp(m("ised_updated", "never")) + "\n" +
+              "POTA parks: " + u::commas(u::to_int(m("pota_parks_count", "0")).value_or(0)) + " parks, updated " + fmt_stamp(m("pota_parks_updated", "never")) +
               "\n\nTotal offline callbook records: " + u::commas(total) + "\n\nData folder: " + u::data_dir() +
               (data_schedule(settings).every != "never"
                    ? "\n\nAll of them are updated " + schedule_text(data_schedule(settings)) + " (Data menu)."
@@ -3003,7 +3043,7 @@ void App::show_contact_map(Row info, bool approx) {
     p.name = u::get(info, "name"); p.qth = u::get(info, "qth"); p.state = u::get(info, "state");
     p.country = u::get(info, "country"); p.band = u::get(info, "band");
     if (!u::get(info, "qso_date").empty())
-        p.lines = {info["qso_date"] + " " + u::get(info, "band") + " " + adif_to_display_mode(u::get(info, "mode"), u::get(info, "submode"))};
+        p.lines = {fmt_date(info["qso_date"]) + " " + u::get(info, "band") + " " + adif_to_display_mode(u::get(info, "mode"), u::get(info, "submode"))};
     if (info.count("my_gridsquare")) p.my_grids = {valid_grid(info["my_gridsquare"])};
     MapWindow* mw = get_map();
     mw->set_data({p}, mw->home, mw->home_call, 0, mw->units, p.call, true);
@@ -3036,6 +3076,11 @@ void App::view_menu_checks() {   // View > Contacts in log list and Color scheme
     static const char* lims[] = {"All", "1000", "5000", "10000"};
     Str lim = u::get(settings, "log_limit", "All");
     for (int i = 0; i < 4; i++) CheckMenuItem(menu_, M_LIMIT + i, MF_BYCOMMAND | (lim == lims[i] ? MF_CHECKED : MF_UNCHECKED));
+    for (int k = 0; k < 3; k++) {
+        CheckMenuItem(menu_, M_DATE_PAT + k, MF_BYCOMMAND | (u::shown.date == DATE_PATTERNS[k][0][0] ? MF_CHECKED : MF_UNCHECKED));
+        CheckMenuItem(menu_, M_FREQ_DEC + k, MF_BYCOMMAND | (u::shown.dec == k + 1 ? MF_CHECKED : MF_UNCHECKED));
+        if (k < 2) CheckMenuItem(menu_, M_FREQ_UNIT + k, MF_BYCOMMAND | (u::shown.khz == (k == 1) ? MF_CHECKED : MF_UNCHECKED));
+    }
     Str sc = u::get(settings, "color_scheme", "Standard");
     int i = 0;
     for (auto& c : ui::color_schemes()) CheckMenuItem(menu_, M_SCHEME + i++, MF_BYCOMMAND | (c.first == sc ? MF_CHECKED : MF_UNCHECKED));
@@ -3160,7 +3205,7 @@ void App::start_rig() {
                     last = cur;
                     post([this, r]() { rig_update(r.mhz, r.mode); });
                 }
-                Str txt = u::fmt("Rig (%s): %.4f MHz %s", label.c_str(), r.mhz, r.mode.c_str()) +
+                Str txt = "Rig (" + label + "): " + freq_text(r.mhz) + " " + freq_unit() + " " + r.mode +
                           (r.power ? "  set " + std::to_string(*r.power) + " W" : "");
                 post([this, r, txt]() {
                     rig_meters(&r.meters, r.power);
@@ -3252,7 +3297,7 @@ void App::tune_rig(bool set_mode) {
         return;
     }
     auto mhz = u::to_double(get("freq"));
-    if (!mhz) { status("Enter a frequency in MHz first"); return; }
+    if (!mhz) { status("Enter a frequency first"); return; }
     Str mode = get("mode");
     double f = *mhz;
     ui::run_bg<double>(
@@ -3263,7 +3308,7 @@ void App::tune_rig(bool set_mode) {
         },
         [this, mode, set_mode](double r) {
             if (rig_hold_ > 0) rig_hold_ = u::mono_seconds() + 1.5;
-            status(u::fmt("Rig tuned to %.4f MHz ", r) + (set_mode ? mode : ""));
+            status("Rig tuned to " + freq_text(r) + " " + freq_unit() + " " + (set_mode ? mode : ""));
         },
         [this](const Str& e) {
             rig_hold_ = 0;
@@ -3335,14 +3380,14 @@ void App::tune_to(double mhz, const Str& mode) {
     if (rig) {
         rig_hold_ = u::mono_seconds() + 4;
         tune_rig(!mode.empty());
-    } else status(u::fmt("Freq set to %.4f MHz (no rig connected)", mhz));
+    } else status("Freq set to " + freq_text(mhz) + " " + freq_unit() + " (no rig connected)");
 }
 void App::rig_update(double mhz, const Str& mode0) {
     const Str mode = voice_key_mode(mode0);
     rig_last_ = std::make_pair(mhz, mode);
     if (u::mono_seconds() < rig_hold_) return;   // still changing to a spot
     if (GetFocus() == fld["freq"]) return;   // user is typing a frequency
-    set("freq", u::fmt("%.3f", mhz));
+    set("freq", mhz_text(mhz));
     Str disp = rig_mode_to_display(mode);
     Str cur = u::upper(get("mode"));
     static const StrVec plain = {"SSB", "CW", "AM", "FM", ""};

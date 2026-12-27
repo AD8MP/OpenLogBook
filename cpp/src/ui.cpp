@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "bands.h"
 #include <windowsx.h>
 #include <commdlg.h>
 #include <shobjidl.h>
@@ -847,7 +848,12 @@ void ListView::sort_by(int col) {
         Str first = v.substr(0, v.find(' '));
         first.erase(std::remove(first.begin(), first.end(), ','), first.end());
         auto d = u::to_double(first);
-        keys[i] = {!d, d.value_or(0), u::lower(v), tie >= 0 && tie < (int)rows_[i].size() ? rows_[i][tie] : Str()};
+        Str low = u::lower(v);
+        if (first.size() == 10 && first[2] == '/' && first[5] == '/') {   // 12/26/2026: by year, month and day
+            const Str day = parse_date(first);
+            if (!day.empty()) low = day + low.substr(10);
+        }
+        keys[i] = {!d, d.value_or(0), low, tie >= 0 && tie < (int)rows_[i].size() ? rows_[i][tie] : Str()};
     }
     auto less = [&](int a, int b) {
         const Key &x = keys[a], &y = keys[b];

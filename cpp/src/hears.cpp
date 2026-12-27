@@ -203,7 +203,7 @@ public:
             p.color = map_band_color(h.band);
             int64_t age = std::max<int64_t>(0, now - h.t);
             p.alpha = (BYTE)std::lround(255 - 150 * std::min(1.0, (double)age / (window_min_ * 60)));
-            p.lines.push_back(u::fmt("%.1f kHz ", h.mhz * 1000) + h.mode + u::fmt("  %+d dB", h.snr) + (h.wpm ? u::fmt("  %d WPM", h.wpm) : ""));
+            p.lines.push_back(freq_text(h.mhz) + " " + freq_unit() + " " + h.mode + u::fmt("  %+d dB", h.snr) + (h.wpm ? u::fmt("  %d WPM", h.wpm) : ""));
             p.lines.push_back(h.src + u::fmt(", %d min ago", (int)(age / 60)) + (h.grid.empty() ? "" : "  " + h.grid));
             if (mw_->home) p.lines.push_back(fmt_dist(path_info(mw_->home->lat, mw_->home->lon, h.lat, h.lon).dist_km, units));
             pts.push_back(p);

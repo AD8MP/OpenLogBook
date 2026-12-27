@@ -83,8 +83,8 @@ public:
             return h;
         };
         rows_ = put("Show", combo({"Hours by band", "Hours by month", "Hours by weekday"}, false, "Hours by band", again), edit_w(18));
-        from_ = put("From (YYYY-MM-DD)", edit(), edit_w(12));
-        to_ = put("To (YYYY-MM-DD)", edit(), edit_w(12));
+        from_ = put("From (" + date_hint() + ")", edit(), edit_w(12));
+        to_ = put("To (" + date_hint() + ")", edit(), edit_w(12));
         band_ = put("Band", combo({"All"}, false, "All", again), edit_w(9));
         mode_ = put("Mode", combo({"All"}, false, "All", again), edit_w(13));
         cont_ = put("Continent", combo({"All"}, false, "All", again), edit_w(16));
@@ -301,7 +301,7 @@ private:
             Str t = u::trim(text(boxes[i]));
             d[i] = parse_date(t);
             if (d[i].empty()) full = false;
-            if (!t.empty() && d[i].empty()) error_ = Str(i % 2 ? "To" : "From") + " is not a full date yet. Type it as 2026-01-31.";
+            if (!t.empty() && d[i].empty()) error_ = Str(i % 2 ? "To" : "From") + " is not a full date yet. Type it as " + date_example() + ".";
         }
         two_ = want && full;
         if (want && !full && error_.empty()) error_ = "To compare, fill in both dates of both periods.";

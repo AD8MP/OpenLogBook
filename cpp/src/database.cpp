@@ -1,5 +1,8 @@
 #include "database.h"
+#include "bands.h"
+#include <windows.h>
 #include <algorithm>
+#include <regex>
 
 const StrVec& QSO_COLUMNS() {
     static StrVec v = [] { StrVec r; for (auto& f : QSO_FIELDS) r.push_back(f.col); return r; }();
@@ -156,6 +159,41 @@ void LogDB::delete_qsos(const std::vector<long long>& ids) {
     tx.commit();
 }
 std::optional<Row> LogDB::get_qso(long long id) { return conn.one("SELECT * FROM qso WHERE id=?", {id}); }
+Str next_day(const Str& d) {
+    u::DT x;
+    x.year = std::stoi(d.substr(0, 4)); x.mon = std::stoi(d.substr(4, 2)); x.day = std::stoi(d.substr(6, 2));
+    return u::strftime_dt(u::from_epoch(u::to_epoch(x) + 86400), "%Y%m%d");
+}
+Str local_midnight_utc(const Str& d) {
+    SYSTEMTIME l{}, z{};
+    l.wYear = (WORD)std::stoi(d.substr(0, 4)); l.wMonth = (WORD)std::stoi(d.substr(4, 2)); l.wDay = (WORD)std::stoi(d.substr(6, 2));
+    // the rules of that year (the USA changed its dates in 2007); without them, today's
+    using Fn = BOOL(WINAPI*)(const DYNAMIC_TIME_ZONE_INFORMATION*, const SYSTEMTIME*, LPSYSTEMTIME);
+    static const Fn ex = (Fn)(void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "TzSpecificLocalTimeToSystemTimeEx");
+    if (!(ex && ex(nullptr, &l, &z)) && !TzSpecificLocalTimeToSystemTime(nullptr, &l, &z)) return d + "000000";
+    return u::fmt("%04d%02d%02d%02d%02d%02d", z.wYear, z.wMonth, z.wDay, z.wHour, z.wMinute, z.wSecond);
+}
+std::optional<DateSearch> date_search(const Str& typed) {
+#define ONE_DATE R"((\d{8}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\s*([lz]?))"
+    static const std::regex re("^\\s*" ONE_DATE "(?:\\s*-\\s*(?:" ONE_DATE ")?)?\\s*$", std::regex::icase);
+#undef ONE_DATE
+    std::smatch m;
+    if (!std::regex_match(typed, m, re)) return std::nullopt;
+    Str a = parse_date(m[1].str()), b = m[3].matched ? parse_date(m[3].str()) : a, zone = u::lower(m[4].length() ? m[4].str() : m[2].str());
+    if (a.empty() || b.empty()) return std::nullopt;   // no such day: looked for as text
+    if (a > b) std::swap(a, b);
+    DateSearch s;
+    if (zone == "l") {
+        const Str at = "qso_date || substr(COALESCE(time_on,'') || '000000', 1, 6)";
+        s.where = at + " >= ? AND " + at + " < ?";
+        s.params = {local_midnight_utc(a), local_midnight_utc(next_day(b))};
+    } else {
+        s.where = "qso_date BETWEEN ? AND ?";
+        s.params = {a, b};
+    }
+    s.text = fmt_date(a) + (a == b ? Str() : " - " + fmt_date(b)) + (zone == "l" ? " local" : " UTC");
+    return s;
+}
 std::vector<Row> LogDB::search(const Str& text, int limit, const Str& where_extra, const Params& extra, const Str& columns) {
     Str sql = "SELECT " + columns + " FROM qso";
     Params p;

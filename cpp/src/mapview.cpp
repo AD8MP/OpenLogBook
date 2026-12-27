@@ -251,7 +251,7 @@ std::vector<MapPoint> qsos_to_points(const std::vector<Row>& qsos, CountryResolv
     for (auto* qp : sorted) {
         const Row& q = *qp;
         Str call = u::get(q, "call");
-        Str line = u::get(q, "qso_date") + " " + u::get(q, "band") + " " + adif_to_display_mode(u::get(q, "mode"), u::get(q, "submode"));
+        Str line = fmt_date(u::get(q, "qso_date")) + " " + u::get(q, "band") + " " + adif_to_display_mode(u::get(q, "mode"), u::get(q, "submode"));
         Str logged = u::get(q, "my_gridsquare");
         auto gi = grids.find(logged);
         if (gi == grids.end()) gi = grids.emplace(logged, valid_grid(logged)).first;
@@ -406,7 +406,7 @@ void MapWindow::build_plot_panel(ui::Grid* p) {
     lab("Mode");
     f_["mode"] = combo(modes, false, "All");
     p->add(f_["mode"], r++, 0, w, eh, EW);
-    for (auto& [k, t] : std::vector<std::pair<Str, Str>>{{"date_from", "From date (YYYY-MM-DD)"}, {"date_to", "To date (YYYY-MM-DD)"},
+    for (auto& [k, t] : std::vector<std::pair<Str, Str>>{{"date_from", "From date (" + date_hint() + ")"}, {"date_to", "To date (" + date_hint() + ")"},
                                                          {"country", "Country contains"}, {"text", "Call / name / notes contains"}}) {
         lab(t);
         f_[k] = edit();
@@ -430,7 +430,7 @@ void MapWindow::build_plot_panel(ui::Grid* p) {
         plot_qsos(rows, "Log view");
     }, S(2));
     btn("Plot today's QSOs", [this]() {
-        Str today = u::utc_str("%Y-%m-%d");
+        Str today = u::utc_str("%x");
         ui::set_text(f_["date_from"], today);
         ui::set_text(f_["date_to"], today);
         plot_qsos(query(), "Filtered log");
@@ -453,8 +453,9 @@ std::vector<Row> MapWindow::query() {
     Str band = f("band"), mode = f("mode"), df = f("date_from"), dt = f("date_to"), country = f("country"), text = f("text"),
         conf = f("confirmed");
     if (!band.empty() && band != "All") { where.push_back("band=?"); params.push_back(band); }
-    if (!df.empty()) { where.push_back("qso_date>=?"); params.push_back(u::replace_all(df, "-", "")); }
-    if (!dt.empty()) { where.push_back("qso_date<=?"); params.push_back(u::replace_all(dt, "-", "")); }
+    auto day = [](const Str& t) { const Str d = parse_date(t); return d.empty() ? u::replace_all(t, "-", "") : d; };
+    if (!df.empty()) { where.push_back("qso_date>=?"); params.push_back(day(df)); }
+    if (!dt.empty()) { where.push_back("qso_date<=?"); params.push_back(day(dt)); }
     if (!country.empty()) { where.push_back("country LIKE ? ESCAPE '\\'"); params.push_back(u::like_pattern(country)); }
     if (!text.empty()) {
         StrVec any;

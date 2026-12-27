@@ -61,9 +61,8 @@ public:
         };
         info_row("Station", call);
         info_row("Logged", fmt_date(u::get(q, "qso_date")) + "  " + fmt_time(u::get(q, "time_on")) + " UTC");
-        lab("Frequency (kHz)");
-        auto mhz = u::to_double(u::get(q, "freq"));
-        freq_ = edit(mhz ? khz_text(*mhz) : "");
+        lab("Frequency (" + freq_unit() + ")");
+        freq_ = edit(fmt_freq(u::get(q, "freq")));
         root.add(freq_, r++, 1, edit_w(12), edit_h(), W_, 1, 1, {0, S(3), 0, S(3)});
         lab("Mode");
         mode_ = edit(adif_to_display_mode(u::get(q, "mode"), u::get(q, "submode")));
@@ -146,7 +145,8 @@ private:
     Str cluster_text() { return u::trim(text(note_)); }
     Str pota_text() { return u::trim(text(note_)); }
     void update() {
-        Str f = u::trim(text(freq_)), call = u::get(q_, "call");
+        auto mhz = u::to_double(freq_typed(text(freq_), u::get(q_, "freq")));   // clusters and POTA take kHz
+        Str f = mhz ? khz_text(*mhz) : u::trim(text(freq_)), call = u::get(q_, "call");
         StrVec lines;
         if (checked(pota_)) lines.push_back("POTA comment:  " + pota_text());
         if (checked(cluster_)) {
@@ -166,9 +166,9 @@ private:
         j.spotter = u::upper(u::trim(u::get(s, "spot_call")));
         if (j.spotter.empty()) j.spotter = u::upper(u::trim(u::get(s, "station_callsign")));
         if (j.spotter.empty()) { warn(this, "Enter your callsign in Settings > Station or Settings > Spotting first."); return; }
-        auto f = u::to_double(u::trim(text(freq_)));
-        if (!f || freq_to_band(*f / 1000).empty()) { warn(this, "Enter the frequency in kHz, within an amateur band (for example 14250)."); return; }
-        j.khz = khz_text(*f / 1000);
+        auto f = u::to_double(freq_typed(text(freq_), u::get(q_, "freq")));
+        if (!f || freq_to_band(*f).empty()) { warn(this, "Enter the frequency in " + freq_unit() + ", within an amateur band (for example " + freq_text(14.25) + ")."); return; }
+        j.khz = khz_text(*f);
         j.mode = u::upper(u::trim(text(mode_)));
         j.note = u::trim(text(note_));
         j.pota = checked(pota_);
@@ -199,7 +199,7 @@ private:
             }
         }
         Str where = j.pota && j.cluster ? "POTA and the DX cluster " + j.node.name : j.pota ? Str("POTA") : "the DX cluster " + j.node.name;
-        if (!ask(this, "Send this spot to " + where + "?\n\n" + j.call + " on " + j.khz + " kHz " + j.mode +
+        if (!ask(this, "Send this spot to " + where + "?\n\n" + j.call + " on " + freq_text(*f) + " " + freq_unit() + " " + j.mode +
                            (j.pota ? "\nPark: " + j.park : Str()) + (j.note.empty() ? Str() : "\nNote: " + j.note) +
                            "\n\nSpotted by " + (j.cluster ? j.login : j.spotter) + ". A spot is public and cannot be taken back.")) return;
         if (j.cluster) {

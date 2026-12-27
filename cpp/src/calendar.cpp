@@ -16,7 +16,7 @@ u::DT local_of(int64_t t) {   // with the summer time of that date
     d.year = b.wYear; d.mon = b.wMonth; d.day = b.wDay; d.hour = b.wHour; d.min = b.wMinute; d.sec = b.wSecond;
     return d;
 }
-Str shown(const u::DT& d) { return u::strftime_dt(d, "%Y-%m-%d %a %H:%M"); }
+Str shown(const u::DT& d) { return u::strftime_dt(d, "%x %a %H:%M"); }
 Str stamp(int64_t t) { return u::strftime_dt(u::from_epoch(t), "%Y-%m-%d %H:%M"); }
 int64_t from_stamp(const Str& s) {   // "2027-01-09 18:00"
     if (s.size() < 16) return 0;
@@ -150,7 +150,7 @@ private:
         list_.resort();
         if (!sel.empty()) list_.select_ids(std::set<long long>(sel.begin(), sel.end()));
         set_text(head_, std::to_string(n) + (n == 1 ? " event" : " events") + " of the contest modules you have, for the 12 months from " +
-                            u::strftime_dt(local_of(made_), "%Y-%m-%d") + ", when this list was created");
+                            u::strftime_dt(local_of(made_), "%x") + ", when this list was created");
     }
     void again() {
         try { make_calendar(); } catch (std::exception& e) { warn(this, e.what()); return; }

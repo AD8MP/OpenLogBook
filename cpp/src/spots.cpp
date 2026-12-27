@@ -46,9 +46,7 @@ double spot_dial_freq(double mhz, const Str& mode) {
     return mhz;
 }
 Str spot_freq_text(double mhz) {
-    Str s = u::fmt("%.6f", mhz);
-    while (s.size() > 2 && s.back() == '0' && s[s.size() - 4] != '.') s.pop_back();
-    return s;
+    return mhz_text(mhz);
 }
 static Str one_line(Str s) {
     for (char& c : s) if ((unsigned char)c < 32) c = ' ';
@@ -302,11 +300,11 @@ public:
         int lr = row + 1;
         list_.attach(host, own(host->listview(LVS_SINGLESEL)));
         if (compact)   // what matters first; the rest is a scroll to the right
-            list_.columns({"Callsign", "Freq kHz", "Mode", "Type", "Reference", "Age min", "Distance", "Country", "Place / name",
+            list_.columns({"Callsign", "Freq " + freq_unit(), "Mode", "Type", "Reference", "Age min", "Distance", "Country", "Place / name",
                            "Band", "UTC", "Spotter", "Comment", "Via"},
                           {84, 66, 56, 48, 90, 64, 66, 110, 180, 46, 46, 80, 240, 130});
         else
-            list_.columns({"UTC", "Age min", "Type", "Callsign", "Freq kHz", "Band", "Mode", "Reference", "Place / name", "Country",
+            list_.columns({"UTC", "Age min", "Type", "Callsign", "Freq " + freq_unit(), "Band", "Mode", "Reference", "Place / name", "Country",
                            "Distance", "Spotter", "Comment", "Via"},
                           {46, 66, 46, 92, 72, 46, 50, 92, 190, 120, 72, 80, 240, 130});
         list_.on_click = [this](int r) { use(r); };
@@ -321,6 +319,14 @@ public:
         clusters_run(true, app->settings);   // the clusters turned on in Settings > Spotting
         timer_ = host->set_timer(1000, [this]() { tick(); });
         fetch(false);
+    }
+    void units_changed() {   // View > Frequency
+        std::wstring t = u::W("Freq " + freq_unit());
+        LVCOLUMNW c{};
+        c.mask = LVCF_TEXT;
+        c.pszText = &t[0];
+        ListView_SetColumn(list_.hwnd, compact_ ? 1 : 4, &c);
+        fill();
     }
     ~SpotPanel() {
         *alive_ = false;
@@ -386,7 +392,7 @@ public:
             int64_t age = std::max<int64_t>(0, now - s.time);
             p.alpha = (BYTE)std::lround(255 - 165 * std::min(1.0, age / max_age));
             Str mode = s.mode.empty() ? s.raw_mode : s.mode;
-            p.lines.push_back(u::trim((s.mhz > 0 ? u::fmt("%.1f kHz", s.mhz * 1000) : Str("?")) + " " + mode));
+            p.lines.push_back(u::trim((s.mhz > 0 ? freq_text(s.mhz) + " " + freq_unit() : Str("?")) + " " + mode));
             Str what = s.type == "DX" ? s.comment : u::trim(s.type + " " + s.ref + " " + s.place);
             if (!what.empty()) p.lines.push_back(what);
             p.lines.push_back(u::fmt("%d min ago", (int)(age / 60)) + (s.de.empty() ? "" : " by " + s.de) + (s.via.empty() ? "" : " via " + s.via));
@@ -598,7 +604,7 @@ private:
             Str dist;
             if (home && s.has_pos) dist = fmt_dist(path_info(home->lat, home->lon, s.lat, s.lon).dist_km, units);
             Str utc = u::strftime_dt(u::from_epoch(s.time), "%H:%M"), age = std::to_string(std::max<int64_t>(0, (now - s.time) / 60));
-            Str khz = s.mhz > 0 ? u::fmt("%.1f", s.mhz * 1000) : "", band = freq_to_band(s.mhz);
+            Str khz = s.mhz > 0 ? freq_text(s.mhz) : "", band = freq_to_band(s.mhz);
             Str mode = s.mode.empty() ? s.raw_mode : s.mode, place = s.place.empty() ? s.name : s.place;
             if (compact_) rows.push_back({s.call, khz, mode, s.type, s.ref, age, dist, s.country, place, band, utc, s.de, s.comment, s.via});
             else rows.push_back({utc, age, s.type, s.call, khz, band, mode, s.ref, place, s.country, dist, s.de, s.comment, s.via});
@@ -665,6 +671,7 @@ public:
     }
     bool enter(HWND f) override { return panel_->enter(f); }
     void close_view() override { DestroyWindow(hwnd); }   // deletes this
+    void units_changed() override { panel_->units_changed(); }
 private:
     std::unique_ptr<SpotPanel> panel_;
 };
@@ -674,6 +681,7 @@ public:
     void front() override { panel_.focus(); }
     bool enter(HWND f) override { return panel_.enter(f); }
     HWND refresh_button() override { return panel_.refresh_; }
+    void units_changed() override { panel_.units_changed(); }
 private:
     SpotPanel panel_;
 };

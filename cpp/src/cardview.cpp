@@ -112,7 +112,7 @@ std::vector<Card> scan(const Str& dir, const Str& mycall) {
     for (auto& f : u::list_dir(dir)) if (picture_file(f)) v.push_back(describe(dir, f, mycall));
     return v;
 }
-Str nice_date(const Str& d) { return d.size() == 8 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) : d; }
+Str nice_date(const Str& d) { return fmt_date(d); }
 Str nice_time(const Str& t) { return t.size() == 4 ? t.substr(0, 2) + ":" + t.substr(2, 2) : t; }
 
 // A picture file read whole (nothing stays open), at most max_w wide, or null.
@@ -925,7 +925,7 @@ void upload_eqsl(App* app, const Str& which) {
                     else {
                         r.bad++;
                         Str why = !one.warnings.empty() ? one.warnings[0] : !one.fatal.empty() ? one.fatal : Str("not added");
-                        r.errors.push_back(u::get(q, "call") + " " + u::get(q, "qso_date") + ": " + why);
+                        r.errors.push_back(u::get(q, "call") + " " + fmt_date(u::get(q, "qso_date")) + ": " + why);
                         if (!one.fatal.empty() && u::icontains(one.fatal, "eQSL_Pswd") && !u::icontains(one.fatal, "for date")) { r.fatal = one.fatal; break; }
                     }
                 }
