@@ -118,7 +118,7 @@ enum MenuId {
     M_DATA_ALL, M_DATA_CTY, M_DATA_FCC, M_DATA_ISED, M_DATA_FCCZIP, M_DATA_STATUS,
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS, M_EXP_WWFF, M_EXP_TILES, M_WWFF_MATCH,
-    M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_UNUSED1, M_SPOT_MAP,
+    M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_STARTUP, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_UNUSED2, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
     M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
@@ -375,6 +375,7 @@ void App::build_menu() {
     add(se, M_LOOKUPS, "Lookup methods...");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)se, L"Settings");
     HMENU h = CreatePopupMenu();
+    add(h, M_STARTUP, "Start Up Guide");
     add(h, M_GUIDE, "User's Guide\tF1");
     add(h, M_KEYS, "Keyboard shortcuts");
     sep(h);
@@ -490,6 +491,7 @@ void App::build_menu() {
     on_menu(M_EDIT_SEL, [this]() { edit_selected(); });
     spot_view_changed(u::get(settings, "spot_view", "off"));
     on_menu(M_KEYS, [this]() { show_shortcuts(); });
+    on_menu(M_STARTUP, []() { open_startup_guide(); });
     on_menu(M_GUIDE, [this]() { open_guide(); });
     on_menu(M_NET_OFF, [this]() { set_net_mode("off"); });
     on_menu(M_NET_SERVER, [this]() { set_net_mode("server"); });

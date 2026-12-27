@@ -117,3 +117,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.84.1 | 2026-12-27 | Change | New Contact always shows Contest, Exch Sent, Exch Rcvd, Serial Sent and Serial Rcvd. Also send to QRZ is beside QSL card, above the log |
 | 1.84.2 | 2026-12-27 | Change | DUPE above the callsign shows the hours since the last contact and the band |
 | 1.84.3 | 2026-12-27 | Fix | Notes (private) are no longer sent to the QRZ Logbook |
+| 1.85.0 | 2026-12-27 | Feature | Help > Start Up Guide: a short guide with pictures, step by step, for first-time users |

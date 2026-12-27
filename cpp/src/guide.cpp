@@ -1,9 +1,13 @@
-// Help > User's Guide. The text is res\guide.txt, built into the exe:
+// Help > User's Guide and Help > Start Up Guide. The texts are res\guide.txt and res\startup.txt, built into the exe:
 //   = group of topics     # topic     ## heading     - bullet     1. step     @term | explanation     **bold**
+//   !note | text     !tip | text     !warning | text     ![picture|caption]     (picture: res\startup\picture.png)
 #include "app.h"
 #include "mapview.h"   // load_resource
 #include <algorithm>
 #include <set>
+#include <shlwapi.h>
+#include <gdiplus.h>
+#include <richole.h>
 using namespace ui;
 
 namespace {
@@ -15,11 +19,18 @@ void add_topics(std::vector<Topic>& v, const Str& text) {
         if (u::starts(l, "# ")) { v.push_back({l.substr(2), {}, l.substr(2) + "\n"}); continue; }
         if (v.empty()) continue;
         v.back().lines.push_back(l);
-        v.back().plain += u::replace_all(l, "**", "") + "\n";
+        Str p = u::replace_all(l, "**", "");   // what Find looks through: without the marks and the name of a picture
+        if (u::starts(p, "![")) { p = p.substr(p.find('|') + 1); p = p.substr(0, p.rfind(']')); }
+        else if (p[0] == '!') p = p.substr(1);
+        v.back().plain += p + "\n";
     }
 }
-std::vector<Topic> load_topics() {
+std::vector<Topic> load_topics(bool startup) {
     std::vector<Topic> v;
+    if (startup) {
+        add_topics(v, u::replace_all(load_resource(L"STARTUP"), "{VERSION}", APP_VERSION));
+        return v;
+    }
     add_topics(v, load_resource(L"GUIDE"));
     // the contest modules' own topics, after the one about them; those of a submenu (the state QSO parties) as a group of their own
     std::vector<Topic> c;
@@ -49,17 +60,101 @@ Str rtf_text(const Str& s) {   // escapes, and **bold**
     }
     return o + (bold ? "\\b0 " : "");
 }
-Str topic_rtf(const Topic& t) {
+// The text control shows a picture only when it is given somewhere to keep it. Lives as long as the program.
+struct PictureStore : IRichEditOleCallback {
+    STDMETHODIMP QueryInterface(REFIID id, void** p) override {
+        static const GUID callback = {0x00020D03, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};   // IID_IRichEditOleCallback
+        const bool ok = IsEqualGUID(id, IID_IUnknown) || IsEqualGUID(id, callback);
+        *p = ok ? this : nullptr;
+        return ok ? S_OK : E_NOINTERFACE;
+    }
+    STDMETHODIMP_(ULONG) AddRef() override { return 2; }
+    STDMETHODIMP_(ULONG) Release() override { return 1; }
+    STDMETHODIMP GetNewStorage(LPSTORAGE* s) override {
+        ILockBytes* b = nullptr;
+        HRESULT r = CreateILockBytesOnHGlobal(nullptr, TRUE, &b);
+        if (FAILED(r)) return r;
+        r = StgCreateDocfileOnILockBytes(b, STGM_SHARE_EXCLUSIVE | STGM_CREATE | STGM_READWRITE, 0, s);
+        b->Release();
+        return r;
+    }
+    STDMETHODIMP GetInPlaceContext(LPOLEINPLACEFRAME*, LPOLEINPLACEUIWINDOW*, LPOLEINPLACEFRAMEINFO) override { return E_NOTIMPL; }
+    STDMETHODIMP ShowContainerUI(BOOL) override { return E_NOTIMPL; }
+    STDMETHODIMP QueryInsertObject(LPCLSID, LPSTORAGE, LONG) override { return S_OK; }
+    STDMETHODIMP DeleteObject(LPOLEOBJECT) override { return S_OK; }
+    STDMETHODIMP QueryAcceptData(LPDATAOBJECT, CLIPFORMAT*, DWORD, BOOL, HGLOBAL) override { return S_OK; }
+    STDMETHODIMP ContextSensitiveHelp(BOOL) override { return E_NOTIMPL; }
+    STDMETHODIMP GetClipboardData(CHARRANGE*, DWORD, LPDATAOBJECT*) override { return E_NOTIMPL; }
+    STDMETHODIMP GetDragDropEffect(BOOL, DWORD, LPDWORD) override { return E_NOTIMPL; }
+    STDMETHODIMP GetContextMenu(WORD, LPOLEOBJECT, CHARRANGE*, HMENU*) override { return E_NOTIMPL; }
+} g_store;
+// A picture as RTF, no wider than the text. As a Windows metafile, which every version of the text control and Wine can show.
+Str picture_rtf(const Str& name, int room) {
+    using namespace Gdiplus;
+    const Str bytes = load_resource(u::W("STARTUP_" + u::upper(name)).c_str());
+    IStream* st = SHCreateMemStream((const BYTE*)bytes.data(), (UINT)bytes.size());
+    if (!st) return "";
+    std::unique_ptr<Bitmap> src(Bitmap::FromStream(st));
+    st->Release();
+    if (!src || src->GetLastStatus() != Ok) return "";
+    const int sw = (int)src->GetWidth(), sh = (int)src->GetHeight();
+    const int w = std::max(100, std::min(room, S(sw))), h = std::max(1, MulDiv(sh, w, sw));
+    Bitmap pic(w, h, PixelFormat24bppRGB);
+    {
+        Graphics g(&pic);
+        g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+        g.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+        ImageAttributes edge;
+        edge.SetWrapMode(WrapModeTileFlipXY);
+        g.DrawImage(src.get(), Rect(0, 0, w, h), 0, 0, sw, sh, UnitPixel, &edge);
+        Pen line(Color(0xc5, 0xcc, 0xd2));
+        g.DrawRectangle(&line, 0, 0, w - 1, h - 1);
+    }
+    BitmapData d;
+    Rect all(0, 0, w, h);
+    if (pic.LockBits(&all, ImageLockModeRead, PixelFormat24bppRGB, &d) != Ok) return "";
+    const size_t row = ((size_t)w * 3 + 3) / 4 * 4;
+    Str px(row * h, 0);
+    for (int y = 0; y < h; y++) memcpy(&px[row * (h - 1 - y)], (const BYTE*)d.Scan0 + (ptrdiff_t)d.Stride * y, (size_t)w * 3);   // bottom row first
+    pic.UnlockBits(&d);
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, h, 1, 24, BI_RGB, 0, 0, 0, 0, 0};
+    HDC dc = CreateMetaFileW(nullptr);
+    if (!dc) return "";
+    SetMapMode(dc, MM_ANISOTROPIC);
+    SetWindowOrgEx(dc, 0, 0, nullptr);
+    SetWindowExtEx(dc, w, h, nullptr);
+    StretchDIBits(dc, 0, 0, w, h, 0, 0, w, h, px.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
+    HMETAFILE mf = CloseMetaFile(dc);
+    if (!mf) return "";
+    Str bits(GetMetaFileBitsEx(mf, 0, nullptr), 0);
+    GetMetaFileBitsEx(mf, (UINT)bits.size(), bits.data());
+    DeleteMetaFile(mf);
+    const int dpi = S(96);
+    Str o = u::fmt("{\\pict\\wmetafile8\\picw%d\\pich%d\\picwgoal%d\\pichgoal%d ", MulDiv(w, 2540, dpi), MulDiv(h, 2540, dpi), MulDiv(w, 1440, dpi), MulDiv(h, 1440, dpi));
+    o.reserve(o.size() + bits.size() * 2 + 1);
+    for (unsigned char c : bits) { o += "0123456789abcdef"[c >> 4]; o += "0123456789abcdef"[c & 15]; }
+    return o + "}";
+}
+Str topic_rtf(const Topic& t, int room = 600) {
     auto col = [](COLORREF c) {
         return "\\red" + std::to_string(GetRValue(c)) + "\\green" + std::to_string(GetGValue(c)) + "\\blue" + std::to_string(GetBValue(c)) + ";";
     };
     Str o = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Segoe UI;}}{\\colortbl;" + col(RGB(0x20, 0x20, 0x20)) + col(mix(theme.acc, RGB(0, 0, 0), 0.25)) +
-            "}\\uc1\\f0\\cf1\n";
+            col(RGB(0xa3, 0x15, 0x15)) + col(RGB(0x1b, 0x6b, 0x2f)) + col(RGB(0x55, 0x60, 0x6a)) + "}\\uc1\\f0\\cf1\n";
     o += "\\pard\\sa120\\b\\fs34\\cf2 " + rtf_text(t.title) + "\\b0\\cf1\\par\n";
     for (auto& l : t.lines) {
         if (l.empty()) continue;
         size_t dot = l.find(". "), bar = l.find(" | ");
-        if (u::starts(l, "## ")) o += "\\pard\\keepn\\sb200\\sa80\\b\\fs25\\cf2 " + rtf_text(l.substr(3)) + "\\b0\\cf1";
+        if (u::starts(l, "![") && l.find('|') != Str::npos) {
+            const size_t cut = l.find('|');
+            o += "\\pard\\keepn\\sb100\\sa40 " + picture_rtf(l.substr(2, cut - 2), room) + "\\par\n\\pard\\sa160\\fs19\\cf5 " +
+                 rtf_text(l.substr(cut + 1, l.rfind(']') - cut - 1)) + "\\cf1";
+        } else if (l[0] == '!' && bar != Str::npos) {
+            const Str kind = l.substr(1, bar - 1);
+            o += "\\pard\\li240\\ri240\\sb100\\sa140\\fs21\\b\\cf" + Str(kind == "warning" ? "3 " : kind == "tip" ? "4 " : "2 ") + u::title(kind) +
+                 ":\\b0\\cf1  " + rtf_text(l.substr(bar + 3));
+        } else if (u::starts(l, "## ")) o += "\\pard\\keepn\\sb200\\sa80\\b\\fs25\\cf2 " + rtf_text(l.substr(3)) + "\\b0\\cf1";
         else if (u::starts(l, "- ")) o += "\\pard\\li360\\fi-220\\tx360\\sa70\\fs21 \\u8226?\\tab " + rtf_text(l.substr(2));
         else if (dot != Str::npos && dot < 3 && u::is_digits(l.substr(0, dot)))
             o += "\\pard\\li400\\fi-320\\tx400\\sa70\\fs21 " + l.substr(0, dot + 1) + "\\tab " + rtf_text(l.substr(dot + 2));
@@ -72,12 +167,12 @@ Str topic_rtf(const Topic& t) {
 }
 
 class GuideWindow;
-GuideWindow* g_guide = nullptr;
+GuideWindow* g_guide[2] = {};   // the User's Guide, the Start Up Guide
 
 class GuideWindow : public Window {
 public:
-    GuideWindow() : topics_(load_topics()) {
-        create("OpenLogBook - User's Guide", 980, 720, nullptr, true, false, 640, 400);
+    explicit GuideWindow(bool startup) : topics_(load_topics(startup)) {
+        create(startup ? "OpenLogBook - Start Up Guide" : "OpenLogBook - User's Guide", startup ? 1220 : 980, startup ? 780 : 720, nullptr, true, false, 640, 400);
         root.margin = S(10);
         root.hgap = S(10);
         root.col_weight(1, 1);
@@ -93,10 +188,13 @@ public:
         text_ = rich();
         SendMessageW(text_, EM_SETBKGNDCOLOR, 0, RGB(255, 255, 255));
         SendMessageW(text_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(16), S(16)));
+        SendMessageW(text_, EM_SETOLECALLBACK, 0, (LPARAM)&g_store);
+        SendMessageW(text_, EM_EXLIMITTEXT, 0, 64 << 20);   // room for the pictures
         root.add(text_, 0, 1, S(560), S(400), NSEW);
         on_command(find_, [this](int code) { if (code == EN_CHANGE) search(); });
         on_command(list_, [this](int code) { if (code == LBN_SELCHANGE) show_topic(); });
-        on_destroy = []() { g_guide = nullptr; };
+        on_destroy = [startup]() { g_guide[startup] = nullptr; };
+        if (startup) set_timer(300, [this]() { fit_pictures(); });
         fill();
         destroy_later();
         show();
@@ -141,7 +239,21 @@ private:
     int cur_ = -1;                    // the topic shown
     std::set<size_t> open_, shut_;    // groups opened, and those closed while searching
     bool searched_ = false;
+    int room_ = 0;                    // the width the pictures were made for
 
+    int room() {   // the width there is for a picture
+        RECT r;
+        GetClientRect(text_, &r);
+        return (int)r.right - S(40);
+    }
+    void fit_pictures() {   // the window was made wider or narrower: the pictures follow, and the text stays where it was
+        if (cur_ < 0 || room() == room_ || IsIconic(hwnd) || GetKeyState(VK_LBUTTON) < 0) return;
+        const Topic& t = topics_[cur_];
+        if (std::none_of(t.lines.begin(), t.lines.end(), [](const Str& l) { return u::starts(l, "!["); })) return;
+        const int line = (int)SendMessageW(text_, EM_GETFIRSTVISIBLELINE, 0, 0);
+        show_text((size_t)cur_);
+        SendMessageW(text_, EM_LINESCROLL, 0, line - (int)SendMessageW(text_, EM_GETFIRSTVISIBLELINE, 0, 0));
+    }
     Str wanted() { return u::trim(text(find_)); }
     static bool in_lines(const Str& t, const Str& f) {   // a % does not run on into the next paragraph
         for (auto& l : u::split(t, '\n', true)) if (u::matches(l, f)) return true;
@@ -258,7 +370,8 @@ private:
         if (topic >= topics_.size()) return;
         cur_ = (int)topic;
         SendMessageW(text_, WM_SETREDRAW, FALSE, 0);
-        set_rtf(topic_rtf(topics_[cur_]));
+        room_ = room();
+        set_rtf(topic_rtf(topics_[cur_], room_));
         long first = 0;
         auto marks = found(wanted());
         for (auto& m : marks) {
@@ -284,8 +397,11 @@ private:
 };
 }  // namespace
 
-void open_guide() {
-    if (!g_guide) { g_guide = new GuideWindow(); return; }
-    if (IsIconic(g_guide->hwnd)) ShowWindow(g_guide->hwnd, SW_RESTORE);
-    SetForegroundWindow(g_guide->hwnd);
+static void open_guide_window(bool startup) {
+    GuideWindow*& g = g_guide[startup];
+    if (!g) { g = new GuideWindow(startup); return; }
+    if (IsIconic(g->hwnd)) ShowWindow(g->hwnd, SW_RESTORE);
+    SetForegroundWindow(g->hwnd);
 }
+void open_guide() { open_guide_window(false); }
+void open_startup_guide() { open_guide_window(true); }

@@ -1,4 +1,4 @@
-OpenLogBook 1.84.3 - amateur radio logbook for Windows 10 and 11 (64-bit)
+OpenLogBook 1.85.0 - amateur radio logbook for Windows 10 and 11 (64-bit)
 
 TO RUN
 1. Keep these files together in a folder of your own, such as Documents\OpenLogBook.
@@ -9,7 +9,8 @@ TO RUN
 4. Choose Data > Update ALL offline data to download the free callsign lists
    (the USA list is about 190 MB).
 
-Press F1 in the program for the User's Guide.
+New to OpenLogBook? Choose Help > Start Up Guide in the program. Press F1 for the
+User's Guide, which describes every feature.
 
 TO UPDATE
 Close OpenLogBook, then replace openlogbook.exe and libsqlite3-0.dll. Your log and
