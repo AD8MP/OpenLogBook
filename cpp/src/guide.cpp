@@ -1,6 +1,6 @@
-// Help > User's Guide and Help > Start Up Guide. The texts are res\guide.txt and res\startup.txt, built into the exe:
+// Help > User's Guide. The text is res\guide.txt, built into the exe:
 //   = group of topics     # topic     ## heading     - bullet     1. step     @term | explanation     **bold**
-//   !note | text     !tip | text     !warning | text     ![picture|caption]     (picture: res\startup\picture.png)
+//   !note | text     !tip | text     !warning | text     ![picture|caption]     (picture: res\guide\picture.png)
 #include "app.h"
 #include "mapview.h"   // load_resource
 #include <algorithm>
@@ -25,13 +25,9 @@ void add_topics(std::vector<Topic>& v, const Str& text) {
         v.back().plain += p + "\n";
     }
 }
-std::vector<Topic> load_topics(bool startup) {
+std::vector<Topic> load_topics() {
     std::vector<Topic> v;
-    if (startup) {
-        add_topics(v, u::replace_all(load_resource(L"STARTUP"), "{VERSION}", APP_VERSION));
-        return v;
-    }
-    add_topics(v, load_resource(L"GUIDE"));
+    add_topics(v, u::replace_all(load_resource(L"GUIDE"), "{VERSION}", APP_VERSION));
     // the contest modules' own topics, after the one about them; those of a submenu (the state QSO parties) as a group of their own
     std::vector<Topic> c;
     std::map<Str, std::vector<Topic>> groups;
@@ -88,10 +84,12 @@ struct PictureStore : IRichEditOleCallback {
     STDMETHODIMP GetDragDropEffect(BOOL, DWORD, LPDWORD) override { return E_NOTIMPL; }
     STDMETHODIMP GetContextMenu(WORD, LPOLEOBJECT, CHARRANGE*, HMENU*) override { return E_NOTIMPL; }
 } g_store;
-// A picture as RTF, no wider than the text. As a Windows metafile, which every version of the text control and Wine can show.
+// A picture as RTF, no wider than the text. As a plain bitmap: Wine 9 crashes on a metafile here, and shows no PNG.
+// Wine also reads the dots 4 bytes too late. That is one whole dot at 32 bits (24 bits would mix up the colors), and the 4 bytes
+// added at the end keep it inside the data.
 Str picture_rtf(const Str& name, int room) {
     using namespace Gdiplus;
-    const Str bytes = load_resource(u::W("STARTUP_" + u::upper(name)).c_str());
+    const Str bytes = load_resource(u::W("GUIDE_" + u::upper(name)).c_str());
     IStream* st = SHCreateMemStream((const BYTE*)bytes.data(), (UINT)bytes.size());
     if (!st) return "";
     std::unique_ptr<Bitmap> src(Bitmap::FromStream(st));
@@ -99,7 +97,7 @@ Str picture_rtf(const Str& name, int room) {
     if (!src || src->GetLastStatus() != Ok) return "";
     const int sw = (int)src->GetWidth(), sh = (int)src->GetHeight();
     const int w = std::max(100, std::min(room, S(sw))), h = std::max(1, MulDiv(sh, w, sw));
-    Bitmap pic(w, h, PixelFormat24bppRGB);
+    Bitmap pic(w, h, PixelFormat32bppRGB);
     {
         Graphics g(&pic);
         g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
@@ -112,26 +110,15 @@ Str picture_rtf(const Str& name, int room) {
     }
     BitmapData d;
     Rect all(0, 0, w, h);
-    if (pic.LockBits(&all, ImageLockModeRead, PixelFormat24bppRGB, &d) != Ok) return "";
-    const size_t row = ((size_t)w * 3 + 3) / 4 * 4;
+    if (pic.LockBits(&all, ImageLockModeRead, PixelFormat32bppRGB, &d) != Ok) return "";
+    const size_t row = (size_t)w * 4;
     Str px(row * h, 0);
-    for (int y = 0; y < h; y++) memcpy(&px[row * (h - 1 - y)], (const BYTE*)d.Scan0 + (ptrdiff_t)d.Stride * y, (size_t)w * 3);   // bottom row first
+    for (int y = 0; y < h; y++) memcpy(&px[row * (h - 1 - y)], (const BYTE*)d.Scan0 + (ptrdiff_t)d.Stride * y, row);   // bottom row first
     pic.UnlockBits(&d);
-    BITMAPINFO bi{};
-    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, h, 1, 24, BI_RGB, 0, 0, 0, 0, 0};
-    HDC dc = CreateMetaFileW(nullptr);
-    if (!dc) return "";
-    SetMapMode(dc, MM_ANISOTROPIC);
-    SetWindowOrgEx(dc, 0, 0, nullptr);
-    SetWindowExtEx(dc, w, h, nullptr);
-    StretchDIBits(dc, 0, 0, w, h, 0, 0, w, h, px.data(), &bi, DIB_RGB_COLORS, SRCCOPY);
-    HMETAFILE mf = CloseMetaFile(dc);
-    if (!mf) return "";
-    Str bits(GetMetaFileBitsEx(mf, 0, nullptr), 0);
-    GetMetaFileBitsEx(mf, (UINT)bits.size(), bits.data());
-    DeleteMetaFile(mf);
+    const BITMAPINFOHEADER head{sizeof(BITMAPINFOHEADER), w, h, 1, 32, BI_RGB, (DWORD)px.size(), 0, 0, 0, 0};
+    const Str bits = Str((const char*)&head, sizeof head) + px + Str(4, 0);
     const int dpi = S(96);
-    Str o = u::fmt("{\\pict\\wmetafile8\\picw%d\\pich%d\\picwgoal%d\\pichgoal%d ", MulDiv(w, 2540, dpi), MulDiv(h, 2540, dpi), MulDiv(w, 1440, dpi), MulDiv(h, 1440, dpi));
+    Str o = u::fmt("{\\pict\\dibitmap0\\picw%d\\pich%d\\picwgoal%d\\pichgoal%d ", w, h, MulDiv(w, 1440, dpi), MulDiv(h, 1440, dpi));
     o.reserve(o.size() + bits.size() * 2 + 1);
     for (unsigned char c : bits) { o += "0123456789abcdef"[c >> 4]; o += "0123456789abcdef"[c & 15]; }
     return o + "}";
@@ -167,12 +154,12 @@ Str topic_rtf(const Topic& t, int room = 600) {
 }
 
 class GuideWindow;
-GuideWindow* g_guide[2] = {};   // the User's Guide, the Start Up Guide
+GuideWindow* g_guide = nullptr;
 
 class GuideWindow : public Window {
 public:
-    explicit GuideWindow(bool startup) : topics_(load_topics(startup)) {
-        create(startup ? "OpenLogBook - Start Up Guide" : "OpenLogBook - User's Guide", startup ? 1220 : 980, startup ? 780 : 720, nullptr, true, false, 640, 400);
+    GuideWindow() : topics_(load_topics()) {
+        create("OpenLogBook - User's Guide", 1220, 780, nullptr, true, false, 640, 400);
         root.margin = S(10);
         root.hgap = S(10);
         root.col_weight(1, 1);
@@ -193,8 +180,8 @@ public:
         root.add(text_, 0, 1, S(560), S(400), NSEW);
         on_command(find_, [this](int code) { if (code == EN_CHANGE) search(); });
         on_command(list_, [this](int code) { if (code == LBN_SELCHANGE) show_topic(); });
-        on_destroy = [startup]() { g_guide[startup] = nullptr; };
-        if (startup) set_timer(300, [this]() { fit_pictures(); });
+        on_destroy = []() { g_guide = nullptr; };
+        set_timer(300, [this]() { fit_pictures(); });
         fill();
         destroy_later();
         show();
@@ -397,11 +384,8 @@ private:
 };
 }  // namespace
 
-static void open_guide_window(bool startup) {
-    GuideWindow*& g = g_guide[startup];
-    if (!g) { g = new GuideWindow(startup); return; }
-    if (IsIconic(g->hwnd)) ShowWindow(g->hwnd, SW_RESTORE);
-    SetForegroundWindow(g->hwnd);
+void open_guide() {
+    if (!g_guide) { g_guide = new GuideWindow(); return; }
+    if (IsIconic(g_guide->hwnd)) ShowWindow(g_guide->hwnd, SW_RESTORE);
+    SetForegroundWindow(g_guide->hwnd);
 }
-void open_guide() { open_guide_window(false); }
-void open_startup_guide() { open_guide_window(true); }

@@ -37,10 +37,8 @@ sql log.db "select * from qso" | head -5
 click 160 105; xdotool type VE3RAC; xdotool key Tab; sleep 2; click 488 490 4; xdotool key F6; sleep 6; shot 8-map; wins; click 1273 46 5; shot 8-online; xdotool search --name "OpenLogBook Map" windowactivate --sync; xdotool key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1; wins
 click 64 168; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 3; shot 9-tuned
 xdotool key F1; sleep 4; shot 10-guide
+xdotool key shift+Tab; xdotool type 'yellow line'; sleep 3; shot 10-guide-map   # a topic with a picture
 xdotool key Escape; sleep 1
-# Help is the 12th menu, Start Up Guide its first item. Its pictures: the main window and the map
-xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Right Right Right Right Right Right Right Right Right Down Return; sleep 4; wins
-xdotool key shift+Tab; xdotool type 'numbers are explained'; sleep 3; shot 10-startup1; xdotool key ctrl+a; xdotool type 'contacts on a map'; sleep 3; shot 10-startup2; xdotool key Escape; sleep 1; xdotool windowactivate --sync "$main"
 click 347 41 1; shot 11-menu; xdotool key Escape Escape; sleep 1; click 437 41 1; xdotool key Down Return; sleep 3; shot 12-settings; for t in 1 2 3 4; do xdotool key ctrl+Tab; sleep 1; shot 12-settings$t; done; xdotool key Escape; sleep 2
 click 183 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sleep 1
 # Contest is the 9th menu, the modules come first in it: ARRL Field Day, North American QSO Party, RAC Winter Contest, Winter Field Day, then State QSO Parties (its first is opened on Ubuntu 22.04)

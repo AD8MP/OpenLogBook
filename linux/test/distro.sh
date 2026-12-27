@@ -13,6 +13,9 @@ cd ~; Xvfb :9 -screen 0 1600x1000x24 >/dev/null 2>&1 & sleep 3; export DISPLAY=:
 ./OpenLogBook/openlogbook.sh > ~/log.txt 2>&1 &
 for i in $(seq 90); do sleep 2; xdotool search --onlyvisible --name 'Amateur Radio' >/dev/null 2>&1 && break; done; sleep 12
 xdotool search --onlyvisible --name . 2>/dev/null | while read -r w; do xdotool getwindowname "$w"; done
-import -window root "/t/out/$1.png" 2>/dev/null || magick import -window root "/t/out/$1.png"; tail -5 ~/log.txt; ls OpenLogBook/data; pgrep -a openlogbook | head -2
+import -window root "/t/out/$1.png" 2>/dev/null || magick import -window root "/t/out/$1.png"; 
+# past the welcome and the settings, No to the download, then the User's Guide with its first picture
+xdotool key Return; sleep 4; xdotool key Escape; sleep 4; xdotool key n; sleep 3; xdotool key F1; sleep 6; import -window root "/t/out/$1-guide.png" 2>/dev/null || magick import -window root "/t/out/$1-guide.png"
+tail -5 ~/log.txt; ls OpenLogBook/data; pgrep -a openlogbook | head -2
 X
 su ham -c "bash /home/ham/go.sh $ID" ; ls /t/out

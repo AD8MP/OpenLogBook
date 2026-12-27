@@ -1,11 +1,20 @@
 = Start here
 # Welcome
-OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook looks the station up, reads the frequency and mode from your radio, and saves the contact. The log stays on your own computer.
+OpenLogBook is a logbook for amateur radio. You type a callsign, OpenLogBook looks the station up, reads the frequency and mode from your radio, and saves the contact. The log stays on your own computer. This is version {VERSION}.
+
+If you are new to it, read the topics of this group in order, and then **Logging a contact**. Look up the rest when you need it.
 
 ## The main window
-@New Contact | The boxes you fill in for each contact, with the clocks, the weather, the radio meters and the main buttons.
-@Station Information | What is known about the station you typed, and your earlier contacts with it.
-@The log | Every contact you have saved, newest first, with a search box and buttons above it.
+![main|The main window, with a made-up station and log. DX spots are turned on, and the numbers are explained below.]
+
+@1  New Contact | The boxes for the contact you are making.
+@2  DX spots | Stations on the air now. Click one to fill in the form. This part is there only when you turn it on.
+@3  Station Information | What is known about the callsign you typed.
+@4  Previous QSOs with this station | Your earlier contacts with it. Red means a recent one on the same band and mode.
+@5  The lamp and meters | The state of the radio: **RIG OFF** when none is set up.
+@6  Buttons | What you can do with the contact on the form.
+@7  Search and log buttons | Find contacts, and work with the ones you highlight.
+@8  The log | Every contact you have saved, newest first.
 @Status line | Along the bottom: what OpenLogBook just did, the state of the radio, and UTC time.
 
 On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**. The New Contact boxes sit closer together and the lists are shorter, so the whole window, status line included, fits on the screen. Choose it again to go back. The contest windows have the same choice in their own View menu.
@@ -15,28 +24,110 @@ On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**.
 **View > Advanced** shows or hides the buttons **Rig Control**, **Voice Key**, **CW Keyer** and **CW Decode**. Untick what you do not use, and tick it again to get the button back.
 
 ## How to use this guide
-Click a group's name on the left to open it, then pick a topic. Click the name again to close it. With the keyboard, use the right and left arrow keys. The topics are grouped in the order you are likely to need them: starting out, setting up, logging, working with your log, DX spots, events and networks, and keeping your log safe. To find something, type a word in **Find**: the list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character. You can leave this window open while you work. **F1** opens it from the main window, and **Esc** closes it.
+- Click a group's name on the left to open it, then pick a topic. Click the name again to close it. With the keyboard, use the right and left arrow keys.
+- To find something, type a word in **Find**. The list then shows only the topics that contain it, and the word is marked in the text. % stands for any text and ? for one character.
+- **F1** opens this guide from the main window, and **Esc** closes it. You can leave it open while you work.
 
-If you are new to OpenLogBook, begin with **Help > Start Up Guide**. It is shorter, has pictures, and goes step by step through setting up and logging. This guide describes every feature.
+## How to read it
+- **Bold** words are on your screen. Dots at the end of a menu name, and most words in brackets, are left out.
+- **File > Backup** means: open the File menu, then choose Backup.
+- **Highlight** means: click a row in the log so that it is marked.
+- A **contact** is what the program sometimes calls a **QSO**. They are the same thing.
+- All times are UTC unless this guide says otherwise.
+
+!note | Something you need to know to understand the step.
+!tip | A quicker or better way. You can skip it.
+!warning | Something can be lost, sent to other people, or put on the air. Read it before you go on.
+
+# What you need
+@A computer | Windows 10 or 11, 64-bit. A screen of 1366 x 768 or larger.
+@A folder of your own | For example Documents\OpenLogBook. The program keeps your log in the same folder.
+@Your callsign and grid square | A grid square looks like FN31pr. It gives distances, beam headings, maps and the weather.
+
+These are optional. You can add them at any time:
+
+@A radio with a computer connection | A USB or serial cable, or flrig or rigctld already running. Frequency and mode then fill in by themselves.
+@A QRZ.com account | For lookups with full details you need QRZ's paid XML subscription. For uploads you need the API key of your QRZ Logbook.
+@A HamQTH.com account | Free. Another source for lookups.
+@An eQSL.cc account | To send and receive electronic QSL cards.
+@A second drive, USB stick or cloud folder | For backups.
+
+## Limits to know about
+- Only one program at a time can use a COM port.
+- The offline list of USA callsigns is a download of about 190 MB.
+- eQSL.cc allows about 4 card pictures a minute, so 40 new cards take about 10 minutes.
+- OpenLogBook does not send contacts to LoTW. Export an ADIF file and load it into the LoTW program.
+
+!warning | Your QRZ, HamQTH and eQSL passwords and your API key are kept in the **data** folder and are **not encrypted**. Do not share that folder or your backups.
+
+# Installing and updating
+1. Get the setup program from the release page, github.com/AD8MP/OpenLogBook.
+2. Run it. OpenLogBook is not signed, so Windows may say "Windows protected your PC". If you trust the download, choose **More info**, then **Run anyway**.
+3. Start OpenLogBook. It greets you with "Welcome to OpenLogBook!" and opens the Station page.
+
+If you use the .zip file instead, put all its files together in a folder of your own and run openlogbook.exe. Do not use Program Files.
+
+On Linux, see the topic **On Linux**.
+
+## Update to a newer version
+1. Close OpenLogBook.
+2. Run the new setup program, and choose the same folder.
+
+Your log and settings are in the **data** folder and stay as they are.
+
+## Move to another computer
+1. Close OpenLogBook.
+2. Copy its whole folder to the new computer.
+3. Run openlogbook.exe there.
 
 # Getting started
 ## 1. Tell OpenLogBook about your station
-Choose **Settings > Station**. There enter your **Station callsign** and **My grid square**. The grid square is needed for distance, beam heading, the map and the weather line.
+![station|Settings > Station. The names and address here are made up.]
+
+1. Choose **Settings > Station**.
+2. Type your **Station callsign** and **My grid square**.
+3. Fill in your name and address if you want them on QSL cards. With a QRZ account set up, **Fill from QRZ** does it for you.
+4. Choose miles or kilometers in **Distance units**.
+5. Press **Save**.
 
 ## 2. Get the offline callsign data
-Choose **Data > Update ALL offline data**. This downloads the country list, the USA and Canada callsign lists and the POTA park list, so lookups work without the internet. The USA list is about 190 MB, so it takes a while the first time.
+With these lists OpenLogBook finds stations without the internet.
 
-## 3. Connect your radio (optional)
+1. The first time, OpenLogBook asks "Download the free offline databases now?" Press **Yes**. That gets the countries and the callsigns of the USA and Canada.
+2. For the park names as well, choose **Data > Update ALL offline data**. You can also use this if you pressed **No** before.
+3. Keep working. The line at the bottom of the window shows the progress.
+
+The USA list is about 190 MB, so it takes a while. The lists are renewed every Monday unless you choose otherwise, see **Offline data**.
+
+## 3. Choose a backup folder
+!warning | **No automatic backup is made until you choose a folder.** Do this before you log your first contact.
+
+![backup|Settings > Backup, before a folder is chosen.]
+
+1. Choose **Settings > Backup**.
+2. Press **Browse...** and pick a folder, best on another drive.
+3. Leave **Back up when OpenLogBook starts** and **Back up when OpenLogBook closes** ticked.
+4. Press **Save**.
+
+OpenLogBook keeps the newest 20 backups and deletes older ones. You can change the number on the same page.
+
+## 4. Connect your radio (optional)
 Go to **Settings > Rig control**. See the topic **Connecting your radio**.
 
-## 4. Add your QRZ account (optional)
-Go to **Settings > QRZ / HamQTH**. See the topic **QRZ.com and HamQTH**.
+## 5. Add your online accounts (optional)
+1. Choose **Settings > QRZ / HamQTH**.
+2. Fill in what you have:
+@QRZ username and QRZ password | For lookups on QRZ.com.
+@Logbook API key | For uploads to your QRZ Logbook. On QRZ.com, find it under Logbook > Settings > API.
+@HamQTH username and HamQTH password | For lookups on HamQTH.com.
+@eQSL.cc username and password | For eQSL cards. Add the **QTH nickname** if your eQSL account has more than one location.
+3. Press **Save**.
+4. Choose **Online Logs > Test QRZ connections** to check the QRZ part.
 
-## 5. Choose a backup folder
-Go to **Settings > Backup** and pick a folder, best on another drive. **No automatic backup is made until you choose one.**
+QRZ, HamQTH and eQSL.cc each have their use: see **QRZ.com and HamQTH** and **eQSL.cc**.
 
 ## 6. Bring in your old log (optional)
-Choose **File > Import ADIF file** to load a log from another program, or **File > Import QRZ Logbook** to download it from QRZ.
+See **Import and export**.
 
 # On Linux
 OpenLogBook runs on 64-bit Linux with **Wine**, a free add-on that runs Windows programs. The Linux download has the same program with a start script, `openlogbook.sh`, and its README.txt explains how to install Wine.
@@ -68,20 +159,31 @@ Open the **Settings** menu and choose **All settings**, or go straight to a page
 Your name, address, radio and antenna are also printed on QSL cards. The color scheme and how many contacts the log list shows are in the **View** menu.
 
 # Connecting your radio
-Go to **Settings > Rig control**.
+Without a radio connection you type the frequency yourself.
 
 ## Directly by USB or serial cable
-1. Set **Interface** to **Direct CAT**.
-2. Choose your **Radio**. The usual baud rate and other values are filled in.
-3. Choose the **COM port**. Press **Refresh** if you just plugged the radio in.
-4. For Icom and Xiegu, press **Detect** to find the CI-V address.
-5. Press **Test connection**. You should see the radio's frequency.
-6. Press **Save**.
+![rig|Settings > Rig control. The boxes are grey until you choose an interface.]
 
-The baud rate must be the same in the radio's own menu. Only one program at a time can use a COM port.
+1. Close other programs that use the radio.
+2. Choose **Settings > Rig control**.
+3. Set **Interface** to **Direct CAT (USB / serial port)**.
+4. Choose your **Radio**. The usual **Baud rate** is filled in. It must be the same as in the radio's own menu.
+5. Choose the **COM port**. Press **Refresh** if you have only just plugged in the cable.
+6. For Icom and Xiegu, press **Detect** to find the CI-V address.
+7. Press **Test connection**. You should see the radio's frequency.
+8. Press **Save**.
+
+The lamp in the main window now says **RX**, and the frequency, band and mode follow the radio.
+
+Only one program at a time can use a COM port.
 
 ## Through flrig or rigctld
-If you already use flrig or Hamlib's rigctld, choose it as the **Interface**. Leave **Port** empty for the usual one. Other programs can then share the radio.
+If you already use flrig or Hamlib's rigctld, other programs can share the radio.
+
+1. Start flrig or rigctld.
+2. In **Settings > Rig control**, set **Interface** to **flrig (network)** or **hamlib rigctld (network)**.
+3. Leave **Port** empty for the usual one.
+4. Press **Test connection**, then **Save**.
 
 ## What it does
 - Frequency, band, mode and power follow the radio.
@@ -96,194 +198,6 @@ The colored lamp shows **RX**, **TX** or the state of the connection. Beside it 
 The S meter bar is **red** up to S4, **yellow** from S5 to S7 and **green** from S8 up.
 
 If the connection drops, OpenLogBook tries again three times. After that the lamp turns red: click it to reconnect.
-
-# Rig Control
-The **Rig Control** button, next to **Tune rig**, opens a window that shows what the connected radio tells and lets you change what it accepts. It works with every radio in the list, and with flrig and rigctld. When it opens it asks the radio about each command its make uses, and shows only what the radio answers: an older radio shows less than a new one.
-## Frequency, band and mode
-- Turn the mouse wheel over a digit of the frequency to change that digit. A click on the upper half of a digit raises it, on the lower half lowers it.
-- **Radio > Type a frequency** takes MHz or kHz.
-- **Band** goes to where the radio was last on that band when the radio tells it, otherwise to a usual frequency.
-- The **Radio** menu also has the two VFOs, scanning and turning the radio off.
-## Changing a value
-- Drag a slider, or click a switch or a box. Once you clicked one, the arrow keys change it too, **Page Up** and **Page Down** by ten steps, and the space bar opens a list.
-- The mouse wheel only scrolls here, so nothing is changed by accident.
-- A grey value cannot be used in the present mode, or is only shown.
-- What you change is changed on the radio, also when you turn a knob there: the window follows within a few seconds.
-## The scope
-Icom radios that send their spectrum scope show it with a waterfall. Click a signal to tune to it; the mouse wheel tunes in small steps, with **Ctrl** in steps of 1 kHz. Untick **Scope** to stop the scope data, for example on a slow connection. By USB the radio needs 115200 baud for it. On a slower computer, use the **Scope** menu:
-
-- **Speed: automatic** draws the scope as fast as the radio sends it, and less often when drawing takes this computer too long. The menu then says **now medium** or **now slow**.
-- **Speed: full**, **medium** or **slow** sets it yourself. The waterfall shows every sweep of the radio at any speed.
-- **Show the waterfall:** without it the spectrum fills the whole scope, and drawing takes less work.
-## Transmitting
-Nothing in this window transmits until you tick **Allow transmit**, and it is unticked each time the window opens. Transmitting stops when you press **Stop transmitting**, untick the box, close the window or OpenLogBook, or after 3 minutes. **CW and tones** sends typed text in CW on radios that can do it. If the connection breaks while you transmit, stop at the radio: the computer can no longer reach it.
-## Settings and memories
-- **Settings** lists the radio's own menu, for the Icom radios whose menu numbers are known. **Find** searches it. Settings that could cut the connection to the computer are only shown.
-- **Memories** reads the radio's memory channels. Double-click one to use it. On many Icom radios the **Memories** menu also writes and clears them; it asks before a memory is replaced or cleared.
-## Saving the radio's settings to a file
-**Settings files > Save the radio's settings to a file** reads everything the radio lets the computer set and keeps it in a file: the radio's own menu where its numbers are known, the levels and switches of the other tabs, and the memories. The files go in the **Radio Settings** folder beside OpenLogBook unless you choose another place. It takes from a few seconds to several minutes on a radio with thousands of memories. The recordings of the voice keyer are not in the file: they stay on the radio's SD card. The FT-817, FT-857 and FT-897 family tells too little for it, so the menu is not there.
-## Loading them back
-1. Choose **Settings files > Load settings from a file**. Only a file from the same radio model is taken.
-2. OpenLogBook reads the radio and lists what differs, with the value now and the one in the file. If nothing differs it says so.
-3. Click the **x** in front of a line to leave it out. **All** and **None** change every line.
-4. Press **Load**. Nothing is changed before that.
-
-- Just before loading, the present settings are saved in the **Radio Settings** folder in a file whose name begins with **Before loading**. Load that file to go back.
-- Afterwards each value is read back, and what the radio did not take is listed.
-- Filter width, AGC, preamp and a few others belong to the band and mode in use. If the radio is on another band or mode than when the file was made, they have no x at first. To load them too, first go to the band and mode the list names.
-- **VOX** has no x when the file turns it on, because a sound at the microphone would then transmit.
-- The clock is never set from a file. Settings that could cut the connection to the computer are kept in the file but not loaded.
-- Memories are loaded on the Icom radios whose memories OpenLogBook can write. On other radios they are in the file to look at.
-- You cannot transmit from this window while settings are saved or loaded. **Stop saving or loading** ends it early.
-## Recording the voice keyer
-Many Icom radios can send recorded messages, such as a CQ call. The recording is made at the radio with its own microphone: the computer can only start and stop it. These steps are for the IC-7300 and IC-7300MK2; other radios are similar, see their manual.
-
-1. Put an SD card in the radio. The recordings are kept on it.
-2. Choose SSB, AM or FM. The voice keyer is not there in CW, RTTY or data modes.
-3. Press **MENU** on the radio and touch **VOICE**.
-4. Touch **REC/SET**, then **REC**.
-5. Touch the memory to record, **T1** to **T8**. What it held before is replaced without a question.
-6. Touch the round record button and speak normally. **Do not press PTT.** One recording can last a minute and a half.
-7. Watch the **REC Level** meter while you speak. If it goes above about 80%, touch the **MIC GAIN** button, lower the gain and record again.
-8. Touch the square stop button when you are done.
-9. Touch the play button to hear it. This does not transmit.
-10. Press **EXIT** until the normal screen is back.
-
-- **Name or clear it:** in the list of recordings, hold a finger on the memory for a second. A small menu offers **Edit Name** and **Clear**.
-- **Send it from the radio:** press **MENU**, touch **VOICE**, then the memory. Hold it for a second to repeat it until you touch it again.
-- **Send it from here:** in a voice mode, tick **Allow transmit**, then choose **Transmit > Voice memory T1** to **T8**. **Stop transmitting** ends it. The menu is there for Icom radios that send their scope.
-- **Volume and pause:** on the IC-7300MK2, find **Voice transmit** in the **Settings** tab for the level, the monitor and the time between repeats.
-- **It transmits but there is no sound:** in the radio's **SET > Connectors > MOD Input**, **DATA OFF MOD** must include the microphone. With only USB, ACC or LAN the recording is not sent.
-## Commands
-**Commands** sends any command in the radio's own language and shows the answer. The radio's CAT or CI-V manual lists them. Be careful: the radio does what the command says.
-## With WSJT-X
-WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window stops transmitting and closes, and the button is grey until you turn the link off.
-
-# Voice Key
-The **Voice Key** button, next to **Rig Control**, opens a window with ten messages, such as a CQ call. You record them with a microphone connected to the computer, and the computer plays them over the radio. Each message can last two minutes.
-## Before the first time
-1. **Microphone:** choose the one you speak into. **Microphone** or **Line** of a **USB Audio** device is often the radio's receiver, not a microphone.
-2. **To the radio:** choose the sound output that goes to the radio. For a radio with a USB cable it is usually called **USB Audio CODEC** or **USB Audio Device**. OpenLogBook suggests one if it finds it.
-3. **Listen on:** choose the speaker or headphones to check a recording with.
-4. **Recording level:** press **Record** beside an empty message, speak normally and watch the meter. Move the slider until the needle mostly stays in the green part. It is the microphone's level in Windows, so other programs that use this microphone get it too.
-5. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to the radio** to the left.
-## Recording
-1. Press **Record** beside a message and speak. Keep the needle of the meter in the green part. If the **PEAK** lamp lights, lower the **Recording level** and record again.
-2. Press **Stop**. After two minutes it stops by itself. If there is silence before or after your words, OpenLogBook asks whether to remove it. Untick an end that should stay, or choose **Keep all**.
-3. Type a short description in the box between the buttons.
-4. Press **Listen** to hear it on the computer. This does not transmit.
-
-- Recording again replaces the old recording, after a question. **Recordings > Delete a recording** empties one.
-- **Recordings > Remove silence at the beginning** and **Remove silence at the end** do the same later, for any message. A moment of quiet always stays, so that no letter is cut off. Soft background noise counts as silence.
-- The recordings are ordinary WAV files in the **Voice Key** folder of your data folder. **Recordings > Open the folder with the recordings** shows it. A 16-bit WAV file of your own works too when you give it the name of a message, such as **Message 3.wav**.
-## Playing over the radio
-Press **Play** in front of a message. The bar turns red and says **ON THE AIR** until it ends.
-
-- The radio must be connected, and in SSB, AM or FM. In CW nothing is sent.
-- For the message, OpenLogBook changes the radio to the data mode that belongs to its mode: USB to USB-D, LSB to LSB-D, and AM and FM as well where the radio has that. Afterwards it goes back, so your hand microphone works again.
-- A radio without a data mode, or without one for AM or FM, sends with its present settings. Its sound input must then be the one the computer is connected to. If the radio says that it only listens to its own microphone, OpenLogBook tells you and does not transmit.
-- To end it, press **Stop** or **Esc**. Closing the window ends it as well, and so does turning the radio to another frequency.
-- **Play** of another message ends the present one and starts that one.
-- With no radio connection chosen in the settings, OpenLogBook only plays the sound. An interface that keys the radio by itself (VOX), such as a SignaLink, works that way.
-## Talking through the computer's microphone
-**Hold F11** and speak. The radio transmits what the microphone of the computer hears, until you let go. The beginning is not cut off: what you say while the radio changes over is sent a moment later.
-
-- It also returns to receive when another program comes to the front, and after 3 minutes.
-- **Volume to the radio** works here too. Your voice is made about as loud as the messages.
-- The hand microphone of the radio is not used meanwhile.
-## VOX
-With VOX your voice turns the transmitter on. Choose it in the **Microphone** menu. It is off each time the window opens.
-
-@VOX by OpenLogBook | The program listens and keys the radio. This works with every radio that the computer can put on transmit. Any loud noise transmits too, so use headphones: the loudspeaker would key the radio.
-@VOX of the radio | The microphone is always sent to the radio, and the VOX of the radio decides. Turn it on and set it there. Many radios do this only for some sound inputs.
-@Sensitivity | Low for a noisy room, high for a soft voice.
-@Back to receive after | How long a pause may be before the radio receives again.
-
-VOX rests while you play or record a message, and goes on afterwards. **Esc** or **Stop** turns it off.
-## Keys
-While the Voice Key window is open, these keys work in every window of OpenLogBook, also in the contest windows. They wait while a dialog is open.
-
-@F1 to F10 | Send message 1 to 10 over the radio. The same key again stops it, another one changes to that message
-@Ctrl+F1 to Ctrl+F10 | Play message 1 to 10 on the computer only
-@F11 | Talk through the computer's microphone while you hold it
-@F12 | Repeat on or off, also for the message that plays now
-@Esc | Stop
-@Shift with F1, F2, F5, F6 or F12 | What the key does without Voice Key, such as Shift+F1 for this guide
-
-When you close the window, the F keys do their usual work again. Voice Key can stay open behind the main window or minimized.
-## The meter
-The needle shows the level of your voice while you record or talk and while VOX is on, and of the message while one plays. Otherwise it rests, and OpenLogBook does not use the microphone.
-
-All messages play equally loud, also when one was recorded softer than another. The recordings themselves are not changed, so older ones profit too.
-## Repeating
-Tick **Repeat** or press **F12**, and choose the **Pause**. The message is then sent again and again with 3, 5 or 10 seconds in between, in which you hear the band in the normal voice mode. It ends when you:
-
-- press **Stop** or **Esc**
-- type a callsign in the main window, or type in a contest window. The message that is on the air is still finished
-- press the PTT of the radio during a pause. Some radios do not tell the computer about it: use **Stop** with those
-- change the frequency or the mode
-
-In any case it ends 10 minutes after you pressed **Play**.
-## When there is a problem
-- **It transmits, but nobody hears you:** look at **To the radio** and at **Volume to the radio**, then at the radio's menu. For Icom, **DATA MOD** in **SET > Connectors > MOD Input** must be **USB**, and **USB MOD Level** sets how strong it is.
-- **The recording is silent:** choose another microphone, and look in Windows at **Settings > Privacy & security > Microphone** whether desktop apps may use it.
-- **The connection to the radio breaks while sending:** OpenLogBook keeps trying to put the radio back to receive. If it says that the radio does not answer, stop it at the radio.
-## With WSJT-X
-WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window closes, and the button is grey until you turn the link off.
-
-# CW Keyer
-The **CW Keyer** button, next to **Voice Key**, sends ten messages and typed text in Morse code. It works with Icom, Kenwood and Elecraft radios and through rigctld. With other radios you can still practice.
-
-Only one of Voice Key and the CW Keyer is open at a time, because both use the F keys.
-## Sending
-1. Put the radio in **CW**, with break-in on.
-2. Press **Send** in front of a message, or **F1** to **F10**. The red bar shows what is sent already.
-3. **Esc** or **Stop** ends it at once.
-
-- **Repeat** (**F12**) sends the message again and again with the **Pause** in between. It ends when you type a callsign, change the frequency or the mode, or key the radio, and in any case after 10 minutes.
-- **Ctrl+F1** to **Ctrl+F10** or **Listen** plays a message on this computer only.
-- **Shift** with F1, F2, F5, F6 or F12 does what the key does without the keyer.
-## Speed and spacing
-@Letter speed | How fast the dots and dashes of each letter are.
-@Standard | The gap between letters is 3 dots long, and between words 7.
-@Farnsworth | The letters keep their speed, but the gaps between them grow until the text as a whole has the **Overall speed**. You learn how a letter sounds as a whole, and still have time to think.
-
-An example: letters at 18 WPM with 10 WPM overall have 0.62 seconds between letters and 1.45 between words. The line under the sliders shows the gaps for your choice.
-
-The radio forms the letters itself. Its key speed is set for the message and put back afterwards. With Farnsworth the computer gives it one letter at a time.
-## Fill-in words
-**Messages > Insert into the message** puts one of these where the cursor is. When you send, it is replaced:
-
-@{MYCALL} | Your callsign, from the settings
-@{CALL} | The callsign on the New Contact form
-@{RST} | RST Sent on the form
-@{NAME} | The first name on the form
-@{NR} | Exch Sent on the form, for a contest
-@{MYNAME}, {GRID} | Your first name and your grid, from the settings
-@{PARK} | My POTA park(s) on the form
-@<AR>, <BT>, <KN>, <SK> | These signs, sent as one. A radio that cannot send SK as one sign gets S and K
-
-If the form does not have what a message needs, nothing is sent and the bar says what is missing. The contest windows have a form of their own, which the keyer does not read.
-## Typing
-What you type in **Type and send** goes out at once, letter by letter. **Backspace** takes back what is not sent yet. The box shows only what is still waiting.
-## Practice
-Tick **Practice** and nothing is transmitted: messages and typed text are played on this computer, with the same speed and spacing. Choose the speaker, the tone and the volume beside it.
-
-# CW Decoder
-The **CW Decode** button, next to **CW Keyer**, opens the CW Decoder. It listens to the radio and writes the Morse code it hears as text. It only listens, so it also works with WSJT-X running and with radios that have no connection for a computer.
-## Using it
-1. Choose in **Sound from** where the radio's sound comes in, usually **USB Audio CODEC** or **USB Audio Device**.
-2. The picture shows the tones between 200 and 1200 Hz, the newest at the top. A signal is a bright column. The red lines show which one is decoded.
-3. Click another column to decode that one. **Strongest signal** finds the strongest one that is keyed.
-
-- **Follow the signal** keeps the red lines on a signal that drifts. Turn it off when a stronger one beside it pulls them away.
-- The line below shows the pitch and the speed. The speed is found by itself, from about 6 to 45 WPM, within the first few letters.
-- While you transmit, the decoder waits.
-- The **Decoder** menu clears or copies the text, and sets how weak a signal may be.
-## What to expect
-Clear, evenly sent code is read nearly without mistakes. Weak signals, fading, interference and uneven hand sending give wrong letters. **_** stands for something that is no Morse letter. A narrow CW filter in the radio helps the most.
-## If the computer is too slow
-The decoder needs little work, and shows how much. It measures that when it opens and while it runs. If the computer falls behind, it first draws the picture less often. If sound is lost anyway, an orange line says so. Then close other programs, set the scope in Rig Control to slow, or untick **Decoder > Show the tones**.
 
 # Offline data
 The **Data** menu downloads free public lists, so OpenLogBook can look up stations without the internet:
@@ -339,18 +253,20 @@ Enter your **Logbook API key**. On QRZ.com you find it under Logbook > Settings 
 
 @Also send to QRZ | The tick beside **QSL card**, above the log. Sends each new contact as you log it.
 @Online Logs > Upload selected | Sends the highlighted contacts.
-@Online Logs > Upload all not-yet-uploaded | Sends everything not marked as uploaded. **For an imported log this can be your whole log**, so check the number before you agree.
+@Online Logs > Upload all not-yet-uploaded | Sends everything not marked as uploaded.
 @Online Logs > Re-upload selected | Replaces the copy on QRZ, for contacts you corrected.
 @Online Logs > Import / sync | Downloads your QRZ Logbook and adds the contacts you do not have yet.
 @Online Logs > Test QRZ connections | Checks both the lookup and the logbook.
 
-Deleting a contact in OpenLogBook does not delete it on QRZ.
+**Notes (private)** are not sent. Deleting a contact in OpenLogBook does not delete it on QRZ.
+
+!warning | After an import, "all not-yet-uploaded" can mean your whole log. Look at the number in the question before you press **Yes**.
 
 # eQSL.cc
 OpenLogBook can send your contacts to eQSL.cc, which then sends each station an eQSL card, and download the cards they send you (see **eQSL Viewer**). Enter your eQSL.cc username and password in **Settings > QRZ / HamQTH**. If your eQSL account has more than one QTH (for example home and portable), also enter the **QTH nickname** of the one to use, exactly as it is in your eQSL profile.
 
 @Online Logs > Upload selected QSOs to eQSL.cc | Sends the highlighted contacts.
-@Online Logs > Upload all not-yet-uploaded QSOs to eQSL.cc | Sends every contact not marked eQSL sent. **For an imported log this can be your whole log**, so check the number before you agree.
+@Online Logs > Upload all not-yet-uploaded QSOs to eQSL.cc | Sends every contact not marked eQSL sent. After an import this can be your whole log, so check the number before you agree.
 @Online Logs > Download new cards from eQSL.cc | Puts the cards in your eQSL inbox in the My QSL Cards folder.
 
 Contacts eQSL.cc accepts, or already had, are marked eQSL sent. The ones it turns away (an unknown mode, a date in the future, a date outside your eQSL account's dates) are listed with the reason and stay unmarked, so the next upload tries them again. Your card design and message are set on eQSL.cc itself.
@@ -358,13 +274,16 @@ Contacts eQSL.cc accepts, or already had, are marked eQSL sent. The ones it turn
 = Logging
 # Logging a contact
 ## Step by step
-1. Type the station's callsign. It is always put in capitals. After a short pause OpenLogBook looks it up and fills in the name, location, country and grid.
-2. Press **Tab** to move on. With **Real-time** ticked, this is when **Time On** and **Date** are filled in.
-3. Check the frequency, band and mode. With a radio connected they follow the radio by themselves.
-4. Enter the signal reports and anything else you want to keep.
-5. Press **Enter**, or click **Log QSO**. The contact is saved and the form is ready for the next one.
+1. Press **F2** to go to the **Callsign** box, and type the callsign.
+2. Wait a moment. The name, place, country and grid fill in, and Station Information shows the distance and beam heading.
+3. Press **Tab**. With **Real-time** ticked, the date and start time are filled in now.
+4. Check **Freq**, **Band** and **Mode**. Without a radio, type the frequency, such as 14.250. The band follows.
+5. Fill in **RST Sent** and **RST Rcvd**, and anything else you want to keep.
+6. Press **Enter**, or **Log QSO**.
 
-For a very quick contact, type the callsign and press **Enter**. OpenLogBook looks the station up and then logs it.
+The contact appears at the top of the log, and the form is empty for the next one.
+
+!tip | In a hurry? Type the callsign and press **Enter**. OpenLogBook looks the station up and then logs it.
 
 ## Capital letters
 Callsign, State/Prov, Mode, Exch Sent, Exch Rcvd, Op, Their and My POTA, Their and My SOTA, Their and My WWFF, and IOTA type in capital letters only, and are saved in capitals.
@@ -389,10 +308,19 @@ All times and dates are UTC.
 
 Click in **Time On** or **Time Off** at any moment to set it to the time now.
 
+## Logging an older contact
+1. Untick **Real-time**.
+2. Type the callsign, then the date and time in UTC.
+3. If a radio is connected, set **Interface** to **None** in **Settings > Rig control** first. Otherwise the form keeps following the radio.
+4. Fill in the rest and press **Enter**.
+5. Tick **Real-time** again when you are done.
+
 ## Frequency, band and mode
 Type the frequency, for example 14.250, and the band is set for you. **View > Frequency** chooses megahertz or kilohertz. If you pick a band instead, a usual frequency for that band is filled in. Choosing a mode sets the normal signal report: 59 for voice, 599 for CW.
 
-## Warnings
+## DUPE and other warnings
+![dupe|DUPE above the callsign, with the hours since the last contact and the band.]
+
 - **DUPE** in red above the callsign means you already worked this station today (UTC) on the same band and mode. It shows the hours since then and the band, for example **DUPE 2.5 hr, 20m**. You can still log it: OpenLogBook asks first.
 - In **Previous QSOs with this station**, a contact made within the last 24 hours on the same band and mode is shown in **red**. Change the hours, and whether the band and mode must match, on the **Settings > Dups** page. Set the hours to 0 to turn the red rows off.
 - OpenLogBook also asks before saving a callsign or a park number that does not look right.
@@ -423,7 +351,7 @@ Type the frequency, for example 14.250, and the band is set for you. **View > Fr
 @Propagation, Satellite | For satellite, meteor scatter, moonbounce and similar contacts.
 @IOTA | Island reference, for example NA-001.
 @Comment | Saved with the contact and **included** when you export or upload it. Others may see it.
-@Notes (private) | For you only: not sent to QRZ or eQSL.cc. They are in the ADIF files you export, so look them over before you give such a file to someone. Enter starts a new line here, so use **Ctrl+Enter** to log the contact.
+@Notes (private) | For you only: they are not sent to QRZ or eQSL.cc. They are in the ADIF files you export, so look them over before you give such a file to someone. Enter starts a new line here, so use **Ctrl+Enter** to log the contact.
 
 ## What the lookup changes
 A lookup only fills boxes that are empty or that an earlier lookup filled. It does not replace what you typed yourself.
@@ -506,23 +434,6 @@ Many POTA parks are WWFF areas too, with a KFF number in the USA. **Data > Fill 
 
 POTA gives one grid for a whole park. In a large park, or a trail through several states, that may be far from where the station really was. Tick **Skip parks in several states/provinces** to leave the long trails alone.
 
-# Keyboard shortcuts
-@Enter | Log the contact, from any box except Freq and Notes
-@Ctrl+Enter, Ctrl+S, F12 | Log the contact from anywhere, also from Notes
-@Ctrl+Z | Undo the last delete or change in the log (not while typing in a box)
-@Enter in Freq | Tune the radio to that frequency
-@Esc | Clear the form
-@Tab, Shift+Tab | Next or previous box
-@Click Time On / Off | Set it to the time now
-@F1 | This guide
-@F2 | Go to the Callsign box
-@F5 | Look up the callsign
-@F6 | Map the current station
-@With Voice Key or the CW Keyer open | F1 to F12 belong to it. Use Shift+F1, Shift+F2, Shift+F5, Shift+F6 and Shift+F12 for the above
-@Double-click in log | Edit the contact
-@Delete in log | Delete the highlighted contacts
-@Right-click in log | More choices
-
 = Your log
 # The log
 The lower part of the window lists your contacts, newest first. The **Op** column shows the initials of whoever logged each contact. All of them are listed, unless you choose a limit in **View > Contacts in log list**. The search always looks through the whole log.
@@ -532,7 +443,7 @@ For a contest where each contact gets a number:
 
 1. Choose **View > Log columns** and show **Serial sent** or **Serial received** (or both). A **Serial sent** tick with a number then appears at the right of the buttons in New Contact, or below them in a narrow window.
 2. Tick **Serial sent**. The number beside it is the next one to send. To start a contest, type 1 there.
-3. Log your contacts. The **Serial Sent** box shows the number, each new contact gets it, and it goes up by one: 001, 002, 003.
+3. Log your contacts. The **Serial Sent** box shows the number, each new contact gets it, and it goes up by one: 001, 002, 003. Type the number you receive in **Serial Rcvd**.
 
 - To give one contact another number, type it in the **Serial Sent** box. The next number then stays as it was.
 - Without the tick, contacts are logged with what you type in **Serial Sent**, or without a serial number, and the next number waits.
@@ -543,6 +454,8 @@ For a contest where each contact gets a number:
 
 ## Log columns
 Choose **View > Log columns** to pick the columns the log list shows and their order. Tick or untick a column with **Show / hide** (or Space, or a double click), move it with **Move up** and **Move down**, and press **Save**. **Default** puts back the usual set. Besides the usual ones you can show, for example, time off, power, QTH, county, zones, SOTA and WWFF, the contest exchange, QSL, LoTW, eQSL and QRZ upload marks, your rig and antenna, and the comment and notes on their own. When the columns don't fit, the list scrolls left and right. Drag the edge of a column heading to change its width.
+
+![cols|View > Log columns. An X marks the columns that are shown.]
 
 ## Colors
 **View > Color scheme** changes the window colors at once.
@@ -636,6 +549,8 @@ The **Edit** menu of the main window:
 Undo remembers the last 50 steps, also after OpenLogBook is closed: deletes, edits, bulk updates, filled blanks, grid updates, and QSL or upload marks. Each computer keeps its own steps. A contact edited again after a step is put back as it was in that step.
 
 ## Bulk update
+!warning | This can change your whole log in one go. Look at the preview and at the number of contacts before you agree.
+
 1. Choose the contacts: the **highlighted** ones, all those **shown** in the log list (after a search or filter), or the **entire log**.
 2. To change only contacts between two dates, fill in **Dates from** and **to** (UTC). Leave either empty for no limit.
 3. Choose the **field**, for example Comment, Their POTA park or Power.
@@ -669,8 +584,15 @@ Type dates as YYYYMMDD or in your date pattern, and times as HHMM or HHMMSS. Con
 - If the contact shows the station in another state, or more than 150 km from where the database has it, it has moved since. Its location is then left alone.
 - The databases show who holds a callsign today. For very old contacts, look over the names before filling them in.
 - Contacts already uploaded to QRZ are marked as changed.
+
 # QSL cards
-Highlight one or more contacts in the log and press **QSL card** (or choose **QSL > Create QSL Cards**). OpenLogBook makes one card for each station, with up to 5 contacts on a card. Any more go on a second card. **Previous** and **Next** move between them.
+1. Highlight the contacts and press **QSL card**.
+2. Check their address. **Get from QRZ** looks it up again.
+3. Type your message and signature. Press **Choose picture...** to put a photo behind the card.
+4. Press **Print...**, **Save image...** or **Copy image**.
+5. Press **Mark QSL sent** to note today's date in the log.
+
+You can also begin with **QSL > Create QSL Cards**. OpenLogBook makes one card for each station, with up to 5 contacts on a card. Any more go on a second card. **< Previous** and **Next >** move between them.
 
 ## What is on the card
 @Their address | Looked up on QRZ if you have an account set up. You can type over it. **Get from QRZ** looks it up again.
@@ -735,12 +657,16 @@ Enter your eQSL.cc username and password in **Settings > QRZ / HamQTH**. Then ch
 
 # Import and export
 ## Importing a log
-Choose **File > Import ADIF file** and pick an .adi or .adif file from any logging program. A window shows any fields OpenLogBook does not know by name, and you can choose where to copy them, or just press **Import**.
+1. Choose **File > Backup > Back up now**.
+2. In the other program, export your log as an ADIF file (.adi or .adif).
+3. In OpenLogBook, choose **File > Import ADIF file** and pick that file. A window shows any fields OpenLogBook does not know by name. You can choose where to copy them, or leave them.
+4. Leave **Skip QSOs already in the log (recommended)** ticked, and press **Import**.
+5. Read the result: how many were imported, and how many were already in the log.
 
 - Contacts already in your log are skipped.
 - Their empty boxes can be filled in from the file. Nothing you already have is replaced.
 
-It is wise to choose **File > Backup > Back up now** before a large import.
+To get your log from QRZ instead, choose **File > Import QRZ Logbook**.
 
 ## Exporting
 @Export ADIF - entire log | The file other logging programs and websites accept.
@@ -748,10 +674,18 @@ It is wise to choose **File > Backup > Back up now** before a large import.
 @Export ADIF - selected | Only the highlighted contacts.
 @Export CSV | The entire log for a spreadsheet such as Excel.
 
+The ADIF files contain your **Notes (private)**, so look them over before you give one to someone.
+
 OpenLogBook does not send contacts to LoTW by itself: export an ADIF file and load it into its program. For eQSL.cc, see **eQSL.cc**.
 
 # Maps
-Press **F6** to map the station in the form, or use the **Map** menu to map highlighted contacts, the whole log, or what your search shows. The map is built in and works without the internet.
+- One station: type its callsign and press **F6**.
+- Some contacts: highlight them and press **Map selected**.
+- All of them: press **Map all**. The **Map** menu can also map what your search shows.
+
+![map|The whole log on the map, colored by band. The yellow line is the border between day and night.]
+
+The map is built in and works without the internet.
 
 ## Moving around
 - Roll the mouse wheel to zoom, and drag to move.
@@ -823,6 +757,8 @@ Each callsign is listed once, with its newest spot.
 OpenLogBook remembers the choice for next time.
 
 ## Using a spot
+!warning | A click on a spot clears the form. Log the contact you are on first.
+
 **Click a station once.** OpenLogBook clears the form, fills in the callsign, frequency, mode and park or summit, looks the station up, and tunes your radio if it is connected. With the keyboard, use the arrow keys and press **Enter**.
 
 **One station, several programs.** When you click a POTA, SOTA or Tiles spot, OpenLogBook also looks for that station's other spots, and fills in all of them: the parks in **Their POTA**, the summit in **Their SOTA**, and the tile in **Comment**. So a station in a park and on a summit at once is logged for both, whichever spot you click.
@@ -834,8 +770,6 @@ OpenLogBook remembers the choice for next time.
 **Several stations at one park or summit.** When other stations are spotted on the same band, within 1 kHz of the one you click, at the same park, summit, tile or WWFF area, within half an hour, all their callsigns go in **Callsign**, separated by commas: the one you clicked first, then the others, newest first. Station Information then shows each one, and logging records a contact with each. Remove any you did not work before you log. A WWFF area named in the spot goes in **Their WWFF**.
 
 Look at the boxes before you log, as you would with any spot: they say what others reported.
-
-**Anything you had not logged yet is cleared**, so log the current contact first.
 
 ## Finding the right ones
 - Tick or untick **DX**, **POTA**, **SOTA** and **Tiles**.
@@ -891,7 +825,9 @@ A spot tells other operators that a station is on the air now. Right-click a con
 
 Spots go out under the callsign in **Settings > Spotting > Spot as**, or your station callsign if that is empty.
 
-Press **Spot**. OpenLogBook asks once more before sending, because **a spot is public and cannot be taken back**. If the contact was logged more than an hour ago, it asks whether the station is still on the air.
+Press **Spot**. OpenLogBook asks once more before sending, as a last check. If the contact was logged more than an hour ago, it asks whether the station is still on the air.
+
+!warning | A spot is public and cannot be taken back.
 
 ## SOTA and WWFF
 These cannot be spotted directly from OpenLogBook. The SOTA site's rules require approval for programs that post to it, and WWFF spotting needs a key from its administrator. Spot these contacts on the DX cluster instead; you can type their reference in the note.
@@ -909,6 +845,198 @@ OpenLogBook can log the contacts you make in WSJT-X or JTDX, with the lookup det
 - To use the address with JTDX and other programs at the same time, choose a multicast address such as 239.255.0.1 in all of them.
 - While the link is on, OpenLogBook leaves the radio to WSJT-X or JTDX. It does not connect to the radio, and never shows **RIG LOST**. The lamp says **WSJT-X**, the meters rest, and the frequency and mode come from WSJT-X when you pick a station there. Clicking a spot does not tune the radio.
 - To control the radio from OpenLogBook again, turn off **Tools > WSJT-X / JTDX link**. It reconnects by itself with your Rig control settings. Close WSJT-X first if it uses the same COM port.
+
+# Rig Control
+The **Rig Control** button, next to **Tune rig**, opens a window that shows what the connected radio tells and lets you change what it accepts. It works with every radio in the list, and with flrig and rigctld. When it opens it asks the radio about each command its make uses, and shows only what the radio answers: an older radio shows less than a new one.
+## Frequency, band and mode
+- Turn the mouse wheel over a digit of the frequency to change that digit. A click on the upper half of a digit raises it, on the lower half lowers it.
+- **Radio > Type a frequency** takes MHz or kHz.
+- **Band** goes to where the radio was last on that band when the radio tells it, otherwise to a usual frequency.
+- The **Radio** menu also has the two VFOs, scanning and turning the radio off.
+## Changing a value
+- Drag a slider, or click a switch or a box. Once you clicked one, the arrow keys change it too, **Page Up** and **Page Down** by ten steps, and the space bar opens a list.
+- The mouse wheel only scrolls here, so nothing is changed by accident.
+- A grey value cannot be used in the present mode, or is only shown.
+- What you change is changed on the radio, also when you turn a knob there: the window follows within a few seconds.
+## The scope
+Icom radios that send their spectrum scope show it with a waterfall. Click a signal to tune to it; the mouse wheel tunes in small steps, with **Ctrl** in steps of 1 kHz. Untick **Scope** to stop the scope data, for example on a slow connection. By USB the radio needs 115200 baud for it. On a slower computer, use the **Scope** menu:
+
+- **Speed: automatic** draws the scope as fast as the radio sends it, and less often when drawing takes this computer too long. The menu then says **now medium** or **now slow**.
+- **Speed: full**, **medium** or **slow** sets it yourself. The waterfall shows every sweep of the radio at any speed.
+- **Show the waterfall:** without it the spectrum fills the whole scope, and drawing takes less work.
+## Transmitting
+Nothing in this window transmits until you tick **Allow transmit**, and it is unticked each time the window opens. Transmitting stops when you press **Stop transmitting**, untick the box, close the window or OpenLogBook, or after 3 minutes. **CW and tones** sends typed text in CW on radios that can do it. If the connection breaks while you transmit, stop at the radio: the computer can no longer reach it.
+## Settings and memories
+- **Settings** lists the radio's own menu, for the Icom radios whose menu numbers are known. **Find** searches it. Settings that could cut the connection to the computer are only shown.
+- **Memories** reads the radio's memory channels. Double-click one to use it. On many Icom radios the **Memories** menu also writes and clears them; it asks before a memory is replaced or cleared.
+## Saving the radio's settings to a file
+**Settings files > Save the radio's settings to a file** reads everything the radio lets the computer set and keeps it in a file: the radio's own menu where its numbers are known, the levels and switches of the other tabs, and the memories. The files go in the **Radio Settings** folder beside OpenLogBook unless you choose another place. It takes from a few seconds to several minutes on a radio with thousands of memories. The recordings of the voice keyer are not in the file: they stay on the radio's SD card. The FT-817, FT-857 and FT-897 family tells too little for it, so the menu is not there.
+## Loading them back
+1. Choose **Settings files > Load settings from a file**. Only a file from the same radio model is taken.
+2. OpenLogBook reads the radio and lists what differs, with the value now and the one in the file. If nothing differs it says so.
+3. Click the **x** in front of a line to leave it out. **All** and **None** change every line.
+4. Press **Load**. Nothing is changed before that.
+
+- Just before loading, the present settings are saved in the **Radio Settings** folder in a file whose name begins with **Before loading**. Load that file to go back.
+- Afterwards each value is read back, and what the radio did not take is listed.
+- Filter width, AGC, preamp and a few others belong to the band and mode in use. If the radio is on another band or mode than when the file was made, they have no x at first. To load them too, first go to the band and mode the list names.
+- **VOX** has no x when the file turns it on, because a sound at the microphone would then transmit.
+- The clock is never set from a file. Settings that could cut the connection to the computer are kept in the file but not loaded.
+- Memories are loaded on the Icom radios whose memories OpenLogBook can write. On other radios they are in the file to look at.
+- You cannot transmit from this window while settings are saved or loaded. **Stop saving or loading** ends it early.
+## Recording the voice keyer
+Many Icom radios can send recorded messages, such as a CQ call. The recording is made at the radio with its own microphone: the computer can only start and stop it. These steps are for the IC-7300 and IC-7300MK2; other radios are similar, see their manual.
+
+1. Put an SD card in the radio. The recordings are kept on it.
+2. Choose SSB, AM or FM. The voice keyer is not there in CW, RTTY or data modes.
+3. Press **MENU** on the radio and touch **VOICE**.
+4. Touch **REC/SET**, then **REC**.
+5. Touch the memory to record, **T1** to **T8**. What it held before is replaced without a question.
+6. Touch the round record button and speak normally. **Do not press PTT.** One recording can last a minute and a half.
+7. Watch the **REC Level** meter while you speak. If it goes above about 80%, touch the **MIC GAIN** button, lower the gain and record again.
+8. Touch the square stop button when you are done.
+9. Touch the play button to hear it. This does not transmit.
+10. Press **EXIT** until the normal screen is back.
+
+- **Name or clear it:** in the list of recordings, hold a finger on the memory for a second. A small menu offers **Edit Name** and **Clear**.
+- **Send it from the radio:** press **MENU**, touch **VOICE**, then the memory. Hold it for a second to repeat it until you touch it again.
+- **Send it from here:** in a voice mode, tick **Allow transmit**, then choose **Transmit > Voice memory T1** to **T8**. **Stop transmitting** ends it. The menu is there for Icom radios that send their scope.
+- **Volume and pause:** on the IC-7300MK2, find **Voice transmit** in the **Settings** tab for the level, the monitor and the time between repeats.
+- **It transmits but there is no sound:** in the radio's **SET > Connectors > MOD Input**, **DATA OFF MOD** must include the microphone. With only USB, ACC or LAN the recording is not sent.
+## Commands
+**Commands** sends any command in the radio's own language and shows the answer. The radio's CAT or CI-V manual lists them. Be careful: the radio does what the command says.
+## With WSJT-X
+WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window stops transmitting and closes, and the button is grey until you turn the link off.
+
+# Voice Key
+The **Voice Key** button, next to **Rig Control**, opens a window with ten messages, such as a CQ call. You record them with a microphone connected to the computer, and the computer plays them over the radio. Each message can last two minutes.
+!warning | Voice Key puts your radio on the air. Try it first at low power or into a dummy load.
+
+## Before the first time
+1. **Microphone:** choose the one you speak into. **Microphone** or **Line** of a **USB Audio** device is often the radio's receiver, not a microphone.
+2. **To the radio:** choose the sound output that goes to the radio. For a radio with a USB cable it is usually called **USB Audio CODEC** or **USB Audio Device**. OpenLogBook suggests one if it finds it.
+3. **Listen on:** choose the speaker or headphones to check a recording with.
+4. **Recording level:** press **Record** beside an empty message, speak normally and watch the meter. Move the slider until the needle mostly stays in the green part. It is the microphone's level in Windows, so other programs that use this microphone get it too.
+5. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to the radio** to the left.
+## Recording
+1. Press **Record** beside a message and speak. Keep the needle of the meter in the green part. If the **PEAK** lamp lights, lower the **Recording level** and record again.
+2. Press **Stop**. After two minutes it stops by itself. If there is silence before or after your words, OpenLogBook asks whether to remove it. Untick an end that should stay, or choose **Keep all**.
+3. Type a short description in the box between the buttons.
+4. Press **Listen** to hear it on the computer. This does not transmit.
+
+- Recording again replaces the old recording, after a question. **Recordings > Delete a recording** empties one.
+- **Recordings > Remove silence at the beginning** and **Remove silence at the end** do the same later, for any message. A moment of quiet always stays, so that no letter is cut off. Soft background noise counts as silence.
+- The recordings are ordinary WAV files in the **Voice Key** folder of your data folder. **Recordings > Open the folder with the recordings** shows it. A 16-bit WAV file of your own works too when you give it the name of a message, such as **Message 3.wav**.
+## Playing over the radio
+Press **Play** in front of a message. The bar turns red and says **ON THE AIR** until it ends.
+
+- The radio must be connected, and in SSB, AM or FM. In CW nothing is sent.
+- For the message, OpenLogBook changes the radio to the data mode that belongs to its mode: USB to USB-D, LSB to LSB-D, and AM and FM as well where the radio has that. Afterwards it goes back, so your hand microphone works again.
+- A radio without a data mode, or without one for AM or FM, sends with its present settings. Its sound input must then be the one the computer is connected to. If the radio says that it only listens to its own microphone, OpenLogBook tells you and does not transmit.
+- To end it, press **Stop** or **Esc**. Closing the window ends it as well, and so does turning the radio to another frequency.
+- **Play** of another message ends the present one and starts that one.
+- With no radio connection chosen in the settings, OpenLogBook only plays the sound. An interface that keys the radio by itself (VOX), such as a SignaLink, works that way.
+## Talking through the computer's microphone
+**Hold F11** and speak. The radio transmits what the microphone of the computer hears, until you let go. The beginning is not cut off: what you say while the radio changes over is sent a moment later.
+
+- It also returns to receive when another program comes to the front, and after 3 minutes.
+- **Volume to the radio** works here too. Your voice is made about as loud as the messages.
+- The hand microphone of the radio is not used meanwhile.
+## VOX
+With VOX your voice turns the transmitter on. Choose it in the **Microphone** menu. It is off each time the window opens.
+
+@VOX by OpenLogBook | The program listens and keys the radio. This works with every radio that the computer can put on transmit. Any loud noise transmits too, so use headphones: the loudspeaker would key the radio.
+@VOX of the radio | The microphone is always sent to the radio, and the VOX of the radio decides. Turn it on and set it there. Many radios do this only for some sound inputs.
+@Sensitivity | Low for a noisy room, high for a soft voice.
+@Back to receive after | How long a pause may be before the radio receives again.
+
+VOX rests while you play or record a message, and goes on afterwards. **Esc** or **Stop** turns it off.
+## Keys
+While the Voice Key window is open, these keys work in every window of OpenLogBook, also in the contest windows. They wait while a dialog is open.
+
+@F1 to F10 | Send message 1 to 10 over the radio. The same key again stops it, another one changes to that message
+@Ctrl+F1 to Ctrl+F10 | Play message 1 to 10 on the computer only
+@F11 | Talk through the computer's microphone while you hold it
+@F12 | Repeat on or off, also for the message that plays now
+@Esc | Stop
+@Shift with F1, F2, F5, F6 or F12 | What the key does without Voice Key, such as Shift+F1 for this guide
+
+When you close the window, the F keys do their usual work again. Voice Key can stay open behind the main window or minimized.
+## The meter
+The needle shows the level of your voice while you record or talk and while VOX is on, and of the message while one plays. Otherwise it rests, and OpenLogBook does not use the microphone.
+
+All messages play equally loud, also when one was recorded softer than another. The recordings themselves are not changed, so older ones profit too.
+## Repeating
+Tick **Repeat** or press **F12**, and choose the **Pause**. The message is then sent again and again with 3, 5 or 10 seconds in between, in which you hear the band in the normal voice mode. It ends when you:
+
+- press **Stop** or **Esc**
+- type a callsign in the main window, or type in a contest window. The message that is on the air is still finished
+- press the PTT of the radio during a pause. Some radios do not tell the computer about it: use **Stop** with those
+- change the frequency or the mode
+
+In any case it ends 10 minutes after you pressed **Play**.
+## When there is a problem
+- **It transmits, but nobody hears you:** look at **To the radio** and at **Volume to the radio**, then at the radio's menu. For Icom, **DATA MOD** in **SET > Connectors > MOD Input** must be **USB**, and **USB MOD Level** sets how strong it is.
+- **The recording is silent:** choose another microphone, and look in Windows at **Settings > Privacy & security > Microphone** whether desktop apps may use it.
+- **The connection to the radio breaks while sending:** OpenLogBook keeps trying to put the radio back to receive. If it says that the radio does not answer, stop it at the radio.
+## With WSJT-X
+WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window closes, and the button is grey until you turn the link off.
+
+# CW Keyer
+The **CW Keyer** button, next to **Voice Key**, sends ten messages and typed text in Morse code. It works with Icom, Kenwood and Elecraft radios and through rigctld. With other radios you can still practice.
+
+Only one of Voice Key and the CW Keyer is open at a time, because both use the F keys.
+!warning | The CW Keyer puts your radio on the air. Tick **Practice: only on this computer** to try it without transmitting.
+
+## Sending
+1. Put the radio in **CW**, with break-in on.
+2. Press **Send** in front of a message, or **F1** to **F10**. The red bar shows what is sent already.
+3. **Esc** or **Stop** ends it at once.
+
+- **Repeat** (**F12**) sends the message again and again with the **Pause** in between. It ends when you type a callsign, change the frequency or the mode, or key the radio, and in any case after 10 minutes.
+- **Ctrl+F1** to **Ctrl+F10** or **Listen** plays a message on this computer only.
+- **Shift** with F1, F2, F5, F6 or F12 does what the key does without the keyer.
+## Speed and spacing
+@Letter speed | How fast the dots and dashes of each letter are.
+@Standard | The gap between letters is 3 dots long, and between words 7.
+@Farnsworth | The letters keep their speed, but the gaps between them grow until the text as a whole has the **Overall speed**. You learn how a letter sounds as a whole, and still have time to think.
+
+An example: letters at 18 WPM with 10 WPM overall have 0.62 seconds between letters and 1.45 between words. The line under the sliders shows the gaps for your choice.
+
+The radio forms the letters itself. Its key speed is set for the message and put back afterwards. With Farnsworth the computer gives it one letter at a time.
+## Fill-in words
+**Messages > Insert into the message** puts one of these where the cursor is. When you send, it is replaced:
+
+@{MYCALL} | Your callsign, from the settings
+@{CALL} | The callsign on the New Contact form
+@{RST} | RST Sent on the form
+@{NAME} | The first name on the form
+@{NR} | Exch Sent on the form, for a contest
+@{MYNAME}, {GRID} | Your first name and your grid, from the settings
+@{PARK} | My POTA park(s) on the form
+@<AR>, <BT>, <KN>, <SK> | These signs, sent as one. A radio that cannot send SK as one sign gets S and K
+
+If the form does not have what a message needs, nothing is sent and the bar says what is missing. The contest windows have a form of their own, which the keyer does not read.
+## Typing
+What you type in **Type and send** goes out at once, letter by letter. **Backspace** takes back what is not sent yet. The box shows only what is still waiting.
+## Practice
+Tick **Practice** and nothing is transmitted: messages and typed text are played on this computer, with the same speed and spacing. Choose the speaker, the tone and the volume beside it.
+
+# CW Decoder
+The **CW Decode** button, next to **CW Keyer**, opens the CW Decoder. It listens to the radio and writes the Morse code it hears as text. It only listens, so it also works with WSJT-X running and with radios that have no connection for a computer.
+## Using it
+1. Choose in **Sound from** where the radio's sound comes in, usually **USB Audio CODEC** or **USB Audio Device**.
+2. The picture shows the tones between 200 and 1200 Hz, the newest at the top. A signal is a bright column. The red lines show which one is decoded.
+3. Click another column to decode that one. **Strongest signal** finds the strongest one that is keyed.
+
+- **Follow the signal** keeps the red lines on a signal that drifts. Turn it off when a stronger one beside it pulls them away.
+- The line below shows the pitch and the speed. The speed is found by itself, from about 6 to 45 WPM, within the first few letters.
+- While you transmit, the decoder waits.
+- The **Decoder** menu clears or copies the text, and sets how weak a signal may be.
+## What to expect
+Clear, evenly sent code is read nearly without mistakes. Weak signals, fading, interference and uneven hand sending give wrong letters. **_** stands for something that is no Morse letter. A narrow CW filter in the radio helps the most.
+## If the computer is too slow
+The decoder needs little work, and shows how much. It measures that when it opens and while it runs. If the computer falls behind, it first draws the picture less often. If sound is lost anyway, an orange line says so. Then close other programs, set the scope in Rig Control to slow, or untick **Decoder > Show the tones**.
 
 # Solar flux and band conditions
 **View > Solar flux & band conditions** shows the solar flux, the K and A index, sunspots, X-ray, solar wind and the geomagnetic field, with day and night conditions for the HF bands (Good, Fair, Poor) and VHF openings. The numbers come from N0NBH (hamqsl.com) and are refreshed every hour while the window is open, or now with **F5**.
@@ -982,12 +1110,13 @@ Each contest is a separate file, a **contest module**, so you install only the o
 
 To remove a contest, close OpenLogBook and delete its file from the folder. Its logs are kept.
 
+!warning | A contest module is a program. Install only modules you trust.
+
 ## Good to know
 - Close OpenLogBook before replacing a module with a newer one. Windows does not let a file be replaced while it is in use.
 - Every module has its own version number, shown in the title of its window.
 - Contest logs are in **data\contests**, one for each contest and year. They stay there whether the module is installed or not.
 - The guide topics of the modules you have are listed right after this one.
-- A module is a program: install only modules you trust.
 - On a network, only the computers used for logging the contest need its module. The server does not.
 
 ## Contest calendar
@@ -1035,17 +1164,26 @@ The status bar turns red: **Server not reachable**. You can keep logging: new co
 = Keeping your log safe
 # Backups
 ## Automatic backups
-In **Settings > Backup** choose a folder, best on another drive, a USB stick or a cloud folder. OpenLogBook then backs up when it starts and when it closes, and keeps the newest 20. While one of those backups is being written, a box over the main window says **Backup In Progress! Please Stand By!**; it goes away when the backup is done. You can change all of this on the same page.
+Choose a folder as described in **Getting started**. OpenLogBook then backs up when it starts and when it closes, and keeps the newest 20. While one of those backups is being written, a box over the main window says **Backup In Progress! Please Stand By!**; it goes away when the backup is done. You can change all of this on the same page.
 
 Each backup has up to three files: the log (.db), your settings (.cfg), and an ADIF copy (.adi) that any logging program can read.
 
-**The .cfg file contains your QRZ password and API key, and they are not encrypted.** Do not share it, and keep that in mind if you choose a cloud folder.
+!warning | The .cfg file contains your QRZ password and API key, and they are **not encrypted**. Do not share it, and keep that in mind if you choose a cloud folder.
 
 ## From the File > Backup menu
 @Back up now | Makes a backup in your backup folder.
 @Save a backup copy as | Saves the log wherever you choose.
 @Restore log from backup | Replaces the log with a backup. Your present log is saved first in the data folder, so you can go back. Your settings stay as they are.
 @Open data folder | Shows the folder where OpenLogBook keeps its files.
+
+## Restoring a backup
+!warning | This replaces your whole log. Contacts logged after the backup will not be in it.
+
+1. Choose **File > Backup > Restore log from backup**.
+2. Pick the backup file. It ends in .db.
+3. Read the question and press **Yes**.
+
+Your present log is saved first in the data folder, in a file whose name begins with log_before_restore. To go back, restore that file. Your settings stay as they are.
 
 # Your files and privacy
 ## Where your log is kept
@@ -1055,7 +1193,7 @@ Everything is in the **data** folder beside openlogbook.exe. **File > Backup > O
 @config.db | Your settings, including the QRZ password and API key. These are **not encrypted**.
 @callbook.db | The offline callsign and park lists, which can be downloaded again
 
-To move OpenLogBook to another computer, close it and copy its whole folder.
+To move OpenLogBook to another computer, see **Installing and updating**.
 
 ## What goes over the internet
 OpenLogBook works offline. When you use these features, it contacts:
@@ -1078,6 +1216,20 @@ OpenLogBook works offline. When you use these features, it contacts:
 
 Your log itself is only sent when you upload it to QRZ or eQSL.cc.
 
+= Help and reference
+# Messages you may see
+@"Callsign is required." | Type a callsign before you log.
+@"does not look like a valid callsign" | Check the spelling. If it is right, log it anyway.
+@"port is in use by another program" | Another program has the radio. Close it, or share the radio through flrig.
+@"port not found" | The cable is out or the radio is off. Press **Refresh** in **Settings > Rig control** and choose the port again.
+@RETRY on the lamp | The connection dropped. OpenLogBook tries three times by itself.
+@RIG LOST on the lamp | It gave up. Check the cable and the radio, then click the lamp.
+@"WSJT-X / JTDX has the radio." | Turn off **Tools > WSJT-X / JTDX link** to use the radio here.
+@"Enter your QRZ Logbook API key" | Add the key in **Settings > QRZ / HamQTH**.
+@"No location known for this station." | Type a grid square, or update the offline data.
+@"The shutdown backup failed" | The backup drive may be unplugged or full. Press **No**, fix it, and close OpenLogBook again.
+@Server not reachable | The server is off or the network is down. You can go on logging new contacts.
+
 # Solving problems
 ## The radio's USB connection keeps dropping
 When the radio's USB goes away, OpenLogBook says so and connects again by itself after a few seconds. If it happens often, plug the radio straight into the computer instead of a hub, use a short cable with a ferrite, and see whether it happens when you transmit: then radio energy gets into the cable. In **Rig Control**, unticking **Scope** takes away most of the traffic.
@@ -1089,7 +1241,7 @@ When the radio's USB goes away, OpenLogBook says so and connects again by itself
 - Press **Test connection** in **Settings > Rig control** to see the reason.
 
 ## A lookup finds only the country
-Update the offline data, or set up a QRZ account. Outside the USA and Canada, names and addresses come only from QRZ.
+Choose **Data > Update ALL offline data**, or set up an account. Outside the USA and Canada, names and addresses come only from QRZ or HamQTH.
 
 ## No distance or beam heading
 Enter **My grid square** in **Settings > Station**.
@@ -1105,3 +1257,44 @@ Check your internet connection, that the types you want are ticked, and that **B
 
 ## I deleted or changed something by mistake
 Use **Edit > Undo** (Ctrl+Z); it remembers the last 50 deletes and changes. For older mistakes, use **File > Backup > Restore log from backup** and pick a backup from before the mistake. Contacts logged after that backup will not be in it.
+
+## My message goes out but nobody hears it
+In Voice Key, check **To the radio** and **Volume to the radio**. On an Icom, the radio's **DATA MOD** must be **USB**.
+
+# Keyboard shortcuts
+@Enter | Log the contact, from any box except Freq and Notes
+@Ctrl+Enter, Ctrl+S, F12 | Log the contact from anywhere, also from Notes
+@Ctrl+Z | Undo the last delete or change in the log (not while typing in a box)
+@Enter in Freq | Tune the radio to that frequency
+@Esc | Clear the form
+@Tab, Shift+Tab | Next or previous box
+@Click Time On / Off | Set it to the time now
+@F1 | This guide
+@F2 | Go to the Callsign box
+@F5 | Look up the callsign
+@F6 | Map the current station
+@With Voice Key or the CW Keyer open | F1 to F12 belong to it. Use Shift+F1, Shift+F2, Shift+F5, Shift+F6 and Shift+F12 for the above
+@Double-click in log | Edit the contact
+@Delete in log | Delete the highlighted contacts
+@Right-click in log | More choices
+
+# Glossary
+@ADIF | The file format logging programs use to exchange contacts.
+@API key | A code that lets a program use your account at a website, without your password.
+@Activation | Operating from a park, summit or tile.
+@CAT | Computer control of a radio over a cable.
+@CI-V | Icom's version of CAT. Each radio has an address in it.
+@COM port | The name Windows gives to a serial or USB connection.
+@DUPE | A second contact with the same station on the same band and mode on one day.
+@DXCC | The ARRL's list of countries and territories for awards.
+@Grid square | A short code for a place on earth, such as FN31pr.
+@Highlight | To click a row so that it is marked. The buttons above the log work on the marked rows.
+@LoTW | Logbook of The World, the ARRL's confirmation service.
+@POTA, SOTA, WWFF | Parks on the Air, Summits on the Air, World Wide Flora and Fauna.
+@QSL | A card or electronic message that confirms a contact.
+@QSO | A contact.
+@RST | A signal report: 59 for voice, 599 for CW.
+@Serial number | A running number you give each contact in some contests.
+@Spot | A report that a station is on the air now.
+@UTC | World time, used in all logs. Some call it Zulu time.
+
