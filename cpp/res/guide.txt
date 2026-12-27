@@ -337,7 +337,7 @@ Each method fills only the boxes still empty after the ones above it. Of QRZ, Ha
 ## QRZ Logbook
 Enter your **Logbook API key**. On QRZ.com you find it under Logbook > Settings > API.
 
-@Also send to QRZ | The tick on the main window. Sends each new contact as you log it.
+@Also send to QRZ | The tick beside **QSL card**, above the log. Sends each new contact as you log it.
 @Online Logs > Upload selected | Sends the highlighted contacts.
 @Online Logs > Upload all not-yet-uploaded | Sends everything not marked as uploaded. **For an imported log this can be your whole log**, so check the number before you agree.
 @Online Logs > Re-upload selected | Replaces the copy on QRZ, for contacts you corrected.
@@ -393,7 +393,7 @@ Click in **Time On** or **Time Off** at any moment to set it to the time now.
 Type the frequency, for example 14.250, and the band is set for you. **View > Frequency** chooses megahertz or kilohertz. If you pick a band instead, a usual frequency for that band is filled in. Choosing a mode sets the normal signal report: 59 for voice, 599 for CW.
 
 ## Warnings
-- **DUPE** means you already worked this station today on the same band and mode. You can still log it: OpenLogBook asks first.
+- **DUPE** in red above the callsign means you already worked this station today (UTC) on the same band and mode. It shows the hours since then and the band, for example **DUPE 2.5 hr, 20m**. You can still log it: OpenLogBook asks first.
 - In **Previous QSOs with this station**, a contact made within the last 24 hours on the same band and mode is shown in **red**. Change the hours, and whether the band and mode must match, on the **Settings > Dups** page. Set the hours to 0 to turn the red rows off.
 - OpenLogBook also asks before saving a callsign or a park number that does not look right.
 
@@ -406,7 +406,7 @@ Type the frequency, for example 14.250, and the band is set for you. **View > Fr
 @Tune rig | Sends the frequency and mode in the form to the radio.
 @Rig Control | Opens the window with everything your radio lets the computer read and set. Grey while the WSJT-X link is on.
 @Voice Key | Records messages with a microphone of the computer and plays them over the radio. Grey while the WSJT-X link is on.
-@Also send to QRZ | When ticked, each new contact is also sent to your QRZ Logbook.
+@Also send to QRZ | Above the log, beside **QSL card**. When ticked, each new contact is also sent to your QRZ Logbook.
 
 # The New Contact boxes
 @Callsign | The station you are working. This is the only box you must always type.
@@ -415,7 +415,7 @@ Type the frequency, for example 14.250, and the band is set for you. **View > Fr
 @RST Sent, RST Rcvd | The signal report you gave and the one you were given.
 @Power (W) | Your transmit power. A connected radio can fill it in.
 @Contest, Exch Sent, Exch Rcvd | The contest name and the exchanges, if you are in a contest.
-@Serial Rcvd | The serial number the other station sent you. The box is there while a serial number column is in the log list: see **Serial numbers**.
+@Serial Sent, Serial Rcvd | The serial numbers you sent and received, if the contest uses them. OpenLogBook can count the sent ones for you: see **Serial numbers**.
 @Name, QTH, State/Prov, County | Who and where the other station is. Filled in by the lookup.
 @Grid | Their grid square, used for distance and beam heading.
 @QSL Via | Their QSL manager or route.
@@ -530,11 +530,12 @@ The lower part of the window lists your contacts, newest first. The **Op** colum
 ## Serial numbers
 For a contest where each contact gets a number:
 
-1. Choose **View > Log columns** and show **Serial sent** or **Serial received** (or both). The **Serial Rcvd** box then appears in New Contact, and **Serial sent** with a number beside **Also send to QRZ**, or below it in a narrow window.
+1. Choose **View > Log columns** and show **Serial sent** or **Serial received** (or both). A **Serial sent** tick with a number then appears at the right of the buttons in New Contact, or below them in a narrow window.
 2. Tick **Serial sent**. The number beside it is the next one to send. To start a contest, type 1 there.
-3. Log your contacts. Each new contact gets the number, and the number goes up by one: 001, 002, 003.
+3. Log your contacts. The **Serial Sent** box shows the number, each new contact gets it, and it goes up by one: 001, 002, 003.
 
-- Without the tick, contacts are logged without a serial number and the number waits.
+- To give one contact another number, type it in the **Serial Sent** box. The next number then stays as it was.
+- Without the tick, contacts are logged with what you type in **Serial Sent**, or without a serial number, and the next number waits.
 - Several callsigns logged at once get one number each, in the order you typed them. Contacts from WSJT-X or JTDX also get one.
 - Deleting or undoing a contact does not bring its number back. Type over the number if you want to use it again.
 - The tick and the number are remembered when you close OpenLogBook. Each computer has its own number.
