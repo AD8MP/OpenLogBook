@@ -373,7 +373,7 @@ if (typeof L === 'undefined') {
     L.polyline(l.pts, {color: l.color, weight: l.weight || 2, dashArray: l.dash || null, opacity: 0.8}).addTo(map);
     if (l.fit) l.pts.forEach(x => bounds.push(x));
   }
-  if (bounds.length > 1) map.fitBounds(bounds, {padding: [40, 40]});
+  if (bounds.length > 1) map.fitBounds(bounds, {padding: map.getSize().multiplyBy(0.1)});
   else if (bounds.length === 1) map.setView(bounds[0], 5);
   else map.setView([20, 0], 2);
 }

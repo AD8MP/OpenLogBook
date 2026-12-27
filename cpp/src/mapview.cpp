@@ -330,6 +330,7 @@ MapWindow::MapWindow(App* app, bool spots) : app_(app), spots_(spots) {
     };
     btn("+", [this]() { zoom(1.5, -1, -1); }, S(34));
     btn("\xE2\x88\x92", [this]() { zoom(1 / 1.5, -1, -1); }, S(34));
+    btn("Center", [this]() { center_contacts(); });
     btn("Reset view", [this]() { reset_view(); });
     btn("Save image...", [this]() { save_image(); });
     if (!spots) btn("Online map", [this]() { open_online(); });
@@ -502,7 +503,7 @@ void MapWindow::set_data(const std::vector<MapPoint>& pts, std::optional<LatLon>
     if (paths) ui::set_check(opt_["paths"], *paths);
     ui::set_check(opt_["long"], focus_ >= 0);
     if (!home && u::starts(ui::combo_text(proj_cb_), "Azimuthal")) ui::set_combo(proj_cb_, "Flat world");
-    reset_view();
+    center_contacts();
     raise();
     if (focus_ >= 0) show_point_info(focus_);
     else ui::set_text(info_, u::commas((long long)points_.size()) + " station(s) plotted. Click a station for details.");
@@ -555,7 +556,8 @@ void MapWindow::proj_changed() {
     }
     app_->log->set_settings({{"map_projection", ui::combo_text(proj_cb_)}});
     app_->settings["map_projection"] = ui::combo_text(proj_cb_);
-    reset_view();
+    if (spots_) reset_view();
+    else center_contacts();
 }
 void MapWindow::open_online() {
     Str grid = u::get(app_->settings, "my_gridsquare");
@@ -594,6 +596,7 @@ void MapWindow::save_image() {
 }
 
 // ------------------------------------------------------------------ view control
+static const double AZ_MAX_ZOOM = 170;   // about as close as the flat map goes
 bool MapWindow::is_az() { return u::starts(ui::combo_text(proj_cb_), "Azimuthal") && home.has_value(); }
 double MapWindow::base_scale() {
     RECT r; GetClientRect(canvas_, &r);
@@ -617,21 +620,6 @@ void MapWindow::reset_view() {
     flat_scale_ = 0;
     clon_ = clat_ = 0;
     if (home && std::fabs(home->lon) > 120) clon_ = home->lon > 0 ? 150.0 : -30.0;
-    auto from = focus_ >= 0 ? origin(points_[focus_]) : std::nullopt;
-    if (from && !u::starts(ui::combo_text(proj_cb_), "Azimuthal")) {
-        auto& f = points_[focus_];
-        double d, b;
-        distance_bearing(from->lat, from->lon, f.lat, f.lon, d, b);
-        if (std::fabs(from->lon - f.lon) < 180 && d < 9000) {
-            relayout();
-            RECT r; GetClientRect(canvas_, &r);
-            double w = std::max<double>(r.right, 400), h = std::max<double>(r.bottom, 300);
-            flat_scale_ = std::min(w / std::max(std::fabs(from->lon - f.lon) * 1.6, 25.0),
-                                   h / std::max(std::fabs(from->lat - f.lat) * 1.6, 15.0));
-            clon_ = (from->lon + f.lon) / 2;
-            clat_ = (from->lat + f.lat) / 2;
-        }
-    }
     redraw();
 }
 // North and south stop at the map's edge. While dragging, the map can be pulled past it (until a pole is in the
@@ -665,7 +653,7 @@ void MapWindow::zoom(double factor, double mx, double my) {
     double w = r.right, h = r.bottom;
     if (mx < 0) { mx = w / 2; my = h / 2; }
     if (is_az()) {
-        double nz = std::min(std::max(az_zoom_ * factor, 0.7), 40.0);
+        double nz = std::min(std::max(az_zoom_ * factor, 0.7), AZ_MAX_ZOOM);
         double ux = (mx - w / 2 - az_offx_) / az_zoom_, uy = (my - h / 2 - az_offy_) / az_zoom_;
         az_offx_ = mx - w / 2 - ux * nz;
         az_offy_ = my - h / 2 - uy * nz;
@@ -772,6 +760,78 @@ void text(Graphics& g, const Str& t, REAL x, REAL y, REAL px, bool bold, Color c
 }  // namespace
 static void free_proj(void* p) { delete (Proj*)p; }
 
+// All contacts and my station in view, with 10% of the map free at each edge. The bends of the paths stay in view too,
+// but may use that free edge.
+void MapWindow::center_contacts() {
+    if (points_.empty()) { reset_view(); return; }
+    relayout();
+    RECT r; GetClientRect(canvas_, &r);
+    const double w = std::max<double>(r.right, 200), h = std::max<double>(r.bottom, 150);
+    std::vector<LatLon> dots, bends;
+    for (auto& p : points_) dots.push_back({p.lat, p.lon});
+    if (home) dots.push_back(*home);
+    if (!spots_ && ui::checked(opt_["paths"]))
+        for (auto& p : points_)
+            for (auto& o : origins(p)) {
+                dots.push_back(o);
+                double d, b;
+                distance_bearing(o.lat, o.lon, p.lat, p.lon, d, b);
+                for (auto& q : path_points(o.lat, o.lon, b, d, 48)) bends.push_back(q);
+            }
+    const bool az = is_az();
+    Proj pr;   // at scale 1: pixels per radian (azimuthal); the flat map counts in degrees
+    if (az) {
+        pr.az = true;
+        pr.s0 = sin(rad(home->lat)); pr.c0 = cos(rad(home->lat)); pr.lon0 = rad(home->lon);
+    }
+    // The world is round: the flat map is cut in the widest stretch of longitude with nothing in it.
+    auto wrap = [](double l) { return std::fmod(std::fmod(l, 360) + 360, 360); };
+    double cut = 0;
+    if (!az) {
+        std::vector<double> lons;
+        for (auto* v : {&dots, &bends}) for (auto& q : *v) lons.push_back(wrap(q.lon));
+        std::sort(lons.begin(), lons.end());
+        double gap = lons.front() + 360 - lons.back();
+        cut = lons.front();
+        for (size_t i = 1; i < lons.size(); i++)
+            if (lons[i] - lons[i - 1] > gap) { gap = lons[i] - lons[i - 1]; cut = lons[i]; }
+    }
+    struct Box { double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; };
+    auto box = [&](const std::vector<LatLon>& v) {
+        Box b;
+        for (auto& q : v) {
+            double x, y;
+            if (az) { PointF t = pr(q.lat, q.lon); x = t.X; y = t.Y; }
+            else { x = wrap(q.lon); if (x < cut) x += 360; y = -q.lat; }
+            b.x0 = std::min(b.x0, x); b.x1 = std::max(b.x1, x);
+            b.y0 = std::min(b.y0, y); b.y1 = std::max(b.y1, y);
+        }
+        return b;
+    };
+    const Box at = box(dots), way = bends.empty() ? at : box(bends);
+    const bool one_place = at.x1 - at.x0 < 1e-3 && at.y1 - at.y0 < 1e-3;
+    Box b = at;
+    for (int i = 0; i < 25; i++) {   // the free edge is a part of the view, which grows with it
+        const double vw = b.x1 - b.x0, vh = b.y1 - b.y0;
+        b.x0 = std::min(at.x0 - 0.10 * vw, way.x0 - 0.02 * vw); b.x1 = std::max(at.x1 + 0.10 * vw, way.x1 + 0.02 * vw);
+        b.y0 = std::min(at.y0 - 0.10 * vh, way.y0 - 0.02 * vh); b.y1 = std::max(at.y1 + 0.10 * vh, way.y1 + 0.02 * vh);
+    }
+    const double s = std::min(w / std::max(b.x1 - b.x0, 1e-6), h / std::max(b.y1 - b.y0, 1e-6));
+    const double mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+    if (az) {
+        const double unit = (std::min(w, h) / 2.0 - 16) / PI;
+        az_zoom_ = std::min(std::max(s / unit, 0.7), one_place ? 6.0 : AZ_MAX_ZOOM);
+        az_offx_ = -mx * unit * az_zoom_;
+        az_offy_ = -my * unit * az_zoom_;
+    } else {
+        flat_scale_ = std::min(std::max(s, base_scale() * 0.5), base_scale() * (one_place ? 12 : 80));
+        clon_ = mx;
+        clat_ = -my;
+        clamp();
+    }
+    redraw();
+}
+
 // Zooms so that my station and point idx both show, centred between them.
 void MapWindow::fit_home_and(int idx) {
     const MapPoint& p = points_[idx];
@@ -785,7 +845,7 @@ void MapWindow::fit_home_and(int idx) {
         PointF q = pr(p.lat, p.lon);
         double dx = q.X, dy = q.Y;
         double z = std::min(0.7 * w / std::max(std::fabs(dx), 1.0), 0.7 * h / std::max(std::fabs(dy), 1.0));
-        az_zoom_ = std::min(std::max(z, 0.7), 40.0);
+        az_zoom_ = std::min(std::max(z, 0.7), AZ_MAX_ZOOM);
         az_offx_ = -dx / 2 * az_zoom_;
         az_offy_ = -dy / 2 * az_zoom_;
     } else {
@@ -977,6 +1037,7 @@ void MapWindow::render(int w, int h) {
                 gp.SetDashStyle(DashStyleDot);
                 double step_km = units == "mi" ? 2000 * KM_PER_MI : 2500;
                 if (az_zoom_ > 4) step_km /= 5;
+                if (az_zoom_ > 25) step_km /= 5;
                 for (int n = 1; n * step_km < EARTH_CIRCUMFERENCE_KM / 2; n++) {
                     REAL rr = (REAL)((n * step_km / 6371.0) * pr.k);
                     circle(g, gp, pr.cx, pr.cy, rr, w, h);

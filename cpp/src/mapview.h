@@ -77,7 +77,8 @@ private:
     std::vector<Row> query();
     void style_changed();
     void proj_changed();
-    void reset_view();
+    void reset_view();       // the whole world
+    void center_contacts();  // all contacts and my station, with 10% of the map free at each edge
     void zoom(double f, double mx, double my);
     void clamp(bool dragging = false);
     double edge_lat(double lat);

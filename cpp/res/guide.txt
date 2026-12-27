@@ -692,7 +692,8 @@ The map is built in and works without the internet.
 - The flat map wraps around: keep dragging east or west and the world carries on, with no edge. Drag up or down to move north or south. You can pull past the top or bottom of the map, and when you let go it slides back to the edge. Zoomed out on a wide window, the world repeats side by side, and a station can be clicked on any copy.
 - Double-click to zoom in.
 - Point at a station for a quick look, or click it for details.
-- **Reset view** goes back to the whole map.
+- A map opens with your station and all its contacts in view, with a little room around them. Press **Center** to go back to that after you have moved or zoomed.
+- **Reset view** shows the whole world.
 
 ## Choosing the look
 @Map style | Ten styles, including political, relief, satellite and night lights.
@@ -790,7 +791,7 @@ Press **Map** below **Refresh**, or choose **Map > Map of spots**, to see the st
 
 **Click a station** to put it in New contact, just like clicking it in the list. The map zooms to show your station and the one you clicked, with the middle of the path between them in the centre. Clicking a station in the spot list moves the map the same way. Where several stations sit on the same spot, a click shows a short list to choose from. Point at a station to see its frequency and the path from your station.
 
-Scroll the mouse wheel to zoom, drag to move the map (it wraps around, as in all maps), or use **+**, **-** and **Reset view**. Callsigns that would overlap are left out until you zoom in. **Fade older spots** makes older spots paler.
+Scroll the mouse wheel to zoom, drag to move the map (it wraps around, as in all maps), or use **+**, **-**, **Center** (you and all the stations on the map) and **Reset view** (the whole world). Callsigns that would overlap are left out until you zoom in. **Fade older spots** makes older spots paler.
 
 Where a station is placed, best first: the grid square sent with the spot (POTA, SOTA and Tiles usually send one), the newest grid for that callsign in your log, the middle of its state from the FCC or ISED callbook, and last the middle of its country. A hollow circle means an approximate place. The map does not look stations up on the internet. The line below the map tells where the station you clicked was placed from.
 
