@@ -257,6 +257,13 @@ DT local_now() { SYSTEMTIME st; GetLocalTime(&st); return from_st(st); }
 static const char* MON[] = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
 static const char* DAY[] = {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
 Shown shown;
+Str one_dot(const Str& s) {
+    const size_t a = s.find('.');
+    if (a == Str::npos || s.find('.', a + 1) == Str::npos || s.find_first_not_of("0123456789.") != Str::npos) return s;
+    Str out = s.substr(0, a + 1);
+    for (size_t i = a + 1; i < s.size(); i++) if (s[i] != '.') out += s[i];
+    return out;
+}
 Str strftime_dt(const DT& d, const char* f) {
     Str o;
     for (const char* p = f; *p; p++) {

@@ -59,6 +59,7 @@ DT local_now();
 Str strftime_dt(const DT& d, const char* f);   // %Y %m %d %H %M %S %y %b; %x the date as the user wants it, %X without its year
 // How dates and frequencies are shown and typed (View > Date pattern, View > Frequency). The log itself always keeps
 // YYYYMMDD and MHz, and so do the files and uploads other programs read (ADIF, POTA, SOTA, QRZ, eQSL).
+Str one_dot(const Str& s);        // 14.074.000 -> 14.074000: only the first dot of a number stays
 struct Shown { char date = 'Y'; bool khz = false; int dec = 3; };   // date: 'Y' YMD, 'M' MDY, 'D' DMY
 extern Shown shown;
 Str utc_str(const char* f);                    // utc_now formatted

@@ -51,12 +51,13 @@ static Str fmt_g(double v) {   // Python {:+g}
 static const StrVec FORM_FIELDS = {"call", "date", "time_on", "time_off", "freq", "band", "mode", "rst_sent", "rst_rcvd",
                                    "tx_pwr", "name", "qth", "state", "cnty", "country", "gridsquare", "dxcc", "cqz", "ituz",
                                    "cont", "pota_ref", "sota_ref", "iota", "qsl_via", "contest_id", "stx_string",
-                                   "srx_string", "comment", "wwff_ref", "my_pota_ref", "my_sota_ref", "my_wwff_ref",
+                                   "srx_string", "srx", "comment", "wwff_ref", "my_pota_ref", "my_sota_ref", "my_wwff_ref",
                                    "prop_mode", "sat_name", "n3fjp_initials"};
 static const StrVec LOG_FILTERS = {"All QSOs", "Not uploaded to QRZ", "Uploaded to QRZ", "QSL confirmed", "Not confirmed",
                                    "Today (UTC)", "Today (local time)", "Has notes"};
 static const StrVec LOOKUP_FILL = {"name", "qth", "state", "cnty", "country", "gridsquare", "dxcc", "cqz", "ituz", "cont",
                                    "iota", "qsl_via"};
+static Str serial_text(const Str& t);
 static bool in(const StrVec& v, const Str& k) { return std::find(v.begin(), v.end(), k) != v.end(); }
 
 const StrVec App::DEFAULT_CARRY = {"date", "time_on", "freq", "band", "mode", "tx_pwr", "contest_id", "prop_mode",
@@ -65,7 +66,7 @@ const std::map<Str, Str>& App::FIELD_TITLES() {
     static std::map<Str, Str> m = {
         {"call", "Callsign"}, {"date", "Date (UTC)"}, {"time_on", "Time On"}, {"time_off", "Time Off"},
         {"freq", "Freq (MHz)"}, {"band", "Band"}, {"mode", "Mode"}, {"rst_sent", "RST Sent"}, {"rst_rcvd", "RST Rcvd"},
-        {"tx_pwr", "Power (W)"}, {"contest_id", "Contest"}, {"stx_string", "Exch Sent"}, {"srx_string", "Exch Rcvd"},
+        {"tx_pwr", "Power (W)"}, {"contest_id", "Contest"}, {"stx_string", "Exch Sent"}, {"srx_string", "Exch Rcvd"}, {"srx", "Serial Rcvd"},
         {"name", "Name"}, {"qth", "QTH / City"}, {"state", "State/Prov"}, {"cnty", "County"}, {"gridsquare", "Grid"},
         {"qsl_via", "QSL Via"}, {"country", "Country"}, {"dxcc", "DXCC #"}, {"cqz", "CQ zone"}, {"ituz", "ITU zone"},
         {"prop_mode", "Propagation"}, {"sat_name", "Satellite"}, {"iota", "IOTA"}, {"cont", "Continent"},
@@ -92,7 +93,10 @@ const std::vector<LogColumn>& log_column_catalog() {
         {"pota_ref", "Their POTA", "Their POTA park(s)", 130, 78}, {"my_sota_ref", "My SOTA", "My SOTA summit", 120, 70},
         {"sota_ref", "SOTA", "Their SOTA summit", 120, 70}, {"wwff_ref", "WWFF", "Their WWFF", 120, 70},
         {"iota", "IOTA", "IOTA", 0, 0}, {"contest_id", "Contest", "Contest", 130, 70}, {"stx_string", "Exch sent", "Exchange sent", 120, 70},
-        {"srx_string", "Exch rcvd", "Exchange received", 120, 70}, {"qsl_via", "QSL via", "QSL via", 120, 70},
+        {"srx_string", "Exch rcvd", "Exchange received", 120, 70},
+        {"stx", "Ser sent", "Serial sent", 0, 0}, {"srx", "Ser rcvd", "Serial received", 0, 0}, {"class", "Class", "Class (Field Day)", 0, 0},
+        {"arrl_sect", "Section", "ARRL section", 0, 0}, {"check", "Check", "Check (Sweepstakes)", 0, 0}, {"precedence", "Prec", "Precedence (Sweepstakes)", 0, 0},
+        {"pfx", "Prefix", "WPX prefix", 0, 0}, {"my_name", "My name", "My name", 120, 70}, {"qsl_via", "QSL via", "QSL via", 120, 70},
         {"qsl_sent", "QSL S", "QSL card sent", 0, 0}, {"qsl_rcvd", "QSL R", "QSL card received", 0, 0},
         {"lotw_qsl_rcvd", "LoTW", "LoTW confirmed", 0, 0}, {"eqsl_qsl_rcvd", "eQSL", "eQSL confirmed", 0, 0},
         {"qrzcom_qso_upload_status", "QRZ", "Uploaded to QRZ", 0, 0}, {"prop_mode", "Prop", "Propagation mode", 0, 0},
@@ -132,7 +136,7 @@ enum MenuId {
 
 static const char* const MORE_BUTTONS[4][2] = {{"Rig Control", "btn_rig"}, {"Voice Key", "btn_voice"}, {"CW Keyer", "btn_cwkeyer"}, {"CW Decode", "btn_cwdecode"}};
 static const char* const DATE_PATTERNS[3][2] = {{"YMD", "YMD   2026-12-31"}, {"MDY", "MDY   12/31/2026"}, {"DMY", "DMY   31/12/2026"}};
-static const char* const FREQ_UNITS[2][2] = {{"MHz", "Megahertz (MHz)"}, {"kHz", "Kilohertz (kHz)"}};
+static const char* const FREQ_UNITS[2][2] = {{"MHz", "Megahertz   14.074.000"}, {"kHz", "Kilohertz   14074.0"}};
 static const int LOG_HEIGHTS[] = {0, 15, 20, 25, 30, 35, 40, 50};   // percent of the window's height; 0: all that is left
 static const int LOG_HEIGHT_USUAL = 30;
 static const char* const DATA_EVERY[5][2] = {{"never", "Never"}, {"daily", "Daily"}, {"weekly", "Weekly"},
@@ -268,7 +272,7 @@ void App::build_menu() {
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)dp, L"Date pattern");
     for (int i = 0; i < 2; i++) add(fq, M_FREQ_UNIT + i, FREQ_UNITS[i][1]);
     sep(fq);
-    for (int i = 0; i < 3; i++) add(fq, M_FREQ_DEC + i, i ? u::fmt("%d decimal places", i + 1) : Str("1 decimal place"));
+    for (int i = 0; i < 6; i++) add(fq, M_FREQ_DEC + i, i ? u::fmt("%d decimal places", i + 1) : Str("1 decimal place"));
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)fq, L"Frequency");
     add(vw, M_SMALL, "Small screen (1366 x 768)");
     sep(vw);
@@ -449,7 +453,7 @@ void App::build_menu() {
     }
     for (int i = 0; i < 3; i++) on_menu(M_DATE_PAT + i, [this, i]() { set_shown("date_pattern", DATE_PATTERNS[i][0]); });
     for (int i = 0; i < 2; i++) on_menu(M_FREQ_UNIT + i, [this, i]() { set_shown("freq_unit", FREQ_UNITS[i][0]); });
-    for (int i = 0; i < 3; i++) on_menu(M_FREQ_DEC + i, [this, i]() { set_shown("freq_decimals", std::to_string(i + 1)); });
+    for (int i = 0; i < 6; i++) on_menu(M_FREQ_DEC + i, [this, i]() { set_shown("freq_decimals", std::to_string(i + 1)); });
     on_menu(M_QSL, [this]() { open_qsl_card(this, selected_ids()); });
     on_menu(M_CARDS, [this]() { open_card_viewer(this); });
     on_menu(M_CARDS_DIR, [this]() { open_cards_folder(this); });
@@ -527,7 +531,10 @@ void App::build_ui() {
     root.margin = S(8);
     root.vgap = S(4);
     root.col_weight(0, 1);
-    root.before_place = [this](int room) { log_height(room); };
+    root.before_place = [this](int room) {
+        if (serial_state_) show_buttons();   // beside or below, by the width there is
+        log_height(room);
+    };
     Grid* top = root.add_grid(0, 0, NSEW);
     top->col_weight(0, 2);   // extra width: 2/3 to the form, 1/3 to Station Information / Previous QSOs
     top->col_weight(1, 1);
@@ -569,6 +576,9 @@ void App::build_ui() {
     ent("contest_id", "Contest");
     ent("stx_string", "Exch Sent");
     ent("srx_string", "Exch Rcvd");
+    lab("srx", "Serial Rcvd");
+    fld["srx"] = edit("", ES_NUMBER);
+    SendMessageW(fld["srx"], EM_LIMITTEXT, 6, 0);
     ent("name", "Name");
     ent("qth", "QTH / City");
     ent("state", "State/Prov");
@@ -637,6 +647,14 @@ void App::build_ui() {
     qrz_live_ = check("Also send to QRZ", u::get(settings, "qrz_upload_live") == "1",
                       [this]() { live_upload_changed(); });
     bt->add(qrz_live_, 0, col, text_w("Also send to QRZ") + S(26), bh, E_);
+    serial_chk_ = check("Serial sent", u::get(settings, "serial_on") == "1", [this]() {
+        settings["serial_on"] = ui::checked(serial_chk_) ? "1" : "0";
+        log->set_settings({{"serial_on", settings["serial_on"]}});
+    });
+    serial_box_ = edit("", ES_NUMBER | ES_CENTER);
+    SendMessageW(serial_box_, EM_LIMITTEXT, 6, 0);
+    serial_set((int)u::to_int(u::get(settings, "serial_next", "1")).value_or(1));
+    on_command(serial_box_, [this](int code) { if (code == EN_KILLFOCUS) serial_set(serial_next()); });
     buttons_ = bt;
     button_items_ = bt->items;
     show_buttons();
@@ -711,7 +729,7 @@ void App::build_ui() {
 
     // default tab order = creation order of the form boxes
     default_tab_order = {"call", "time_on", "date", "time_off", "freq", "band", "mode", "rst_sent", "rst_rcvd", "tx_pwr",
-                         "contest_id", "stx_string", "srx_string", "name", "qth", "state", "cnty", "gridsquare",
+                         "contest_id", "stx_string", "srx_string", "srx", "name", "qth", "state", "cnty", "gridsquare",
                          "qsl_via", "country", "dxcc", "cqz", "ituz", "prop_mode", "sat_name", "iota", "cont", "comment", "n3fjp_initials",
                          "pota_ref", "my_pota_ref", "sota_ref", "my_sota_ref", "wwff_ref", "my_wwff_ref", "notes"};
 
@@ -812,11 +830,14 @@ void App::layout_form(bool docked) {
     put(1, 3, "rst_sent", 6);
     put(1, 4, "rst_rcvd", 6);
     put(1, 5, "tx_pwr", 6);
+    const bool ser = serial_shown();
+    for (HWND h : {lbl_["srx"], fld["srx"]}) ShowWindow(h, ser ? SW_SHOW : SW_HIDE);
     int parks_row;
     if (docked) {
         put(2, 0, "contest_id", 10, 2);
         put(2, 2, "stx_string", 8, 2);
-        put(2, 4, "srx_string", 8, 2);
+        put(2, 4, "srx_string", 8, ser ? 1 : 2);
+        if (ser) put(2, 5, "srx", 6);
         put(3, 0, "name", 16, 2);
         put(3, 2, "qth", 16, 2);
         put(3, 4, "state", 6);
@@ -853,7 +874,8 @@ void App::layout_form(bool docked) {
         put(3, 6, "sat_name", 10);
         put(3, 7, "iota", 8);
         put(3, 8, "cont", 4);
-        put(4, 0, "comment", 40, 8);
+        put(4, 0, "comment", 40, ser ? 7 : 8);
+        if (ser) put(4, 7, "srx", 6);
         put(4, 8, "n3fjp_initials", 5);
         parks_row = 10;
         put(6, 0, "notes", 40, 9);
@@ -900,6 +922,14 @@ void App::log_height(int room) {
     minh_ = MulDiv(fr.bottom - fr.top, 1000, S(1000)) + 1;   // the window cannot be made too low for everything
 }
 
+void App::form_again() {
+    if (spot_dock) {   // the spot list sits in the form's grid: build it again around the new form
+        delete spot_dock;
+        spot_dock = nullptr;
+        layout_form(true);
+        spot_dock = new_spot_dock(this, dock_);
+    } else layout_form(docked_);
+}
 // View > Small screen: tighter form, shorter boxes, so the whole window fits a 1366 x 768 screen with its taskbar
 void App::set_small(bool on) {
     using namespace ui;
@@ -914,12 +944,7 @@ void App::set_small(bool on) {
         if (it.hwnd == prev_.hwnd) it.ph = on ? S(60) : S(110);
     }
     minh_ = on ? 560 : docked_ ? 720 : 700;
-    if (spot_dock) {   // the spot list sits in the form's grid: build it again around the new form
-        delete spot_dock;
-        spot_dock = nullptr;
-        layout_form(true);
-        spot_dock = new_spot_dock(this, dock_);
-    } else layout_form(docked_);
+    form_again();
     if (on && !IsZoomed(hwnd) && !IsIconic(hwnd)) {   // show the small size now, even on a big screen
         RECT r;
         GetWindowRect(hwnd, &r);
@@ -1051,7 +1076,7 @@ void App::read_shown() {
     const Str p = u::get(settings, "date_pattern", "YMD");
     u::shown.date = p == "MDY" ? 'M' : p == "DMY" ? 'D' : 'Y';
     u::shown.khz = u::get(settings, "freq_unit", "MHz") == "kHz";
-    u::shown.dec = std::clamp((int)u::to_int(u::get(settings, "freq_decimals", "3")).value_or(3), 1, 3);
+    u::shown.dec = std::clamp((int)u::to_int(u::get(settings, "freq_decimals", "3")).value_or(3), 1, 6);
 }
 void App::set_shown(const Str& key, const Str& value) {
     const Str f = get("freq"), d = get("date"), band = get("band");
@@ -1110,6 +1135,7 @@ bool App::pre_translate(MSG& m) {
         if (k == "call") { call_enter(); return true; }
         if (k == "freq") { tune_rig(false); return true; }
         if (k == "notes") return false;
+        if (m.hwnd == serial_box_) { SetFocus(fld["call"]); return true; }
         if (!k.empty()) { save_qso(); return true; }
         return false;
     }
@@ -1144,7 +1170,65 @@ void App::show_buttons() {
         if (it.c != last) it.c = c++;
         v.push_back(it);
     }
-    buttons_->items = v;
+    // the serial number sent: beside "Also send to QRZ", or below it when the window is too narrow for both
+    const bool ser = serial_shown();
+    ShowWindow(serial_chk_, ser ? SW_SHOW : SW_HIDE);
+    ShowWindow(serial_box_, ser ? SW_SHOW : SW_HIDE);
+    if (ser) {
+        const int cw = ui::text_w("Serial sent") + ui::S(26), bw = ui::edit_w(6), eh = ui::edit_h();
+        auto place = [&](int how) {
+            buttons_->items = v;
+            const int row = how == 2 ? 1 : 0, at = how == 2 ? last : last + 1;
+            if (how == 2) buttons_->items.back().cs = 2;
+            buttons_->add(serial_chk_, row, at, cw, eh, ui::E_, 1, 1, {how == 2 ? 0 : ui::S(8), 0, 0, 0});
+            buttons_->add(serial_box_, row, at + 1, bw, eh, ui::W_);
+            serial_state_ = how;
+        };
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        place(1);
+        if (block_->measure().cx > (rc.right - 2 * root.margin) * 7 / 10) place(2);
+    } else {
+        buttons_->items = v;
+        serial_state_ = 0;
+    }
+}
+static Str serial_text(const Str& t) {   // 7 -> 007
+    auto n = u::to_int(u::trim(t));
+    return n && *n > 0 ? u::fmt("%03d", (int)*n) : Str();
+}
+bool App::serial_shown() {
+    const StrVec c = log_columns();
+    return in(c, "stx") || in(c, "srx");
+}
+int App::serial_next() {
+    auto n = u::to_int(u::trim(ui::text(serial_box_)));
+    if (!n || *n < 1) n = u::to_int(u::get(settings, "serial_next", "1"));   // emptied: the number that was there
+    return n && *n > 0 ? (int)*n : 1;
+}
+void App::serial_set(int n) {
+    n = std::clamp(n, 1, 999999);
+    const Str t = u::fmt("%03d", n);
+    if (ui::text(serial_box_) != t) ui::set_text(serial_box_, t);
+    if (u::get(settings, "serial_next") == std::to_string(n)) return;
+    settings["serial_next"] = std::to_string(n);
+    log->set_settings({{"serial_next", settings["serial_next"]}});
+}
+bool App::serial_take(Row& q) {
+    if (!serial_shown() || !ui::checked(serial_chk_) || !u::trim(u::get(q, "stx")).empty()) return false;
+    const int n = serial_next();
+    q["stx"] = u::fmt("%03d", n);
+    serial_set(n + 1);
+    return true;
+}
+void App::serial_columns() {
+    if ((serial_state_ != 0) == serial_shown()) return;
+    if (!serial_shown()) set("srx", "");
+    form_again();
+    show_buttons();
+    apply_tab_order();
+    relayout();
+    InvalidateRect(hwnd, nullptr, TRUE);
 }
 
 void App::voice_keys(bool on) {
@@ -1199,7 +1283,7 @@ void App::apply_tab_order() {
     }
     auto [order, skip] = tab_order();
     tab_seq_.clear();
-    for (auto& k : order) if (!skip.count(k)) tab_seq_.push_back(k);
+    for (auto& k : order) if (!skip.count(k) && (k != "srx" || serial_shown())) tab_seq_.push_back(k);
     if (tab_seq_.empty()) tab_seq_ = order;
 }
 void App::tab_move(const Str& key, int step) {
@@ -2054,6 +2138,7 @@ std::optional<Row> App::form_qso(Str& err, const Str& one) {
     q["n3fjp_initials"] = u::upper(g("n3fjp_initials"));
     for (auto k : {"state", "stx_string", "srx_string", "iota"}) q[k] = u::upper(q[k]);   // also when filled in, not typed
     for (auto k : {"pota_ref", "sota_ref", "wwff_ref", "my_pota_ref", "my_sota_ref", "my_wwff_ref"}) q[k] = refs_norm(q[k]);
+    if (serial_shown()) q["srx"] = serial_text(g("srx"));
     q["gridsquare"] = g("gridsquare");
     q["notes"] = u::trim(get("notes"));
     Row res = (lookup_result_ && u::get(*lookup_result_, "call") == call) ? *lookup_result_ : Row{};
@@ -2106,7 +2191,8 @@ void App::save_qso() {
     Settings upd = {{"last_band", q["band"]}, {"last_mode", get("mode")}, {"last_freq", q["freq"]}};
     for (auto& [k, v] : upd) settings[k] = v;
     log->set_settings(upd);
-    status("Logged " + q["call"] + " on " + q["band"] + " " + md + " at " + fmt_time(q["time_on"]) + "Z");
+    status("Logged " + q["call"] + " on " + q["band"] + " " + md + " at " + fmt_time(q["time_on"]) + "Z" +
+           (u::get(q, "stx").empty() ? Str() : ", serial sent " + q["stx"]));
     clear_form();
     refresh_log();
     update_activation();
@@ -2115,7 +2201,14 @@ long long App::add_contact(Row& q, bool warn) {
     Str ini = u::upper(u::trim(u::get(settings, "op_initials")));
     if (!ini.empty() && u::trim(u::get(q, "n3fjp_initials")).empty()) q["n3fjp_initials"] = ini;
     no_qsl_yet(q);
-    long long id = log->add_qso(q);
+    const bool serial = serial_take(q);
+    long long id = 0;
+    try {
+        id = log->add_qso(q);
+    } catch (...) {
+        if (serial) serial_set(serial_next() - 1);   // not logged: the number is still free
+        throw;
+    }
     if (log->remote()) {
         if (id > 0) lan::client_note_logged(id);   // the server uploads it to QRZ if it uploads on save
         else {
@@ -2167,6 +2260,7 @@ void App::save_several() {
     for (auto& c : calls) {
         Row q = base;
         q["call"] = c;
+        serial_take(q);   // in the order they were typed
         jobs.push_back({next_token_, c});
         waiting_.push_back({next_token_++, q});
     }
@@ -2272,7 +2366,8 @@ void App::refresh_log() {
         else if (k == "comment_notes") { need.insert("comment"); need.insert("notes"); }
         else need.insert(k);
     }
-    StrVec cl(need.begin(), need.end());
+    StrVec cl;
+    for (auto& k : need) cl.push_back(sql_quote_ident(k));   // "check" is also a word of SQL
     Str look = ui::text(search_), when;
     if (auto d = date_search(look)) {   // a date or a range of dates
         where += (where.empty() ? "" : " AND ") + ("(" + d->where + ")");
@@ -2341,6 +2436,7 @@ void App::set_log_columns(const Str& v) {
     log->set_settings({{"log_columns", v}});
     build_log_columns();
     refresh_log();
+    serial_columns();
 }
 std::vector<long long> App::selected_ids() { return logv_.selected_ids(); }
 void App::set_selection(long long id) { logv_.select_ids({id}); }
@@ -2568,7 +2664,7 @@ void App::wsjtx_logged(Row q, const Str& app) {
     if (wsjtx_seen_.count(key)) return;
     wsjtx_seen_[key] = now;
     if (q["band"].empty()) q["band"] = freq_to_band(u::get(q, "freq"));
-    if (auto f = u::to_double(u::get(q, "freq"))) q["freq"] = u::fmt("%.3f", *f);
+    if (auto f = u::to_double(u::get(q, "freq"))) q["freq"] = freq_kept(mhz_text(*f));
     // already in the log (logged by hand, or by another program into this log)? within two minutes, same band and mode
     {
         auto t = parse_time(q["time_on"]);
@@ -2612,10 +2708,13 @@ void App::wsjtx_logged(Row q, const Str& app) {
             if (spots) wsjtx_add_spots(q, found);
             fill_from_lookup(q, got.res);
             long long id = 0;
+            bool serial = false;
             no_qsl_yet(q);
             try {
+                serial = serial_take(q);
                 id = log->add_qso(q);
             } catch (std::exception& e) {
+                if (serial) serial_set(serial_next() - 1);
                 status(from + ": " + q["call"] + " could not be logged: " + e.what());
                 return;
             }
@@ -2934,7 +3033,7 @@ void App::export_csv() {
     out += "\r\n";
     for (auto& r : rows) {
         out += u::csv_escape(u::get(r, "id"));
-        for (auto& f : QSO_FIELDS) out += "," + u::csv_escape(field_shown(f.col, u::get(r, f.col)));
+        for (auto& f : QSO_FIELDS) out += "," + u::csv_escape(is_freq_field(f.col) ? freq_plain(u::get(r, f.col)) : field_shown(f.col, u::get(r, f.col)));
         out += "\r\n";
     }
     if (!u::write_file(path, out)) { ui::error(this, "Could not write " + path); return; }
@@ -3078,8 +3177,12 @@ void App::view_menu_checks() {   // View > Contacts in log list and Color scheme
     for (int i = 0; i < 4; i++) CheckMenuItem(menu_, M_LIMIT + i, MF_BYCOMMAND | (lim == lims[i] ? MF_CHECKED : MF_UNCHECKED));
     for (int k = 0; k < 3; k++) {
         CheckMenuItem(menu_, M_DATE_PAT + k, MF_BYCOMMAND | (u::shown.date == DATE_PATTERNS[k][0][0] ? MF_CHECKED : MF_UNCHECKED));
-        CheckMenuItem(menu_, M_FREQ_DEC + k, MF_BYCOMMAND | (u::shown.dec == k + 1 ? MF_CHECKED : MF_UNCHECKED));
         if (k < 2) CheckMenuItem(menu_, M_FREQ_UNIT + k, MF_BYCOMMAND | (u::shown.khz == (k == 1) ? MF_CHECKED : MF_UNCHECKED));
+    }
+    for (int k = 0; k < 6; k++) {   // in kHz the third place is one hertz: no more are kept
+        const int places = u::shown.khz ? std::min(u::shown.dec, 3) : u::shown.dec;
+        CheckMenuItem(menu_, M_FREQ_DEC + k, MF_BYCOMMAND | (places == k + 1 ? MF_CHECKED : MF_UNCHECKED));
+        EnableMenuItem(menu_, M_FREQ_DEC + k, MF_BYCOMMAND | (u::shown.khz && k > 2 ? MF_GRAYED : MF_ENABLED));
     }
     Str sc = u::get(settings, "color_scheme", "Standard");
     int i = 0;

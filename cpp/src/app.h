@@ -69,6 +69,14 @@ public:
     ui::Grid* buttons_ = nullptr;
     std::vector<ui::Item> button_items_;
     void show_buttons();
+    // Serial numbers sent: ticked, each new contact gets the number in the box, and the box goes up by one
+    HWND serial_chk_ = nullptr, serial_box_ = nullptr;
+    int serial_state_ = 0;                // 0 not shown, 1 beside "Also send to QRZ", 2 below it (a narrow window)
+    bool serial_shown();                  // while Serial Sent or Serial Rcvd is a column of the log list
+    int serial_next();
+    void serial_set(int n);
+    bool serial_take(Row& q);             // gives q the next number, unless it has one or the box is not ticked
+    void serial_columns();                // the columns changed: show or hide the boxes
     void voice_keys(bool on);            // Voice Key has F1 to F12: the usual ones need Shift
     std::shared_ptr<class PaintBox> s_bar_;   // the S meter
     int s_level_ = 0;                    // 0 (S0) to 120 (S9) to 241 (S9+60dB)
@@ -147,6 +155,7 @@ private:
     void build_ui();
     void build_radio_panel(ui::Grid* g);
     void log_height(int room);          // how high the log list is, in a window with this much room
+    void form_again();                    // arrange it again as it is
     void layout_form(bool docked);       // arrange the form over the whole block, or its left half
     ui::Grid *block_ = nullptr, *form_ = nullptr, *dock_ = nullptr;
     std::map<Str, HWND> lbl_;            // label of each form box

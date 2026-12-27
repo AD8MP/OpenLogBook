@@ -457,7 +457,7 @@ private:
         if (list.empty() || c.empty()) return;
         if (m == FIND && is_time_col(c)) return;
         if (m == APPEND && (is_time_col(c) || is_freq_field(c))) return;
-        if (is_freq_field(c) && m == REPLACE && !v.empty() && !u::to_double(v)) { warn(this, "Type a frequency in " + freq_unit() + ", for example " + freq_text(14.25) + "."); return; }
+        if (is_freq_field(c) && m == REPLACE && !v.empty() && !u::to_double(u::one_dot(v))) { warn(this, "Type a frequency in " + freq_unit() + ", for example " + freq_text(14.25) + "."); return; }
         if (is_date_field(c) && m == REPLACE && parse_date(v).empty() && (c == "qso_date" || !v.empty())) { warn(this, "Type a date as YYYYMMDD or " + date_hint() + "."); return; }
         if ((c == "time_on" || c == "time_off") && m == REPLACE && !v.empty() && parse_time(v).empty()) {
             warn(this, "Type a time as HHMM or HH:MM (UTC).");
@@ -504,7 +504,7 @@ private:
                     else if (m == APPEND) now = old.empty() ? v : old + (sp && !v.empty() ? " " : "") + v;
                     else now = v;
                     if (now == old) continue;
-                    if (mhz && !now.empty() && !u::to_double(now)) continue;   // no longer a number
+                    if (mhz && !now.empty() && !u::to_double(u::one_dot(now))) continue;   // no longer a number
                     if (mhz) now = freq_typed(now);
                     Row upd = {{c, now}};
                     if ((*q)["up"] == "Y" && !qrz_cols.count(c)) upd["qrzcom_qso_upload_status"] = "M";   // changed since upload

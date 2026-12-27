@@ -300,7 +300,19 @@ Str parse_time(const Str& s) {
 
 // ---------- frequencies as shown ----------
 Str freq_unit() { return u::shown.khz ? "kHz" : "MHz"; }
-Str freq_text(double mhz) { return u::fmt("%.*f", u::shown.dec, u::shown.khz ? mhz * 1000 : mhz); }
+// 1 to 6 decimal places in MHz; in kHz the third is already one hertz
+static int freq_places() { return u::shown.khz ? std::min(u::shown.dec, 3) : u::shown.dec; }
+static Str freq_number(double mhz, int places) { return u::fmt("%.*f", places, u::shown.khz ? mhz * 1000 : mhz); }
+static Str freq_dots(Str s) {   // MHz.kHz.Hz: 14.074000 -> 14.074.000
+    const size_t a = s.find('.');
+    if (!u::shown.khz && a != Str::npos && s.size() > a + 4) s.insert(a + 4, ".");
+    return s;
+}
+Str freq_text(double mhz) { return freq_dots(freq_number(mhz, freq_places())); }
+Str freq_plain(const Str& f) {
+    auto v = u::to_double(u::trim(f));
+    return v ? freq_number(*v, freq_places()) : f;
+}
 Str mhz_text(double mhz) {
     Str s = u::fmt("%.6f", mhz);
     while (s.size() > 4 && s.back() == '0' && s[s.size() - 4] != '.') s.pop_back();
@@ -315,22 +327,24 @@ Str freq_typed(const Str& text, const Str& was) {
     const Str t = u::trim(text);
     if (t.empty()) return "";
     if (!was.empty() && t == fmt_freq(was)) return was;
-    auto v = u::to_double(t);
+    auto v = u::to_double(u::one_dot(t));
     if (!v) return t;
+    if (u::one_dot(t) != t) return mhz_text(*v);   // 14.074.000 is always MHz.kHz.Hz
     // the other unit is understood too, when only that gives an amateur band: 14074 with MHz chosen, 14.074 with kHz
     const double own = u::shown.khz ? *v / 1000 : *v, other = u::shown.khz ? *v : *v / 1000;
     return mhz_text(freq_to_band(own).empty() && !freq_to_band(other).empty() ? other : own);
 }
 Str freq_kept(const Str& mhz) {
     auto v = u::to_double(u::trim(mhz));
-    return v ? mhz_text(u::to_double(u::fmt("%.*f", u::shown.khz ? 3 + u::shown.dec : 3, *v)).value_or(*v)) : mhz;
+    return v ? mhz_text(u::to_double(u::fmt("%.*f", u::shown.khz ? 3 + freq_places() : std::max(3, freq_places()), *v)).value_or(*v)) : mhz;
 }
 Str freq_whole(const Str& mhz) {
     auto v = u::to_double(u::trim(mhz));
-    if (!v || !u::shown.khz) return mhz;
-    Str s = u::fmt("%.3f", *v * 1000);
-    while (s.back() == '0' && s[s.size() - 2] != '.') s.pop_back();
-    return s;
+    if (!v) return mhz;
+    Str s = freq_number(*v, u::shown.khz ? 3 : 6);
+    const size_t least = s.find('.') + 1 + (size_t)freq_places();   // at least the places that are shown
+    while (s.size() > least && s.back() == '0') s.pop_back();
+    return freq_dots(s);
 }
 bool is_date_field(const Str& c) {
     static const std::set<Str> v = {"qso_date", "qso_date_off", "qslsdate", "qslrdate", "qrzcom_qso_upload_date"};

@@ -302,11 +302,11 @@ public:
         if (compact)   // what matters first; the rest is a scroll to the right
             list_.columns({"Callsign", "Freq " + freq_unit(), "Mode", "Type", "Reference", "Age min", "Distance", "Country", "Place / name",
                            "Band", "UTC", "Spotter", "Comment", "Via"},
-                          {84, 66, 56, 48, 90, 64, 66, 110, 180, 46, 46, 80, 240, 130});
+                          {84, 82, 56, 48, 90, 64, 66, 110, 180, 46, 46, 80, 240, 130});
         else
             list_.columns({"UTC", "Age min", "Type", "Callsign", "Freq " + freq_unit(), "Band", "Mode", "Reference", "Place / name", "Country",
                            "Distance", "Spotter", "Comment", "Via"},
-                          {46, 66, 46, 92, 72, 46, 50, 92, 190, 120, 72, 80, 240, 130});
+                          {46, 66, 46, 92, 84, 46, 50, 92, 190, 120, 72, 80, 240, 130});
         list_.on_click = [this](int r) { use(r); };
         g->add(list_.hwnd, lr, 0, S(compact ? 200 : 700), S(compact ? 120 : 300), NSEW, 1, 1, {side.l, 0, 0, 0});
         g->col_weight(0, 1);

@@ -113,3 +113,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.81.1 | 2026-12-26 | Fix | New logo: a globe with AD8MP in place of the diamond. The notices of the parts made by others are in every download and Help > About |
 | 1.81.2 | 2026-12-26 | Small | The User guide is called User's Guide, and its Radio setup tab is gone |
 | 1.83.0 | 2026-12-27 | Feature | Search log finds a date or a range of dates (20261201-20261231), in UTC or, with l at the end, in local time. View > Date pattern (YMD, MDY, DMY) and View > Frequency (MHz or kHz, 1 to 3 decimal places) set how dates and frequencies are shown and typed everywhere |
+| 1.84.0 | 2026-12-27 | Feature | Frequencies in megahertz are shown as 14.074.000, with 1 to 6 decimal places. All Contest / ARRL fields can be log columns. With a serial number column shown, New Contact has a Serial Rcvd box, and Serial sent beside Also send to QRZ numbers each new contact |

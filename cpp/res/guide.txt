@@ -415,6 +415,7 @@ Type the frequency, for example 14.250, and the band is set for you. **View > Fr
 @RST Sent, RST Rcvd | The signal report you gave and the one you were given.
 @Power (W) | Your transmit power. A connected radio can fill it in.
 @Contest, Exch Sent, Exch Rcvd | The contest name and the exchanges, if you are in a contest.
+@Serial Rcvd | The serial number the other station sent you. The box is there while a serial number column is in the log list: see **Serial numbers**.
 @Name, QTH, State/Prov, County | Who and where the other station is. Filled in by the lookup.
 @Grid | Their grid square, used for distance and beam heading.
 @QSL Via | Their QSL manager or route.
@@ -526,6 +527,19 @@ POTA gives one grid for a whole park. In a large park, or a trail through severa
 # The log
 The lower part of the window lists your contacts, newest first. The **Op** column shows the initials of whoever logged each contact. All of them are listed, unless you choose a limit in **View > Contacts in log list**. The search always looks through the whole log.
 
+## Serial numbers
+For a contest where each contact gets a number:
+
+1. Choose **View > Log columns** and show **Serial sent** or **Serial received** (or both). The **Serial Rcvd** box then appears in New Contact, and **Serial sent** with a number beside **Also send to QRZ**, or below it in a narrow window.
+2. Tick **Serial sent**. The number beside it is the next one to send. To start a contest, type 1 there.
+3. Log your contacts. Each new contact gets the number, and the number goes up by one: 001, 002, 003.
+
+- Without the tick, contacts are logged without a serial number and the number waits.
+- Several callsigns logged at once get one number each, in the order you typed them. Contacts from WSJT-X or JTDX also get one.
+- Deleting or undoing a contact does not bring its number back. Type over the number if you want to use it again.
+- The tick and the number are remembered when you close OpenLogBook. Each computer has its own number.
+- The contest windows in the **Contest** menu keep their own numbers.
+
 ## Log columns
 Choose **View > Log columns** to pick the columns the log list shows and their order. Tick or untick a column with **Show / hide** (or Space, or a double click), move it with **Move up** and **Move down**, and press **Save**. **Default** puts back the usual set. Besides the usual ones you can show, for example, time off, power, QTH, county, zones, SOTA and WWFF, the contest exchange, QSL, LoTW, eQSL and QRZ upload marks, your rig and antenna, and the comment and notes on their own. When the columns don't fit, the list scrolls left and right. Drag the edge of a column heading to change its width.
 
@@ -541,10 +555,18 @@ Choose **View > Log columns** to pick the columns the log list shows and their o
 
 Typing a date as 20261231 works with all three.
 
-**View > Frequency** sets megahertz or kilohertz, and 1, 2 or 3 decimal places. 14060.5 kHz with 1 decimal place is 14.060 or 14.061 MHz with 3.
+**View > Frequency** sets megahertz or kilohertz, and 1 to 6 decimal places. Megahertz has a dot between the MHz, the kHz and the Hz:
+
+@3 decimal places | 14.074
+@4 decimal places | 14.074.5
+@6 decimal places | 14.074.500
+@Kilohertz, 1 place | 14074.5
+
+You can type 14.074.500 or 14.0745. Kilohertz has at most 3 places, as the third is already 1 Hz.
 
 - Both apply at once to the New Contact boxes, the log, the DX spots, the maps, the band plan, the edit windows, QSL cards, reports and the CSV export. A window that is already open may need to be opened again.
-- What is in the log does not change. A frequency that is only shown rounded keeps its full value. New contacts are kept to 1 kHz, or finer if you show finer: choose kilohertz to log 14060.5.
+- What is in the log does not change. A frequency that is only shown rounded keeps its full value. New contacts are kept to 1 kHz, or as fine as you show: 4 places or more in megahertz, or kilohertz, to log 14060.5 kHz.
+- The CSV export writes megahertz as a plain number, 14.074500, so that a spreadsheet can sort and calculate with it.
 - If you type a frequency in the other unit, it is understood when it is in an amateur band: 14250 or 14.250.
 - ADIF files, POTA, SOTA, WWFF and Tiles logs, QRZ and eQSL uploads, and spots you send keep the form those programs and sites ask for. File names keep 20261231, and **Rig Control** always shows every digit.
 

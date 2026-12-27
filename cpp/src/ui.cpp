@@ -847,7 +847,7 @@ void ListView::sort_by(int col) {
         const Str& v = col < (int)rows_[i].size() ? rows_[i][col] : empty;
         Str first = v.substr(0, v.find(' '));
         first.erase(std::remove(first.begin(), first.end(), ','), first.end());
-        auto d = u::to_double(first);
+        auto d = u::to_double(u::one_dot(first));   // also 14.074.000
         Str low = u::lower(v);
         if (first.size() == 10 && first[2] == '/' && first[5] == '/') {   // 12/26/2026: by year, month and day
             const Str day = parse_date(first);

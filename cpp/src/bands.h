@@ -48,8 +48,9 @@ Str fmt_time(const Str& t);       // 160500 -> 16:05
 Str parse_date(const Str& s);     // YYYYMMDD, YYYY-MM-DD or the chosen pattern -> YYYYMMDD; "" if invalid
 // ---------- frequencies as shown (View > Frequency); the log keeps MHz ----------
 Str freq_unit();                                      // MHz or kHz
-Str freq_text(double mhz);                            // 14.074 -> 14.074 or 14074.0
+Str freq_text(double mhz);                            // 14.074 -> 14.074.000 or 14074.0, with the decimal places chosen
 Str fmt_freq(const Str& mhz);                         // the same for the text the log keeps
+Str freq_plain(const Str& mhz);                       // for a spreadsheet: 14.074000, a number
 Str freq_typed(const Str& t, const Str& was = "");    // what is typed -> MHz; `was` (MHz) again if it is only shown rounded
 Str freq_kept(const Str& mhz);                        // to 1 kHz, or as fine as it is shown
 Str freq_whole(const Str& mhz);                       // in the chosen unit, not rounded
