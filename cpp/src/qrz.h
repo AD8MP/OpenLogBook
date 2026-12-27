@@ -18,6 +18,7 @@ private:
     std::mutex lock_;
 };
 
+Str qrz_adif(const Row& qso);   // the contact as it is sent to the QRZ Logbook: without Notes (private)
 class QRZLogbook {
 public:
     explicit QRZLogbook(const Str& api_key) : key_(u::trim(api_key)) {}

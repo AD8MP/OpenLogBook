@@ -1,4 +1,4 @@
-OpenLogBook 1.84.2 - amateur radio logbook for Windows 10 and 11 (64-bit)
+OpenLogBook 1.84.3 - amateur radio logbook for Windows 10 and 11 (64-bit)
 
 TO RUN
 1. Keep these files together in a folder of your own, such as Documents\OpenLogBook.

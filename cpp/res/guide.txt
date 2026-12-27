@@ -423,7 +423,7 @@ Type the frequency, for example 14.250, and the band is set for you. **View > Fr
 @Propagation, Satellite | For satellite, meteor scatter, moonbounce and similar contacts.
 @IOTA | Island reference, for example NA-001.
 @Comment | Saved with the contact and **included** when you export or upload it. Others may see it.
-@Notes (private) | For you only. Enter starts a new line here, so use **Ctrl+Enter** to log the contact.
+@Notes (private) | For you only: not sent to QRZ or eQSL.cc. They are in the ADIF files you export, so look them over before you give such a file to someone. Enter starts a new line here, so use **Ctrl+Enter** to log the contact.
 
 ## What the lookup changes
 A lookup only fills boxes that are empty or that an earlier lookup filled. It does not replace what you typed yourself.

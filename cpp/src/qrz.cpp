@@ -183,10 +183,13 @@ std::map<Str, Str> QRZLogbook::status() {
     if (r["RESULT"] != "OK") throw QRZError(r["REASON"].empty() ? "QRZ Logbook status failed" : r["REASON"]);
     return r;
 }
-std::pair<Str, Str> QRZLogbook::upload(const Row& qso, bool replace) {
+Str qrz_adif(const Row& qso) {
     Row q;
-    for (auto& kv : qso) if (!u::starts(kv.first, "qrz")) q[kv.first] = kv.second;
-    std::vector<std::pair<Str, Str>> data = {{"ACTION", "INSERT"}, {"ADIF", qso_to_adif(q, true)}};
+    for (auto& kv : qso) if (!u::starts(kv.first, "qrz") && kv.first != "notes") q[kv.first] = kv.second;   // the notes are private
+    return qso_to_adif(q, true);
+}
+std::pair<Str, Str> QRZLogbook::upload(const Row& qso, bool replace) {
+    std::vector<std::pair<Str, Str>> data = {{"ACTION", "INSERT"}, {"ADIF", qrz_adif(qso)}};
     if (replace) data.push_back({"OPTION", "REPLACE"});
     auto r = call(data);
     Str res = r["RESULT"];
