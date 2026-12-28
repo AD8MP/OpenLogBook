@@ -36,6 +36,8 @@ xdotool key ctrl+Return; sleep 3; click 160 105; xdotool type --delay 80 'G4ABC/
 sql log.db "select * from qso" | head -5
 click 160 105; xdotool type VE3RAC; xdotool key Tab; sleep 2; click 488 490 4; xdotool key F6; sleep 6; shot 8-map; wins; click 1273 46 5; shot 8-online; xdotool search --name "OpenLogBook Map" windowactivate --sync; xdotool key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1; wins
 click 64 168; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 3; shot 9-tuned
+touch /tmp/tx; sleep 4; shot 18-tx; rm /tmp/tx; sleep 2   # SWR and the peak
+xdotool mousemove --sync 900 12 click --repeat 2 --delay 80 1; sleep 4; shot 19-maximized; wins; xdotool click --repeat 2 --delay 80 1; sleep 3; shot 19-restored; xdotool windowactivate --sync "$main"
 xdotool key F1; sleep 4; shot 10-guide
 xdotool key shift+Tab; xdotool type 'yellow line'; sleep 3; shot 10-guide-map   # a topic with a picture
 xdotool key Escape; sleep 1

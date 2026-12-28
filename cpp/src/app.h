@@ -148,7 +148,7 @@ private:
     void net_state(bool online);
     void spawn_again();
     void check_net_menu(const Str& mode);
-    HWND lamp_, rp_set_, po_bar_, rp_po_, rp_swr_, rp_s_, rp_peak_;
+    HWND lamp_, rp_set_, rp_swr_, rp_s_, rp_peak_;
     ui::ListView prev_, logv_;
     std::vector<int> log_w_, log_set_;   // log column widths: wanted / last applied
     std::vector<bool> log_user_;         // dragged by the user
@@ -213,11 +213,12 @@ private:
     void ref_upper(const Str& k);
     void update_activation();
     void clear_form();
-    void fit_weather();                  // one line, or two when it does not fit
-    void show_weather(const Str& parts);
-    StrVec wx_parts_;                    // temperature, clouds, wind
-    bool wx_two_ = false;                // the second line is in use
+    void show_weather(const Str& rows);
+    void place_clocks(bool side);        // the weather under the clocks, or to their right
+    void fit_clocks();
     ui::Grid* clock_grid_ = nullptr;     // the clocks and the weather
+    int clocks_need_ = 0;                // how wide they are side by side
+    bool wx_side_ = false;
     void update_weather();               // every 15 minutes, for the station grid square
     double wx_next_ = 0, wx_time_ = 0;   // monotonic seconds: next request / last good answer
     Str wx_key_;                         // grid and units the line was made for
@@ -318,7 +319,6 @@ private:
     double rig_hold_ = 0;                // until then the form keeps its frequency while the rig changes over
     double peak_po_ = 0;
     Str last_pw_set_;
-    int max_power_ = 100;
 
     // lookup state
     std::optional<Row> lookup_result_;

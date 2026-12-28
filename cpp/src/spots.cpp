@@ -680,7 +680,6 @@ public:
     SpotDock(App* app, Grid* g) : panel_(app, app, g, 1, true) {}
     void front() override { panel_.focus(); }
     bool enter(HWND f) override { return panel_.enter(f); }
-    HWND refresh_button() override { return panel_.refresh_; }
     void units_changed() override { panel_.units_changed(); }
 private:
     SpotPanel panel_;

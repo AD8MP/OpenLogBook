@@ -838,12 +838,8 @@ void App::layout_form(bool docked) {
     put(0, 4, "time_off", 8);
     g->add(realtime_, 1, 5, text_w("Real-time") + S(26), eh, W_, 1, 1, {S(3), 0, 0, S(6)});
     Grid* clk = docked ? dock_->add_grid(0, 0, EW, 1, 1, {S(10), 0, 0, S(4)}) : g->add_grid(0, 6, NSEW, 3, 2, {S(10), 0, 0, S(small_ ? 1 : 6)});
-    clk->add(clock_utc_, 0, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
-    clk->add(clock_loc_, 1, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
-    clk->add(weather_, 2, 0, text_w("-14xF / -26xC  Clouds 100%", f_mono_bold), line_h(f_mono_bold), EW);
-    clk->add(wind_, 3, 0, text_w("Wind WNW 125, gusting up to 150 km/h", f_mono_bold), wx_two_ ? line_h(f_mono_bold) + S(2) : S(2), EW);
-    clk->col_weight(0, 1);
     clock_grid_ = clk;
+    place_clocks(false);
     put(1, 0, "freq", 10);
     put(1, 1, "band", 7);
     put(1, 2, "mode", 9);
@@ -927,6 +923,51 @@ void App::layout_form(bool docked) {
     }
     show_boxes();
 }
+// The clocks and the weather: under each other, or side by side in a maximized window.
+void App::place_clocks(bool side) {
+    using namespace ui;
+    Grid* clk = clock_grid_;
+    const int cw = text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), ch = line_h(f_mono_big), wh = line_h(f_mono_bold);
+    const int ww = std::max(text_w("-14xF / -26xC  RH 100%  Clouds 100%", f_mono_bold), text_w("Wind WNW 125, gusting up to 150 km/h", f_mono_bold));
+    clk->clear();
+    clk->add(clock_utc_, 0, 0, cw, ch, side ? W_ : EW);
+    clk->add(clock_loc_, 1, 0, cw, ch, side ? W_ : EW);
+    clk->add(weather_, side ? 0 : 2, side ? 1 : 0, ww, wh, EW, 1, 1, {side ? S(16) : 0, 0, 0, 0});
+    clk->add(wind_, side ? 1 : 3, side ? 1 : 0, ww, wh + (side ? 0 : S(2)), EW, 1, 1, {side ? S(16) : 0, 0, 0, 0});
+    clk->col_weight(side ? 1 : 0, 1);
+    clocks_need_ = cw + S(16) + ww;
+    wx_side_ = side;
+    if (docked_ || custom_) return;
+    for (auto& it : form_->items)   // the default form: side by side they begin right after Real-time
+        if (it.sub == clk) {
+            it.c = side ? 5 : 6;
+            it.cs = side ? 4 : 3;
+            it.pad.l = side ? text_w("Real-time") + S(26) + S(16) : S(10);
+        }
+}
+// Side by side when the window is maximized and there is room for it
+void App::fit_clocks() {
+    if (!clock_grid_ || IsIconic(hwnd)) return;
+    const bool was = wx_side_;
+    bool side = IsZoomed(hwnd);
+    if (side && (docked_ || custom_)) {
+        RECT a, b;
+        GetWindowRect(clock_utc_, &a);
+        GetWindowRect(was ? weather_ : clock_utc_, &b);
+        side = b.right - a.left >= clocks_need_;
+    } else if (side) {
+        if (!was) place_clocks(true);
+        RECT c;
+        GetClientRect(hwnd, &c);
+        side = root.measure().cx <= c.right;
+    }
+    if (side != wx_side_) place_clocks(side);
+    if (wx_side_ == was) return;
+    relayout();
+    fit_prev_columns();
+    fit_log_columns(false);
+    RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);   // Wine keeps pieces of the boxes that moved
+}
 // A saved layout: rows of 36 units, each box at its place. What the form holds, and how it works, is the same.
 void App::layout_saved(const FormLayout& l, bool docked) {
     using namespace ui;
@@ -945,15 +986,11 @@ void App::layout_saved(const FormLayout& l, bool docked) {
     const FormBox* notes = form_box(v, "notes");
     const int lh = line_h(f_small), eh = edit_h(), under = small_ ? S(1) : S(6), tall = !docked && notes ? notes->row + notes->h - 1 : -1;
     if (tall >= 0) g->row_weight(tall * 2 + 1, 1);   // the notes take the height that is left
-    auto clocks = [&](Grid* clk) {
-        clk->add(clock_utc_, 0, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
-        clk->add(clock_loc_, 1, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
-        clk->add(weather_, 2, 0, text_w("-14xF / -26xC  Clouds 100%", f_mono_bold), line_h(f_mono_bold), EW);
-        clk->add(wind_, 3, 0, text_w("Wind WNW 125, gusting up to 150 km/h", f_mono_bold), wx_two_ ? line_h(f_mono_bold) + S(2) : S(2), EW);
-        clk->col_weight(0, 1);
-        clock_grid_ = clk;
-    };
     clock_grid_ = nullptr;
+    auto clocks = [&](Grid* clk) {
+        clock_grid_ = clk;
+        place_clocks(false);
+    };
     if (docked) { clocks(dock_->add_grid(0, 0, EW, 1, 1, {S(10), 0, 0, S(4)})); shown_.insert(BOX_CLOCK); }
     static const std::map<Str, std::pair<Str, Str>> parks = {   // the label when there is room for it, and when not
         {"pota_ref", {"Their POTA park(s)", "Their POTA"}}, {"my_pota_ref", {"My POTA park(s)", "My POTA"}}, {"sota_ref", {"Their SOTA summit", "Their SOTA"}},
@@ -1060,6 +1097,7 @@ void App::use_form_layout(const Str& name) {
         }
     }
     relayout();
+    fit_clocks();
     RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
     HWND f = GetFocus();
     if (!f || !IsWindowVisible(f)) SetFocus(fld["call"]);
@@ -1153,6 +1191,7 @@ void App::set_small(bool on) {
         fit_on_screen();
     }
     relayout();
+    fit_clocks();
     InvalidateRect(hwnd, nullptr, TRUE);
 }
 // Where the DX spotter shows: "off", "dock" (right half of the New contact block) or "window".
@@ -1180,6 +1219,7 @@ void App::set_spot_view(const Str& view) {
         if (spot_win) spot_win->front();
         else spot_win = new_spot_window(this);
     }
+    fit_clocks();
     apply_tab_order();
     fit_prev_columns();
     fit_log_columns(false);
@@ -1204,17 +1244,12 @@ void App::build_radio_panel(ui::Grid* g) {
     on_command(lamp_, [this](int code) { if (code == STN_CLICKED) reconnect_rig(); });
     rp_set_ = label("Set: --", nullptr, SS_CENTERIMAGE);
     rp->add(rp_set_, 0, 1, text_w("Set: 1500 W") + S(10), h, W_, 1, 1, {S(6), 0, 0, 0});
-    HWND ol = label("Output:", nullptr, SS_CENTERIMAGE);
-    rp->add(ol, 0, 2, text_w("Output:"), h, W_);
-    po_bar_ = progress();
-    SendMessageW(po_bar_, PBM_SETRANGE32, 0, 100);
-    rp->add(po_bar_, 0, 3, S(130), S(16), W_);
-    rp_po_ = label("-- W", f_mono_bold, SS_CENTERIMAGE);
-    rp->add(rp_po_, 0, 4, text_w("1500 W", f_mono_bold) + S(8), h, W_);
     rp_swr_ = label("SWR --", f_mono, SS_CENTER | SS_CENTERIMAGE);
-    rp->add(rp_swr_, 0, 5, text_w("SWR >5.0", f_mono) + S(12), h, W_);
+    rp->add(rp_swr_, 0, 2, text_w("SWR >5.0", f_mono) + S(12), h, W_);
+    rp_peak_ = label("Peak this QSO: --", f_small_bold, SS_CENTERIMAGE);
+    rp->add(rp_peak_, 0, 3, text_w("Peak this QSO: 1500 W", f_small_bold) + S(6), h, W_, 1, 1, {S(6), 0, 0, 0});
     HWND sl = label("S:", nullptr, SS_CENTERIMAGE);
-    rp->add(sl, 0, 6, text_w("S:"), h, W_, 1, 1, {S(6), 0, 0, 0});
+    rp->add(sl, 0, 4, text_w("S:"), h, W_, 1, 1, {S(6), 0, 0, 0});
     s_bar_ = std::make_shared<PaintBox>();
     s_bar_->create(this);
     s_bar_->paint = [this](Gdiplus::Graphics& g, int w, int h) {
@@ -1232,12 +1267,9 @@ void App::build_radio_panel(ui::Grid* g) {
         Gdiplus::Pen edge(col(RGB(0xbc, 0xbc, 0xbc)));
         g.DrawRectangle(&edge, 0, 0, w - 1, h - 1);
     };
-    rp->add(s_bar_->hwnd, 0, 7, S(110), S(16), W_);
+    rp->add(s_bar_->hwnd, 0, 5, S(110), S(16), W_);
     rp_s_ = label("--", f_mono, SS_CENTERIMAGE);
-    rp->add(rp_s_, 0, 8, text_w("S9+60dB", f_mono) + S(10), h, W_);
-    rp->col_weight(9, 1);
-    rp_peak_ = label("Peak this QSO: --", f_small_bold, SS_CENTERIMAGE | SS_RIGHT);
-    rp->add(rp_peak_, 0, 9, text_w("Peak this QSO: 1500 W", f_small_bold) + S(6), h, E_);
+    rp->add(rp_s_, 0, 6, text_w("S9+60dB", f_mono) + S(10), h, W_);
 }
 
 // ---------------------------------------------------------------- field access
@@ -1584,36 +1616,13 @@ void App::tick() {
         set("time_on", "");
     }
 }
-// The weather's sections on one line; the ones that would run past Refresh (DX spots docked) or the room under the clocks go
-// on a second line, which takes no room while it is empty.
-void App::fit_weather() {
-    RECT r;
-    GetWindowRect(weather_, &r);
-    int room = r.right - r.left;
-    if (HWND b = spot_dock ? spot_dock->refresh_button() : nullptr) {
-        RECT q;
-        GetWindowRect(b, &q);
-        if (q.right > r.left) room = std::min<int>(room, q.right - r.left);
-    }
-    Str one, two;
-    for (auto& p : wx_parts_) {
-        Str t = one.empty() ? p : one + "  " + p;
-        if (two.empty() && (one.empty() || ui::text_w(t, ui::f_mono_bold) <= room)) one = t;
-        else two += (two.empty() ? "" : "  ") + p;
-    }
-    ui::set_text(weather_, one);
-    ui::set_text(wind_, two);
-    if (two.empty() != wx_two_ || !clock_grid_) return;
-    wx_two_ = !two.empty();
-    for (auto& it : clock_grid_->items) if (it.hwnd == wind_) it.ph = wx_two_ ? ui::line_h(ui::f_mono_bold) + ui::S(2) : ui::S(2);
-    relayout();
-    RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);   // Wine keeps pieces of the boxes that moved
+// Two rows: temperature, humidity and clouds, then the wind. They are separated by |.
+void App::show_weather(const Str& rows) {
+    const size_t bar = rows.find('|');
+    ui::set_text(weather_, rows.substr(0, bar));
+    ui::set_text(wind_, bar == Str::npos ? "" : rows.substr(bar + 1));
 }
-void App::show_weather(const Str& parts) {   // separated by |
-    wx_parts_ = u::split(parts, '|', true);
-    fit_weather();
-}
-// "39°F / 4°C  Clouds 75%  Wind S 10, gusting up to 25 mph", from Open-Meteo (free, no key). Only the station's position to 0.1 degree is sent.
+// "39°F / 4°C  RH 81%  Clouds 75%" and "Wind S 10, gusting up to 25 mph", from Open-Meteo (free, no key). Only the station's position to 0.1 degree is sent.
 void App::update_weather() {
     Str grid = u::get(settings, "my_gridsquare");
     static const Str test = u::env("HAMLOG_WX_TEST");   // testing only: this text, and nothing is asked
@@ -1626,13 +1635,12 @@ void App::update_weather() {
         wx_next_ = wx_time_ = 0;
         show_weather(grid.empty() ? "Weather: set your grid square" : "Weather: loading...");
     }
-    fit_weather();   // the window may have another size now
     if (wx_busy_ || now < wx_next_) return;
     auto at = grid_to_latlon(grid);
     if (!at) return;
     wx_busy_ = true;
     Str url = "https://api.open-meteo.com/v1/forecast?latitude=" + u::fmt("%.1f", at->lat) + "&longitude=" + u::fmt("%.1f", at->lon) +
-              "&current=temperature_2m,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&temperature_unit=celsius&wind_speed_unit=kmh";
+              "&current=temperature_2m,relative_humidity_2m,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&temperature_unit=celsius&wind_speed_unit=kmh";
     ui::run_bg<Str>(
         [url, metric]() -> Str {
             HttpResult r = http_get(url, 15000);
@@ -1644,7 +1652,8 @@ void App::update_weather() {
             double t = c["temperature_2m"].num(), w = c["wind_speed_10m"].num() / (metric ? 1 : KM_PER_MI);
             long f = std::lround(t * 9 / 5 + 32), deg_c = std::lround(t), speed = std::lround(w);
             Str s = std::to_string(f) + "\xC2\xB0" "F / " + std::to_string(deg_c) + "\xC2\xB0" "C";
-            if (c["cloud_cover"].t == Json::Num) s += "|Clouds " + std::to_string(std::lround(c["cloud_cover"].num())) + "%";
+            if (c["relative_humidity_2m"].t == Json::Num) s += "  RH " + std::to_string(std::lround(c["relative_humidity_2m"].num())) + "%";
+            if (c["cloud_cover"].t == Json::Num) s += "  Clouds " + std::to_string(std::lround(c["cloud_cover"].num())) + "%";
             s += "|";
             if (c["wind_direction_10m"].t == Json::Num) {
                 const char* unit = metric ? " km/h" : " mph";
@@ -3523,11 +3532,6 @@ void App::start_rig() {
     Str label = kind == "cat" ? u::get(s, "cat_model", "CAT") : kind;
     double poll = 1.0;
     if (auto ms = u::to_int(u::get(s, "cat_poll_ms", "1000"))) poll = std::min(5.0, std::max(0.5, *ms / 1000.0));
-    max_power_ = (int)u::to_int(u::get(s, "cat_max_power")).value_or(0);
-    if (!max_power_) {
-        const RadioDef* rd = radio_by_name(u::get(s, "cat_model"));
-        max_power_ = rd ? rd->max_power : 100;
-    }
     auto wait = [stop, cv, mx](double secs) {
         std::unique_lock<std::mutex> lk(*mx);
         cv->wait_for(lk, std::chrono::milliseconds((int)(secs * 1000)), [&] { return stop->load(); });
@@ -3599,11 +3603,9 @@ void App::clear_meters() {
     rig_meters(nullptr, std::nullopt);
     last_pw_set_.clear();
     ui::set_text(rp_set_, "Set: --");
-    ui::set_text(rp_po_, "-- W");
     ui::set_text(rp_swr_, "SWR --");
     uncolor(rp_swr_);
     ui::set_text(rp_s_, "--");
-    SendMessageW(po_bar_, PBM_SETPOS, 0, 0);
     show_s_level(0);
 }
 void App::rig_state(const Str& state, int n, const Str& msg) {
@@ -3769,9 +3771,6 @@ void App::rig_meters(const Meters* m, std::optional<int> power) {
     if (tx) {
         if (m->po_w) {
             double po = *m->po_w;
-            SendMessageW(po_bar_, PBM_SETRANGE32, 0, max_power_ ? max_power_ : 100);
-            SendMessageW(po_bar_, PBM_SETPOS, (WPARAM)std::lround(po), 0);
-            ui::set_text(rp_po_, fmt_w(po) + " W");
             if (po > peak_po_) peak_po_ = po;
         }
         if (m->swr) {
@@ -3780,8 +3779,6 @@ void App::rig_meters(const Meters* m, std::optional<int> power) {
             color(rp_swr_, RGB(0, 0, 0), swr >= 3 ? RGB(0xff, 0xcd, 0xd2) : swr >= 2 ? RGB(0xff, 0xf3, 0xc4) : RGB(0xdc, 0xed, 0xc8));
         }
     } else {
-        SendMessageW(po_bar_, PBM_SETPOS, 0, 0);
-        ui::set_text(rp_po_, m->has_tx ? "0 W" : "-- W");
         uncolor(rp_swr_);
         if (m->s_raw) {
             show_s_level(*m->s_raw);
@@ -4082,7 +4079,7 @@ LRESULT App::handle(UINT msg, WPARAM wp, LPARAM lp) {
         LRESULT r = Window::handle(msg, wp, lp);
         fit_prev_columns();
         fit_log_columns(false);
-        if (clock_grid_) fit_weather();
+        fit_clocks();
         return r;
     }
     if (msg == WM_DESTROY) {

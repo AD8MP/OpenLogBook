@@ -23,5 +23,7 @@ while True:
         elif p[:2] == b"\x1a\x06": r = (b"\x1a\x06\x01\x01" if len(p) == 2 else b"\xfb")
         elif p[:2] == b"\x14\x0a": r = b"\x14\x0a" + bcd(128, 2)
         elif p[:2] == b"\x15\x02": r = b"\x15\x02" + bcd(60 + n % 80, 2)
-        elif p[:2] == b"\x1c\x00": r = b"\x1c\x00\x00"
+        elif p[:2] == b"\x15\x11": r = b"\x15\x11" + bcd(143, 2)
+        elif p[:2] == b"\x15\x12": r = b"\x15\x12" + bcd(48, 2)
+        elif p[:2] == b"\x1c\x00": r = b"\x1c\x00" + (b"\x01" if os.path.exists("/tmp/tx") else b"\x00")   # /tmp/tx: transmitting
         os.write(m, b"\xfe\xfe" + bytes([frm, 0xB6]) + r + b"\xfd")
