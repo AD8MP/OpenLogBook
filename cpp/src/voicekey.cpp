@@ -162,6 +162,8 @@ int level_at(const Samples& s, long long at, int rate) {       // the loudest of
 }
 std::atomic<double> g_data{0};                                 // until then a data mode of the radio is only ours
 
+std::atomic<bool> g_digital{true};                             // Digital: USB and LSB go out in their data modes
+
 // The radio on the air with the computer's sound, and surely back again.
 class OnAir {
 public:
@@ -175,17 +177,23 @@ public:
         std::tie(mode, filter_) = c_->get_mode(*r);
         if (!c_->voice_mode(mode)) throw SoundError("The radio is in " + mode + ". Choose SSB, AM or FM first.");
         mhz = rig_mhz(*c_, *r);
-        const bool data = c_->needs_data(mode) || u::ends(mode, "-D");
-        const Str in = c_->sound_input(*r, data);
+        check_input(*r);
+    }
+    void check_input(Rig& r) {
+        digital_ = g_digital;
+        const bool data = switches() || u::ends(mode, "-D");
+        const Str in = c_->sound_input(r, data);
         const bool usb = u::contains(in, "USB") || u::contains(in, "M/U") || u::contains(in, "MUA");
         if (in == "MIC" || in == "LAN" || in == "WLAN" || (!in.empty() && !usb && radio_like(s_.out.name)))
-            throw SoundError("Not sent: the radio takes its sound from " + in + ". In Rig Control > Settings, set \"" + c_->sound_item(data) + "\" to USB.");
+            throw SoundError("Not sent: the radio takes its sound from " + in + ". In Rig Control > Settings, set \"" + c_->sound_item(data) + "\" to USB" + (c_->needs_data(mode) && !data ? ", or tick Digital." : "."));
     }
+    bool switches() const { return c_->needs_data(mode) && (digital_ || (mode != "USB" && mode != "LSB")); }   // a data mode only for the message
     bool key() {     // false: stopped meanwhile
         if (!c_) return !j_->stop;
         auto r = s_.get();
         if (!r) throw SoundError("The radio is not connected.");
-        if (c_->needs_data(mode)) { g_data = 1e18; switched_ = true; c_->computer_sound(*r, mode, filter_, true); }
+        if (digital_ != g_digital) check_input(*r);            // ticked or unticked between two playbacks
+        if (switches()) { g_data = 1e18; switched_ = true; c_->computer_sound(*r, mode, filter_, true); }
         if (j_->stop) { restore(); return false; }
         keyed_ = true;
         c_->send_sound(*r, true);
@@ -220,7 +228,7 @@ private:
     const Send& s_;
     const RigCommands* c_;
     int filter_ = 0;
-    bool keyed_ = false, switched_ = false;
+    bool keyed_ = false, switched_ = false, digital_ = true;
 };
 
 void send_message(const std::shared_ptr<Job>& j, const Send& s) {
@@ -414,7 +422,7 @@ class VoiceKey : public Window, public Keyer {
 public:
     explicit VoiceKey(App* app) : app_(app) {
         g_win = this;
-        create("Voice Key", 760, 620, nullptr, true, false, 660, 600);
+        create("Voice Key", 760, 620, nullptr, true, false, 700, 636);
         root.margin = S(10);
         root.vgap = S(5);
         root.col_weight(0, 1);
@@ -452,15 +460,18 @@ public:
 
         Grid* o = root.add_grid(1, 0, EW);
         o->hgap = S(8);
-        o->col_weight(3, 1);
+        o->col_weight(4, 1);
         repeat_ = check("Repeat (F12)", setting("voicekey_repeat") == "1", [this]() { save("voicekey_repeat", checked(repeat_) ? "1" : "0"); pause_now(); });
         o->add(repeat_, 0, 0, text_w("Repeat (F12)") + S(26), edit_h(), W_);
         o->add(label("Pause"), 0, 1, text_w("Pause"), line_h(), W_);
         Str p = setting("voicekey_pause");
         pause_ = combo({"3 seconds", "5 seconds", "10 seconds"}, false, (p == "3" || p == "10" ? p : Str("5")) + " seconds", [this]() { save("voicekey_pause", std::to_string(pause())); pause_now(); });
         o->add(pause_, 0, 2, edit_w(12), edit_h(), W_);
+        g_digital = setting("voicekey_digital") != "0";
+        digital_ = check("Digital", g_digital, [this]() { g_digital = checked(digital_); save("voicekey_digital", g_digital ? "1" : "0"); });
+        o->add(digital_, 0, 3, text_w("Digital") + S(26), edit_h(), W_, 1, 1, {S(6), 0, 0, 0});
         const Str hint = "F1 to F10: over the radio    Ctrl: listen here    Hold F11: talk";
-        o->add(label(hint, f_small), 0, 3, text_w(hint, f_small) + S(6), line_h(), E_);
+        o->add(label(hint, f_small), 0, 4, text_w(hint, f_small) + S(6), line_h(), E_);
         volume_moved(false);
 
         Grid* g = root.add_grid(2, 0, NSEW);
@@ -603,7 +614,7 @@ public:
 
 private:
     App* app_;
-    HWND mic_ = nullptr, radio_ = nullptr, ear_ = nullptr, repeat_ = nullptr, pause_ = nullptr, vol_ = nullptr, vol_lbl_ = nullptr, lev_ = nullptr, lev_lbl_ = nullptr, stop_ = nullptr;
+    HWND mic_ = nullptr, radio_ = nullptr, ear_ = nullptr, repeat_ = nullptr, pause_ = nullptr, digital_ = nullptr, vol_ = nullptr, vol_lbl_ = nullptr, lev_ = nullptr, lev_lbl_ = nullptr, stop_ = nullptr;
     HWND play_[MESSAGES + 1]{}, name_[MESSAGES + 1]{}, time_[MESSAGES + 1]{}, rec_[MESSAGES + 1]{}, hear_[MESSAGES + 1]{};
     PaintBox state_, meter_;
     MicLevel mic_level_;

@@ -962,7 +962,8 @@ The **Voice Key** button, next to **Rig Control**, opens a window with ten messa
 Press **Play** in front of a message. The bar turns red and says **ON THE AIR** until it ends.
 
 - The radio must be connected, and in SSB, AM or FM. In CW nothing is sent.
-- For the message, OpenLogBook changes the radio to the data mode that belongs to its mode: USB to USB-D, LSB to LSB-D, and AM and FM as well where the radio has that. Afterwards it goes back, so your hand microphone works again.
+- **Digital**, next to **Pause**, is for USB and LSB. When it is ticked, the radio changes to USB-D or LSB-D while it transmits, and then goes back to USB or LSB, so your hand microphone works again. When it is not ticked, the radio stays in USB or LSB, and its sound input for that mode must be the one the computer is connected to. A radio that is in USB-D or LSB-D already stays there. The box also counts for **F11** and **VOX by OpenLogBook**. A change while a message plays counts from the next transmission.
+- AM and FM always change to their data mode while transmitting, where the radio has one.
 - A radio without a data mode, or without one for AM or FM, sends with its present settings. Its sound input must then be the one the computer is connected to. If the radio says that it only listens to its own microphone, OpenLogBook tells you and does not transmit.
 - To end it, press **Stop** or **Esc**. Closing the window ends it as well, and so does turning the radio to another frequency.
 - **Play** of another message ends the present one and starts that one.
