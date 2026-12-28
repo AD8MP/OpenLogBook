@@ -1,4 +1,5 @@
 #include "app.h"
+#include "formlayout.h"
 #include "undo.h"
 #include "wsjtx.h"
 #include "paintbox.h"
@@ -131,6 +132,7 @@ enum MenuId {
     M_DATE_PAT = 285,    // View > Date pattern (285 + n)
     M_FREQ_UNIT = 290,   // View > Frequency: the unit (290 + n) and the decimal places (293 + n)
     M_FREQ_DEC = 293,
+    M_LAYOUT_DESIGN = 340, M_LAYOUT = 341,   // View > New Contact layout: the default (341) and the saved ones (342 + n)
     P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_REUP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
 };
 
@@ -249,6 +251,9 @@ void App::build_menu() {
     add(ed, M_DEL_SEL, "Delete highlighted contacts...");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)ed, L"Edit");
     HMENU vw = CreatePopupMenu();
+    layout_menu_ = CreatePopupMenu();
+    AppendMenuW(vw, MF_POPUP, (UINT_PTR)layout_menu_, L"New Contact layout");
+    fill_layout_menu();
     add(vw, M_LOG_COLS, "Log columns...");
     HMENU lim = CreatePopupMenu();
     {
@@ -431,6 +436,7 @@ void App::build_menu() {
     on_menu(M_STATS, [this]() { open_stats(this); });
     on_menu(M_SETTINGS, [this]() { open_settings(0); });
     for (int i = 0; i < 10; i++) on_menu(M_SET_TAB + i, [this, i]() { open_settings(i); });
+    on_menu(M_LAYOUT_DESIGN, [this]() { open_form_layouts(this); });
     on_menu(M_LOG_COLS, [this]() { open_log_columns(this); });
     for (int i = 0; i < 4; i++)
         on_menu(M_LIMIT + i, [this, i]() {
@@ -801,6 +807,9 @@ void App::build_ui() {
 // Both follow the tab order from left to right.
 void App::layout_form(bool docked) {
     using namespace ui;
+    const Str want = form_layout_name();
+    custom_ = false;
+    if (want != "Default") for (auto& l : form_layouts()) if (l.name == want) { layout_saved(l, docked); return; }
     docked_ = docked;
     Grid* g = form_;
     g->clear();
@@ -916,6 +925,172 @@ void App::layout_form(bool docked) {
         pf->add(act_lbl_, 2, 0, S(docked ? 300 : 600), lh, EW, 6, 1, {S(3), S(2), S(3), 0});
         ShowWindow(act_lbl_, SW_SHOW);
     }
+    show_boxes();
+}
+// A saved layout: rows of 36 units, each box at its place. What the form holds, and how it works, is the same.
+void App::layout_saved(const FormLayout& l, bool docked) {
+    using namespace ui;
+    docked_ = docked;
+    custom_ = true;
+    Grid* g = form_;
+    g->clear();
+    dock_->clear();
+    block_->halves = docked;
+    g->equal = FORM_UNITS;
+    g->equal_w = docked ? 0 : S(780);
+    FormBoxes v = docked ? l.dock : l.full;
+    std::sort(v.begin(), v.end(), [](const FormBox& a, const FormBox& b) { return std::make_pair(a.row, a.x) < std::make_pair(b.row, b.x); });
+    shown_.clear();
+    form_order_.clear();
+    const FormBox* notes = form_box(v, "notes");
+    const int lh = line_h(f_small), eh = edit_h(), under = small_ ? S(1) : S(6), tall = !docked && notes ? notes->row + notes->h - 1 : -1;
+    if (tall >= 0) g->row_weight(tall * 2 + 1, 1);   // the notes take the height that is left
+    auto clocks = [&](Grid* clk) {
+        clk->add(clock_utc_, 0, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
+        clk->add(clock_loc_, 1, 0, text_w("UTC    Wed 2026-12-11  23:59:59", f_mono_big), line_h(f_mono_big), EW);
+        clk->add(weather_, 2, 0, text_w("-14xF / -26xC  Clouds 100%", f_mono_bold), line_h(f_mono_bold), EW);
+        clk->add(wind_, 3, 0, text_w("Wind WNW 125, gusting up to 150 km/h", f_mono_bold), wx_two_ ? line_h(f_mono_bold) + S(2) : S(2), EW);
+        clk->col_weight(0, 1);
+        clock_grid_ = clk;
+    };
+    clock_grid_ = nullptr;
+    if (docked) { clocks(dock_->add_grid(0, 0, EW, 1, 1, {S(10), 0, 0, S(4)})); shown_.insert(BOX_CLOCK); }
+    static const std::map<Str, std::pair<Str, Str>> parks = {   // the label when there is room for it, and when not
+        {"pota_ref", {"Their POTA park(s)", "Their POTA"}}, {"my_pota_ref", {"My POTA park(s)", "My POTA"}}, {"sota_ref", {"Their SOTA summit", "Their SOTA"}},
+        {"my_sota_ref", {"My SOTA summit", "My SOTA"}}, {"wwff_ref", {"Their WWFF", "Their WWFF"}}, {"my_wwff_ref", {"My WWFF", "My WWFF"}}};
+    SendMessageW(fld["call"], WM_SETFONT, (WPARAM)(small_ ? f_call_low : f_call), TRUE);
+    for (auto& b : v) {
+        const int r = b.row * 2;
+        const int side = b.row == tall ? EW | N_ : EW;   // beside notes that grow, a box stays under its label
+        shown_.insert(b.key);
+        if (b.key == BOX_REALTIME) { g->add(realtime_, r + 1, b.x, 0, eh, side, b.w, 1, {S(3), 0, 0, under}); continue; }
+        if (b.key == BOX_PARKS_TODAY) { g->add(act_lbl_, r + 1, b.x, 0, lh, side, b.w, 1, {S(3), S(2), S(3), S(2)}); continue; }
+        if (b.key == BOX_CLOCK) { clocks(g->add_grid(r, b.x, EW | N_, b.w, 2, {S(10), 0, 0, under})); continue; }
+        if (!fld.count(b.key)) make_extra(b.key);
+        form_order_.push_back(b.key);
+        if (b.key == "call") {
+            Grid* over = g->add_grid(r, b.x, EW, b.w, 1, {S(3), 0, S(3), 0});
+            over->add(lbl_["call"], 0, 0, text_w(ui::text(lbl_["call"]), f_small) + S(8), lh, W_);
+            over->add(dupe_, 0, 1, S(80), lh, EW);
+            over->col_weight(1, 1);
+            g->add(fld["call"], r + 1, b.x, 0, small_ ? eh : edit_h(f_call), side, b.w, 1, {S(3), 0, S(3), under});
+            continue;
+        }
+        if (auto p = parks.find(b.key); p != parks.end()) set_text(lbl_[b.key], docked || b.w < 6 ? p->second.second : p->second.first);
+        g->add(lbl_[b.key], r, b.x, 0, lh, EW, b.w, 1, {S(3), 0, S(3), 0});
+        const bool n = b.key == "notes";
+        g->add(fld[b.key], r + 1, b.x, 0, n ? b.h * eh + (b.h - 1) * (lh + under) : eh, n ? NSEW : side, b.w, n ? b.h * 2 - 1 : 1, {S(3), 0, S(3), under});
+    }
+    show_boxes();
+}
+void App::show_boxes() {
+    static std::set<Str> before;   // hidden until now
+    std::set<Str> gone;
+    auto vis = [](HWND h, bool on) { ShowWindow(h, on ? SW_SHOWNA : SW_HIDE); };
+    for (auto& [k, h] : fld) {
+        const bool on = form_shows(k);
+        if (!on) gone.insert(k);
+        vis(h, on);
+        vis(lbl_[k], on);
+    }
+    vis(dupe_, true);
+    vis(park_box_, !custom_);
+    if (custom_) vis(act_lbl_, form_shows(BOX_PARKS_TODAY));
+    vis(realtime_, form_shows(BOX_REALTIME));
+    for (HWND h : {clock_utc_, clock_loc_, weather_, wind_}) vis(h, form_shows(BOX_CLOCK));
+    // Something typed before must not be logged from a box that is out of sight. What the program fills in itself stays.
+    static const std::set<Str> own = {"freq", "band", "mode", "tx_pwr", "rst_sent", "rst_rcvd", "n3fjp_initials", "stx"};
+    bool parks = false;
+    for (auto& k : gone) {
+        if (before.count(k) || own.count(k) || in(LOOKUP_FILL, k) || get(k).empty()) continue;
+        if ((k == "date" || k == "time_on") && ui::checked(realtime_)) continue;
+        if (k == "comment") { place_note_.clear(); parks = true; }
+        parks |= u::ends(k, "_ref");
+        set(k, "");
+    }
+    before = gone;
+    if (parks) parks_changed();
+}
+void App::make_extra(const Str& key) {
+    static const std::set<Str> capitals = {"station_callsign", "operator", "my_state", "arrl_sect", "class", "precedence", "pfx", "qsl_sent", "qsl_rcvd",
+                                           "lotw_qsl_sent", "lotw_qsl_rcvd", "eqsl_qsl_sent", "eqsl_qsl_rcvd"};
+    lbl_[key] = label(form_box_title(key), ui::f_small, SS_ENDELLIPSIS);
+    fld[key] = edit("", capitals.count(key) ? ES_UPPERCASE : 0);
+    extra_.insert(key);
+}
+// About my own station: an empty box shows in grey what is logged if nothing is typed
+void App::extra_hints() {
+    for (const char* k : {"station_callsign", "operator", "my_gridsquare", "my_state", "my_cnty", "my_rig", "my_antenna"}) {
+        if (!extra_.count(k)) continue;
+        const Str v = !strcmp(k, "my_gridsquare") ? my_grid() : u::get(settings, k);
+        SendMessageW(fld[k], EM_SETCUEBANNER, TRUE, (LPARAM)u::W(v).c_str());
+    }
+}
+std::vector<FormLayout> App::form_layouts() { return read_form_layouts(u::get(settings, "form_layouts")); }
+Str App::form_layout_name() {
+    const Str n = u::get(settings, "form_layout");
+    if (!n.empty()) for (auto& l : form_layouts()) if (l.name == n) return n;
+    return "Default";
+}
+StrVec App::form_extras_shown() {
+    StrVec o;
+    if (custom_) for (auto& k : form_order_) if (extra_.count(k)) o.push_back(k);
+    return o;
+}
+void App::save_form_layouts(const std::vector<FormLayout>& v) {
+    settings["form_layouts"] = write_form_layouts(v);
+    log->set_settings({{"form_layouts", settings["form_layouts"]}});
+    fill_layout_menu();
+}
+void App::use_form_layout(const Str& name) {
+    settings["form_layout"] = name == "Default" ? "" : name;
+    log->set_settings({{"form_layout", settings["form_layout"]}});
+    fill_layout_menu();
+    form_again();
+    apply_tab_order();
+    extra_hints();
+    update_activation();
+    if (!IsZoomed(hwnd) && !IsIconic(hwnd)) {   // higher, when it needs more rows
+        relayout();
+        RECT r;
+        GetWindowRect(hwnd, &r);
+        if (r.bottom - r.top < ui::S(minh_)) {
+            SetWindowPos(hwnd, nullptr, 0, 0, r.right - r.left, ui::S(minh_), SWP_NOMOVE | SWP_NOZORDER);
+            fit_on_screen();
+        }
+    }
+    relayout();
+    RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+    HWND f = GetFocus();
+    if (!f || !IsWindowVisible(f)) SetFocus(fld["call"]);
+    status("New Contact layout: " + form_layout_name());
+}
+int App::form_rows_fit(bool docked) {
+    using namespace ui;
+    const RECT wa = usable_area(hwnd);
+    RECT fr{0, 0, 100, 100};
+    AdjustWindowRectEx(&fr, GetWindowLongW(hwnd, GWL_STYLE), TRUE, GetWindowLongW(hwnd, GWL_EXSTYLE));
+    int log_h = 0;
+    for (auto& x : root.items) if (x.hwnd == logv_.hwnd) log_h = x.ph;
+    const int form = form_->measure().cy, block = block_->measure().cy, info = info_grid_->measure().cy;
+    const int others = root.measure().cy - log_h + S(76) - std::max(block, info) + (block - form);   // all but the form, with a low log list
+    const int room = wa.bottom - wa.top - (fr.bottom - fr.top - 100) - others - S(docked ? 10 : 24);
+    const int row = line_h(f_small) + edit_h() + S(small_ ? 1 : 6);
+    return std::clamp(room / row, 7, FORM_ROWS);
+}
+void App::fill_layout_menu() {
+    if (!layout_menu_) return;
+    while (GetMenuItemCount(layout_menu_) > 0) DeleteMenu(layout_menu_, 0, MF_BYPOSITION);
+    StrVec names = {"Default"};
+    for (auto& l : form_layouts()) names.push_back(l.name);
+    const Str now = form_layout_name();
+    for (size_t i = 0; i < names.size(); i++) {
+        AppendMenuW(layout_menu_, MF_STRING | (names[i] == now ? MF_CHECKED : 0), M_LAYOUT + i, u::W(u::replace_all(names[i], "&", "&&")).c_str());
+        on_menu(M_LAYOUT + (int)i, [this, n = names[i]]() { ui::post([this, n]() { use_form_layout(n); }); });
+        if (!i && names.size() > 1) AppendMenuW(layout_menu_, MF_SEPARATOR, 0, nullptr);
+    }
+    AppendMenuW(layout_menu_, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(layout_menu_, MF_STRING, M_LAYOUT_DESIGN, L"Design layouts...");
 }
 
 // The log list gets its part of the window, but never so much that something else finds no room.
@@ -1005,6 +1180,7 @@ void App::set_spot_view(const Str& view) {
         if (spot_win) spot_win->front();
         else spot_win = new_spot_window(this);
     }
+    apply_tab_order();
     fit_prev_columns();
     fit_log_columns(false);
     update_dupe();
@@ -1070,6 +1246,10 @@ Str App::get(const Str& k) {
     if (it == fld.end()) return "";
     Str t = ui::text(it->second);
     if (k == "notes") t = u::replace_all(t, "\r\n", "\n");
+    if (extra_.count(k)) {
+        if (is_date_field(k)) { const Str d = parse_date(t); return d.empty() ? t : d; }
+        return is_freq_field(k) ? freq_typed(t, "") : t;
+    }
     if (k == "freq") return freq_typed(t, freq_exact_);   // MHz and YYYY-MM-DD, however they are shown
     if (k == "date") {
         const Str d = parse_date(t);
@@ -1087,7 +1267,7 @@ void App::set(const Str& k, const Str& v) {
     } else if (k == "date") {
         const Str d = parse_date(v);
         ui::set_text(it->second, d.empty() ? v : fmt_date(d));
-    } else ui::set_text(it->second, v);
+    } else ui::set_text(it->second, extra_.count(k) ? field_shown(k, v) : v);
 }
 void App::read_shown() {
     const Str p = u::get(settings, "date_pattern", "YMD");
@@ -1097,12 +1277,15 @@ void App::read_shown() {
 }
 void App::set_shown(const Str& key, const Str& value) {
     const Str f = get("freq"), d = get("date"), band = get("band");
+    std::map<Str, Str> more;
+    for (auto& k : extra_) if (is_date_field(k) || is_freq_field(k)) more[k] = get(k);
     settings[key] = value;
     log->set_settings({{key, value}});
     read_shown();
     set("freq", f);
     set("date", d);
     set("band", band);
+    for (auto& [k, v] : more) { set(k, v); ui::set_text(lbl_[k], form_box_title(k)); }
     ui::set_text(lbl_["freq"], FIELD_TITLES().at("freq"));
     view_menu_checks();
     tick();
@@ -1306,13 +1489,19 @@ void App::apply_tab_order() {
     tab_seq_.clear();
     for (auto& k : order) if (!skip.count(k)) tab_seq_.push_back(k);
     if (tab_seq_.empty()) tab_seq_ = order;
+    tab_all_ = order;
+    if (!custom_) return;
+    tab_all_ = form_order_;   // a saved layout: left to right, row by row; what is marked Skip is still passed over
+    tab_seq_.clear();
+    for (auto& k : form_order_) if (!skip.count(k)) tab_seq_.push_back(k);
+    if (tab_seq_.empty()) tab_seq_ = form_order_;
 }
 void App::tab_move(const Str& key, int step) {
     if (key == "call") do_lookup();
     auto& seq = tab_seq_;
     auto it = std::find(seq.begin(), seq.end(), key);
     if (it == seq.end()) {
-        auto order = tab_order().first;
+        const StrVec order = tab_all_;
         auto pos = std::find(order.begin(), order.end(), key) - order.begin();
         Str nxt;
         if (step > 0) {
@@ -1680,6 +1869,7 @@ void App::parks_changed() {
     }
 }
 Str App::my_grid() {
+    if (const Str typed = u::trim(get("my_gridsquare")); grid_to_latlon(typed)) return typed;   // its box, when a layout has one
     Str ref = first_park("my_pota_ref");
     if (!ref.empty()) {
         auto it = parks_.find(ref);
@@ -1750,6 +1940,7 @@ static Str comment_to_carry(const Str& c, bool saved) {
 void App::carry_from_log() {
     auto carry = carry_fields();
     for (auto k : {"call", "date", "time_on", "time_off", "freq", "band", "mode"}) carry.erase(k);
+    for (auto it = carry.begin(); it != carry.end();) it = form_shows(*it) ? std::next(it) : carry.erase(it);
     if (carry.empty()) return;
     auto row = log->conn.one("SELECT * FROM qso ORDER BY qso_date DESC, time_on DESC, id DESC LIMIT 1");
     if (!row) return;
@@ -1767,7 +1958,11 @@ void App::clear_form() {
     { Str c = get("comment"), k = comment_to_carry(c, false); if (k != c) set("comment", k); }
     auto keep = carry_fields();
     keep.erase("call");
+    for (auto it = keep.begin(); it != keep.end();)   // nothing is carried forward out of sight; the last band and mode are put back below
+        it = form_shows(*it) ? std::next(it) : keep.erase(it);
+    auto last = [&](const char* k) { return keep.count(k) || !form_shows(k); };
     std::map<Str, Str> carried;
+    for (auto& k : extra_) if (!keep.count(k)) set(k, "");
     for (auto& k : FORM_FIELDS) {
         if (keep.count(k)) carried[k] = get(k);
         else set(k, "");
@@ -1780,12 +1975,12 @@ void App::clear_form() {
     their_park_.clear();   // a park carried forward sets the grid again
     park_grid_.clear();
     parks_changed();
-    if (get("band").empty() && (keep.count("freq") || keep.count("band"))) {
+    if (get("band").empty() && (last("freq") || last("band"))) {
         set("freq", u::get(settings, "last_freq", "14.074"));
         set("band", u::get(settings, "last_band", "20m"));
     }
-    if (get("mode").empty() && keep.count("mode")) set("mode", u::get(settings, "last_mode", "SSB"));
-    if (get("tx_pwr").empty() && keep.count("tx_pwr")) set("tx_pwr", u::get(settings, "tx_pwr"));
+    if (get("mode").empty() && last("mode")) set("mode", u::get(settings, "last_mode", "SSB"));
+    if (get("tx_pwr").empty() && last("tx_pwr")) set("tx_pwr", u::get(settings, "tx_pwr"));
     Str rst = default_rst(get("mode"));
     for (auto k : {"rst_sent", "rst_rcvd"}) if (!keep.count(k) || get(k).empty()) set(k, rst);
     if (!keep.count("notes")) set("notes", "");
@@ -1805,6 +2000,7 @@ void App::clear_form() {
     }
     SetFocus(fld["call"]);
     update_activation();
+    extra_hints();
 }
 
 // ---------------------------------------------------------------- lookup
@@ -1852,7 +2048,9 @@ void App::do_lookup(bool force) {
         });
 }
 void App::apply_lookup(const Row& res) {
-    for (auto& k : LOOKUP_FILL) {
+    StrVec keys = LOOKUP_FILL;
+    for (const char* k : {"email", "address"}) if (extra_.count(k) && form_shows(k)) keys.push_back(k);
+    for (auto& k : keys) {
         Str val = u::get(res, k);
         if (val.empty()) continue;
         Str cur = get(k);
@@ -2130,6 +2328,8 @@ std::optional<Row> App::form_qso(Str& err, const Str& one) {
         set("date", u::strftime_dt(now, "%Y-%m-%d"));
         set("time_on", u::strftime_dt(now, "%H:%M"));
     }
+    if (!form_shows("date") && g("date").empty()) set("date", u::utc_str("%Y-%m-%d"));   // no box to type them in: now
+    if (!form_shows("time_on") && g("time_on").empty()) set("time_on", u::utc_str("%H:%M"));
     Str date = parse_date(g("date"));
     if (date.empty()) { err = "Date must be " + date_hint() + " (UTC)."; return std::nullopt; }
     Str t_on = parse_time(g("time_on"));
@@ -2194,6 +2394,16 @@ std::optional<Row> App::form_qso(Str& err, const Str& one) {
         if (!u::get(settings, k).empty()) q[k] = settings[k];
     if (!my_grid().empty()) q["my_gridsquare"] = my_grid();   // the park's when I am activating one
     q["qrzcom_qso_upload_status"] = "N";
+    for (auto& k : extra_) {   // what was typed in the boxes only a layout has goes before what the program would put there
+        const Str v = g(k);
+        if (!form_shows(k) || v.empty()) continue;
+        if (is_date_field(k) && parse_date(v).empty()) { err = form_box_title(k) + " must be a date, " + date_hint() + "."; return std::nullopt; }
+        if (is_freq_field(k)) {
+            if (!u::to_double(v)) { err = form_box_title(k) + " must be a number."; return std::nullopt; }
+            q[k] = freq_kept(v);
+        } else q[k] = v;
+    }
+    if (!u::get(q, "freq_rx").empty() && u::get(q, "band_rx").empty()) q["band_rx"] = freq_to_band(q["freq_rx"]);
     return q;
 }
 void App::save_qso() {

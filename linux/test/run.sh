@@ -39,6 +39,12 @@ click 64 168; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 
 xdotool key F1; sleep 4; shot 10-guide
 xdotool key shift+Tab; xdotool type 'yellow line'; sleep 3; shot 10-guide-map   # a topic with a picture
 xdotool key Escape; sleep 1
+# View > New Contact layout > Design layouts: IOTA dragged off the picture, saved and used
+xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Down Right Down Return; sleep 3; l=$(xdotool search --onlyvisible --name '^New Contact layout' | tail -1)
+if [ -n "$l" ]; then
+  xdotool mousemove --window "$l" 760 170; sleep .3; xdotool mousedown 1; for x in 800 900 1000 1050; do xdotool mousemove --window "$l" $x 200; sleep .2; done; xdotool mouseup 1; sleep 1; shot 17-layout
+  xdotool mousemove --window "$l" 1000 616 click 1; sleep 2; xdotool type Parks; xdotool key Return; sleep 3; shot 17-layout-used; sql config.db "select value from settings where key='form_layout'"
+else echo "layout window: NONE"; fi
 click 347 41 1; shot 11-menu; xdotool key Escape Escape; sleep 1; click 437 41 1; xdotool key Down Return; sleep 3; shot 12-settings; for t in 1 2 3 4; do xdotool key ctrl+Tab; sleep 1; shot 12-settings$t; done; xdotool key Escape; sleep 2
 click 183 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sleep 1
 # Contest is the 9th menu, the modules come first in it: ARRL Field Day, North American QSO Party, RAC Winter Contest, Winter Field Day, then State QSO Parties (its first is opened on Ubuntu 22.04)

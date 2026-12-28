@@ -359,6 +359,36 @@ A lookup only fills boxes that are empty or that an earlier lookup filled. It do
 ## Keeping values for the next contact
 Some boxes, such as power and your own park, keep their value after you log a contact. Choose which ones in **Settings > Carry forward**.
 
+# New Contact layouts
+You can choose which boxes New Contact has, where they are and how wide they are. Save as many layouts as you like (up to 40), for example one for parks and one for contests. **Default** is the form as OpenLogBook came with it. It never changes, so you can always go back to it.
+
+**View > New Contact layout** lists your layouts. Choose one to use it.
+
+![layout|View > New Contact layout > Design layouts. The highlighted box can be dragged, and its right edge changes the width.]
+
+## Make a layout
+1. Choose **View > New Contact layout > Design layouts**.
+2. Drag a box to move it. Boxes in the way move aside, and a red frame means there is no room there.
+3. Drag the right edge of a box to make it wider or narrower. Notes also has a lower edge, to make it higher.
+4. Drag a box off the picture to turn it off. **Callsign** always stays.
+5. Drag a box from the **Turned off** list to turn it on, or double-click it there. The list also has fields that are not on the default form, such as Email, My Antenna and ARRL Section.
+6. Press **Save and use**. If you started from Default, you are asked for a name.
+
+With the keyboard: Space goes to the next box, the arrow keys move it, Shift with the arrow keys changes its size, and Del turns it off. **Ctrl+Z** undoes a step.
+
+The **Layout** menu makes, renames and deletes layouts, and saves one under another name. The **Edit** menu inserts an empty row and puts an arrangement back to the default.
+
+## With the DX spots
+Each layout has two arrangements: one for New Contact alone, and one for when the DX spots are beside it. Choose which one you are changing in **Arrangement for**. OpenLogBook changes over by itself when you turn the spots on or off. **Edit > Show the same boxes in the other arrangement** gives both the same boxes.
+
+## Boxes that are turned off
+- What a lookup finds, such as the country, grid and zones, is still saved with the contact.
+- What you typed is not carried forward to the next contact in a box you cannot see, so an old park or contest is never logged by mistake.
+- Without a radio connected, the last band and mode are used when their boxes are off. The power is the one in **Settings > Station**.
+- If the date and time boxes are off, the contact gets the time you log it.
+
+**Tab** goes through a saved layout from left to right, row by row. Boxes marked **Skip** in **Settings > Tab order** are passed over. In boxes such as **My Antenna**, the grey text is what is logged if you type nothing.
+
 # Station Information
 This panel fills in as you type a callsign. It shows:
 

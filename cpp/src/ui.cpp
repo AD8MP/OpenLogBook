@@ -204,6 +204,7 @@ void Grid::clear() {
     for (auto& it : items) delete it.sub;
     items.clear();
     cw_.clear(); rw_.clear();
+    equal = equal_w = 0;
 }
 static bool is_combo(HWND h) {
     wchar_t cls[32];
@@ -240,6 +241,7 @@ static SIZE item_size(Item& it) {
 void Grid::sizes(std::vector<int>& cols, std::vector<int>& rows) {
     int nc = 0, nr = 0;
     for (auto& it : items) { nc = std::max(nc, it.c + it.cs); nr = std::max(nr, it.r + it.rs); }
+    if (equal) nc = std::max(nc, equal);
     cols.assign(nc, 0); rows.assign(nr, 0);
     // single-span items first, then spread spanning items over their columns
     for (int pass = 0; pass < 2; pass++) {
@@ -250,7 +252,7 @@ void Grid::sizes(std::vector<int>& cols, std::vector<int>& rows) {
             }
             SIZE s = item_size(it);
             int w = s.cx + it.pad.l + it.pad.r, h = s.cy + it.pad.t + it.pad.b;
-            if ((it.cs == 1) == (pass == 0) && !(halves && it.cs == 1)) {
+            if ((it.cs == 1) == (pass == 0) && !(halves && it.cs == 1) && !equal) {
                 int have = 0; for (int c = it.c; c < it.c + it.cs; c++) have += cols[c];
                 have += hgap * (it.cs - 1);
                 if (w > have) {
@@ -271,6 +273,7 @@ void Grid::sizes(std::vector<int>& cols, std::vector<int>& rows) {
             }
         }
     }
+    if (equal) cols[0] = equal_w;
 }
 SIZE Grid::measure() {
     std::vector<int> cols, rows;
@@ -328,6 +331,10 @@ void Grid::place(RECT rc, HDWP& dwp) {
         std::fill(cols.begin(), cols.end(), 0);
         cols[0] = usable / 2;
         cols[1] = usable - cols[0];
+    }
+    if (equal) {
+        const int n = (int)cols.size();
+        for (int i = 0; i < n; i++) cols[i] = W * (i + 1) / n - W * i / n;
     }
     if (H > nh) spread(rows, rw_, H - nh);
     std::vector<int> cx(cols.size() + 1), ry(rows.size() + 1);

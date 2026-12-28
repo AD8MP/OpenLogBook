@@ -95,6 +95,15 @@ public:
     void apply_tab_order();
     std::set<Str> carry_fields();
     StrVec default_tab_order;
+    // View > New Contact layout (formlayout.cpp has the window)
+    std::vector<struct FormLayout> form_layouts();
+    void save_form_layouts(const std::vector<struct FormLayout>& v);
+    Str form_layout_name();               // the one in use, "Default" for the built-in one
+    void use_form_layout(const Str& name);
+    bool form_docked() { return docked_; }
+    int form_rows_fit(bool docked);       // rows of boxes there is room for on this screen
+    bool form_shows(const Str& key) const { return !custom_ ? !extra_.count(key) : shown_.count(key) > 0; }
+    StrVec form_extras_shown();
     static const std::map<Str, Str>& FIELD_TITLES();
     static const StrVec DEFAULT_CARRY;
     Row lookup_now(const Str& call, StrVec& errors);   // synchronous (call from worker threads)
@@ -158,6 +167,15 @@ private:
     void build_radio_panel(ui::Grid* g);
     void log_height(int room);          // how high the log list is, in a window with this much room
     void form_again();                    // arrange it again as it is
+    void layout_saved(const struct FormLayout& l, bool docked);
+    void show_boxes();                    // hide what the layout leaves out, and drop what was typed there
+    void make_extra(const Str& key);      // a box for a field that is not on the default form
+    void extra_hints();
+    void fill_layout_menu();
+    bool custom_ = false;                 // a saved layout is in use, not the default
+    std::set<Str> shown_, extra_;         // what the saved layout shows; the boxes that only saved layouts have
+    StrVec form_order_, tab_all_;         // the saved layout's boxes in reading order; every box Tab knows, also the skipped
+    HMENU layout_menu_ = nullptr;
     void layout_form(bool docked);       // arrange the form over the whole block, or its left half
     ui::Grid *block_ = nullptr, *form_ = nullptr, *dock_ = nullptr;
     std::map<Str, HWND> lbl_;            // label of each form box

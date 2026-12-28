@@ -1,4 +1,5 @@
 #include "app.h"
+#include "formlayout.h"
 #include "undo.h"
 #include "clusters.h"
 #include "adif.h"
@@ -428,6 +429,7 @@ private:
     std::set<Str> tab_skip_;
     HWND lb_ = nullptr, tabset_ = nullptr, myqrz_ = nullptr;
     std::vector<std::pair<Str, HWND>> carry_;
+    StrVec carry_other_;
     Pages pages_;
     std::map<Str, HWND> v_;
     HWND wsjtx_on_ = nullptr, wsjtx_fill_ = nullptr, wsjtx_spots_ = nullptr;
@@ -876,8 +878,8 @@ private:
         p->row_weight(1, 1);
         HWND intro = label("Tab moves through the New Contact boxes from top to bottom (Shift+Tab goes back). Select a box and "
                            "move it, or mark it Skip so Tab passes over it (you can still click it). Keys: Alt+Up / Alt+Down "
-                           "move, Space toggles Skip.");
-        p->add(intro, 0, 0, S(600), line_h() * 3 + S(4), EW, 2, 1, {0, 0, 0, S(6)});
+                           "move, Space toggles Skip. A saved New Contact layout goes left to right, row by row, and uses only the Skip marks.");
+        p->add(intro, 0, 0, S(600), line_h() * 4 + S(4), EW, 2, 1, {0, 0, 0, S(6)});
         lb_ = make(L"LISTBOX", "", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS,
                    WS_EX_CLIENTEDGE, f_mono_big);
         p->add(lb_, 1, 0, S(300), S(260), NSEW);
@@ -946,10 +948,11 @@ private:
         auto cur = app_->carry_fields();
         StrVec keys;
         for (auto& k : app_->default_tab_order) if (k != "call") keys.push_back(k);
+        for (auto& k : app_->form_extras_shown()) keys.push_back(k);   // boxes a saved New Contact layout adds
+        for (auto& k : cur) if (std::find(keys.begin(), keys.end(), k) == keys.end()) carry_other_.push_back(k);
         int per = ((int)keys.size() + 2) / 3;
         for (size_t i = 0; i < keys.size(); i++) {
-            auto it = App::FIELD_TITLES().find(keys[i]);
-            Str t = it != App::FIELD_TITLES().end() ? it->second : keys[i];
+            const Str t = form_box_title(keys[i]);
             HWND c = check(t, cur.count(keys[i]) > 0);
             g->add(c, (int)i % per, (int)i / per, text_w(t) + S(26), line_h() + S(4), W_, 1, 1, {0, S(1), S(26), S(1)});
             carry_.push_back({keys[i], c});
@@ -1278,7 +1281,7 @@ private:
         nw["tab_order"] = json_list(tab_order_);
         nw["tab_skip"] = json_list(StrVec(tab_skip_.begin(), tab_skip_.end()));
         nw["tab_sets_time"] = checked(tabset_) ? "1" : "0";
-        StrVec cf;
+        StrVec cf = carry_other_;   // boxes of layouts not in use now
         for (auto& [k, h] : carry_) if (checked(h)) cf.push_back(k);
         nw["carry_fields"] = json_list(cf);
         App* app = app_;
