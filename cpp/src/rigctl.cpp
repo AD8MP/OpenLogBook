@@ -6,6 +6,7 @@
 // date, time, utc, off4, ip, text, rgb, edge, port: as Icom's CI-V reference guides give them. Others: a = digits of text,
 // f = a fraction 0 to 1, w = a word or number as rigctld and flrig write it.
 #include "rigctl.h"
+#include <thread>
 #include "bands.h"
 #include <cmath>
 #include <cstring>
@@ -410,7 +411,7 @@ static const Limits LIMITS[] = {
     {"Icom IC-275", "CF", "2", 2, -1, -1, "KU"}, {"Icom IC-475", "CF", "7", 2, -1, -1, "KU"}, {"Icom IC-575", "CAF", "16", 2, -1, -1, "KU"},
     {"Icom IC-R8600 (receiver)", "CcAFTtWSXV", "H6273", 1, -1, -1, ""}, {"Icom IC-R75 (receiver)", "CcAFTtS", "H6", 2, -1, -1, ""},
     {"Icom IC-R9000 (receiver)", "CAFTW", "H6273", 2, -1, -1, ""}, {"Icom IC-R7100 (receiver)", "AFW", "16273", 2, -1, -1, ""}, {"Icom IC-R7000 (receiver)", "AFW", "16273", 2, -1, -1, ""},
-    {"Xiegu G90 (CI-V)", "CcAFTtd", "H", 1, -1, -1, "K"}, {"Xiegu X6100 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"}, {"Xiegu X6200 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"},
+    {"Xiegu G90 (CI-V)", "CcAFd", "H", 1, -1, -1, "K"}, {"Xiegu X6100 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"}, {"Xiegu X6200 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"},
     {"Xiegu X5105 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"},
     {"Kenwood TS-890S", "CcAFTt", "H6", 0, -1, -1, ""}, {"Kenwood TS-990S", "CcAFTt", "H6", 0, -1, 4, ""}, {"Kenwood TS-590SG", "CcAFTt", "H6", 1, -1, -1, ""},
     {"Kenwood TS-590S", "CcAFTt", "H6", 1, -1, -1, ""}, {"Kenwood TS-480", "CcAFTt", "H6", 1, -1, -1, ""}, {"Kenwood TS-2000", "CcAFTt", "H6273", 1, -1, -1, ""},
@@ -802,6 +803,7 @@ void RigCommands::ptt(Rig& r, bool on) const {
     else if (kind == "rigctld") r.raw(on ? "T 1" : "T 0");
     else r.raw(Str("rig.set_ptt|int|") + (on ? "1" : "0"));
 }
+static IcomRig* g90(Rig& r) { auto* i = dynamic_cast<IcomRig*>(&r); return i && i->g90 ? i : nullptr; }
 static Str bare(const Str& mode) { return u::ends(mode, "-D") ? mode.substr(0, mode.size() - 2) : mode; }
 bool RigCommands::voice_mode(const Str& mode) const {
     static const std::set<Str> V = {"LSB", "USB", "SSB", "AM", "FM", "FMN", "FM-N", "NFM", "PKTLSB", "PKTUSB", "PKTFM", "DIG", "PKT"};
@@ -813,6 +815,7 @@ bool RigCommands::needs_data(const Str& mode) const {
     if (!V.count(mode)) return false;   // it is one already
     if (kind == "kenwood") return !u::contains(model, "Elecraft");
     if (kind == "yaesu" || kind == "rigctld") return mode != "AM";
+    if (u::contains(model, "G90")) return u::ends(mode, "SB");   // L-D and U-D
     return kind == "icom" || (kind == "flrig" && u::ends(mode, "SB"));
 }
 void RigCommands::computer_sound(Rig& r, const Str& mode, int filter, bool on) const {
@@ -828,8 +831,12 @@ void RigCommands::computer_sound(Rig& r, const Str& mode, int filter, bool on) c
                 auto& v = x == 'U' ? U : L;
                 if (std::find(v.begin(), v.end(), n) != v.end()) { set_mode(r, u::trim(m), 0); return; }
             }
-        } else set_mode(r, mode + "-D", filter);
-    } catch (CatError& e) {
+        } else {
+            set_mode(r, mode + "-D", filter);
+            if (g90(r)) std::this_thread::sleep_for(std::chrono::milliseconds(150));   // its sound input changes over too
+        }
+    } catch (ModeError&) { throw; }   // it would send the hand microphone
+    catch (CatError& e) {
         if (!u::contains(e.what(), "NG") && !u::contains(e.what(), "refused") && !u::contains(e.what(), "has no mode")) throw;   // an older radio without data modes: as it is
     }
 }
@@ -944,6 +951,7 @@ void RigCommands::set_mode(Rig& r, const Str& m0, int filter) const {
         bool data = u::ends(m, "-D");
         if (data) m = m.substr(0, m.size() - 2);
         for (auto& [n, c] : ICM) if (n == m) {
+            if (auto* x = g90(r)) { x->g90_mode(c, data, filter); return; }
             Str p = "\x06"; p += (char)c;
             if (filter) p += (char)filter;
             r.raw(p);
@@ -967,6 +975,13 @@ void RigCommands::set_mode(Rig& r, const Str& m0, int filter) const {
     throw CatError("this radio has no mode " + m0);
 }
 std::pair<Str, int> RigCommands::get_mode(Rig& r) const {
+    if (auto* x = g90(r)) {
+        auto g = x->g90_mode();
+        if (!g) throw CatError("No answer from the radio");
+        Str m = u::fmt("0x%02X", g->mode);
+        for (auto& [n, c] : ICM) if (c == g->mode) m = n;
+        return {m + (g->data ? "-D" : ""), g->filter};
+    }
     if (kind == "icom") {
         Str a = r.raw("\x04");
         if (a.size() < 2) throw CatError("No answer from the radio");

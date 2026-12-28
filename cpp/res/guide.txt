@@ -169,7 +169,7 @@ Without a radio connection you type the frequency yourself.
 3. Set **Interface** to **Direct CAT (USB / serial port)**.
 4. Choose your **Radio**. The usual **Baud rate** is filled in. It must be the same as in the radio's own menu.
 5. Choose the **COM port**. Press **Refresh** if you have only just plugged in the cable.
-6. For Icom and Xiegu, press **Detect** to find the CI-V address.
+6. For Icom and Xiegu, press **Detect** to find the CI-V address. A Xiegu G90 needs firmware 1.80 or newer for its data modes, U-D and L-D.
 7. Press **Test connection**. You should see the radio's frequency.
 8. Press **Save**.
 
@@ -963,6 +963,7 @@ Press **Play** in front of a message. The bar turns red and says **ON THE AIR** 
 
 - The radio must be connected, and in SSB, AM or FM. In CW nothing is sent.
 - **Digital**, next to **Pause**, is for USB and LSB. When it is ticked, the radio changes to USB-D or LSB-D while it transmits, and then goes back to USB or LSB, so your hand microphone works again. When it is not ticked, the radio stays in USB or LSB, and its sound input for that mode must be the one the computer is connected to. A radio that is in USB-D or LSB-D already stays there. The box also counts for **F11** and **VOX by OpenLogBook**. A change while a message plays counts from the next transmission.
+- The **Xiegu G90** needs firmware 1.80 or newer for **Digital**. USB-D is **U-D** on its display, and LSB-D is **L-D**. In those modes it takes its sound from the ACC socket on the back, and the hand microphone is off. OpenLogBook transmits only after the radio confirms the change. The firmware version is item 10 of the radio's system menu.
 - AM and FM always change to their data mode while transmitting, where the radio has one.
 - A radio without a data mode, or without one for AM or FM, sends with its present settings. Its sound input must then be the one the computer is connected to. If the radio says that it only listens to its own microphone, OpenLogBook tells you and does not transmit.
 - To end it, press **Stop** or **Esc**. Closing the window ends it as well, and so does turning the radio to another frequency.

@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 struct CatError : std::runtime_error { using std::runtime_error::runtime_error; };
+struct ModeError : CatError { using CatError::CatError; };   // the radio answers, but did not take the mode
 
 struct RadioDef { Str name, protocol, civ; int baud, stopbits, max_power; Str note; };
 extern const std::vector<RadioDef> RADIOS;               // radios_gen.cpp
@@ -88,6 +89,11 @@ public:
     bool want_meters = true;
     int addr;
     void pump(int ms) override;
+    // Xiegu G90: Icom's data mode command is not among its commands. From firmware 1.80 on, 26 00 has mode, data and filter together.
+    struct Mode { int mode = 0; bool data = false; int filter = 0; };
+    bool g90 = false;
+    std::optional<Mode> g90_mode() { std::lock_guard<std::mutex> g(lock_); return g90_get(); }                       // none: no answer
+    void g90_mode(int mode, bool data, int filter) { std::lock_guard<std::mutex> g(lock_); g90_set(mode, data, filter); }   // returns when the radio is in it, or throws a ModeError
     void on_scope(std::function<void(const std::vector<uint8_t>&)> fn) override { std::lock_guard<std::mutex> g(lock_); scope_ = fn; }
 protected:
     RigReading do_read() override;
@@ -99,6 +105,11 @@ private:
     std::function<void(const std::vector<uint8_t>&)> scope_;
     std::optional<std::vector<uint8_t>> read_frame(double deadline);
     std::optional<std::vector<uint8_t>> optional_cmd(const Str& key, const std::vector<uint8_t>& payload, size_t min_len);
+    std::optional<Mode> g90_get();
+    void g90_set(int mode, bool data, int filter);
+    std::optional<std::vector<uint8_t>> ask(const std::vector<uint8_t>& payload, bool* refused = nullptr);
+    int has_26_ = -1, no_26_ = 0;                                        // 1: the G90 knows command 26, 0: not, -1: not known yet
+    Str last_mode_;
     bool data_supported_ = true;
     std::map<Str, int> fails_;
 };

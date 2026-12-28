@@ -291,13 +291,61 @@ Meters IcomRig::read_meters() {
     }
     return m;
 }
+// Refused or not answered: none. A broken connection still throws.
+std::optional<std::vector<uint8_t>> IcomRig::ask(const std::vector<uint8_t>& payload, bool* refused) {
+    try { return transact(payload, 0.35); }
+    catch (CatError& e) {
+        if (!u::contains(e.what(), "(NG)")) throw;
+        if (refused) *refused = true;
+        return std::nullopt;
+    }
+}
+std::optional<IcomRig::Mode> IcomRig::g90_get() {
+    for (int i = 0; i < 2 && has_26_; i++) {
+        bool refused = false;
+        auto f = ask({0x26, 0x00}, &refused);
+        if (f && f->size() >= 9) { has_26_ = 1; return Mode{(*f)[6], (*f)[7] != 0, f->size() >= 10 ? (*f)[8] : 0}; }
+        if (refused && has_26_ < 0 && ++no_26_ >= 2) has_26_ = 0;
+    }
+    if (has_26_ == 1) return std::nullopt;      // an answer got lost
+    auto f = ask({0x04});                       // firmware before 1.80
+    if (!f || f->size() < 7) return std::nullopt;
+    if (has_26_ < 0 && ++no_26_ >= 6) has_26_ = 0;
+    Mode m{(*f)[5], false, f->size() >= 8 ? (*f)[6] : 0};
+    if (m.mode <= 1) if (auto d = ask({0x1A, 0x06}); d && d->size() >= 8) m.data = (*d)[6] != 0;
+    return m;
+}
+void IcomRig::g90_set(int mode, bool data, int filter) {
+    auto in = [&](const std::optional<Mode>& m) { return m && m->mode == mode && m->data == data; };
+    auto now = g90_get();
+    if (!filter && now) filter = now->filter;
+    if (!filter) filter = 1;
+    for (int i = 0; i < 5 && !in(now); i++) {
+        bool taken = false;
+        if (has_26_) taken = !!ask({0x26, 0x00, (uint8_t)mode, (uint8_t)data, (uint8_t)filter});
+        if (has_26_ < 1) {
+            taken = !!ask({0x06, (uint8_t)mode});
+            if (mode <= 1) ask({0x1A, 0x06, (uint8_t)data, (uint8_t)data});
+        }
+        for (int k = 0; k < (taken ? 4 : 1) && !in(now); k++) { Sleep(60); now = g90_get(); }
+    }
+    if (in(now)) return;
+    auto it = ICOM_MODES.find(mode);
+    Str name = data ? (mode ? "U-D" : "L-D") : it != ICOM_MODES.end() ? it->second : "that mode";
+    throw ModeError("The G90 did not change to " + name + "." + (data ? " This needs G90 firmware 1.80 or newer." : ""));
+}
 RigReading IcomRig::do_read() {
     auto fr = transact({0x03});
     if (!fr || fr->size() < 11) throw CatError("No reply from radio (check port, baud and CI-V address)");
     RigReading r;
     r.mhz = bcd_to_int(&(*fr)[5], 5) / 1e6;
-    auto fm = transact({0x04});
-    if (fm && fm->size() >= 7) {
+    if (g90) {
+        if (auto m = g90_get()) {
+            auto it = ICOM_MODES.find(m->mode);
+            last_mode_ = (it != ICOM_MODES.end() ? it->second : u::fmt("0x%02X", m->mode)) + (m->data ? "-D" : "");
+        }
+        r.mode = last_mode_;
+    } else if (auto fm = transact({0x04}); fm && fm->size() >= 7) {
         auto it = ICOM_MODES.find((*fm)[5]);
         r.mode = it != ICOM_MODES.end() ? it->second : u::fmt("0x%02X", (*fm)[5]);
         if ((r.mode == "USB" || r.mode == "LSB" || r.mode == "FM" || r.mode == "AM") && data_supported_) {
@@ -333,6 +381,7 @@ void IcomRig::do_set_mode(const Str& mode, double mhz) {
     else if (mode == "RTTY") m = 0x04;
     else if (mode == "DSTAR") m = 0x17;
     else { m = 0x01; data = true; }   // digital modes -> USB + DATA
+    if (g90 && m != 0x04 && m != 0x17) { g90_set(m, data, 0); return; }
     transact({0x06, (uint8_t)m});
     if (data_supported_ && (m == 0x00 || m == 0x01 || m == 0x05)) {
         try { transact({0x1A, 0x06, (uint8_t)(data ? 1 : 0), (uint8_t)(data ? 1 : 0)}, 0.35); } catch (CatError&) {}
@@ -641,6 +690,7 @@ std::unique_ptr<Rig> make_cat_rig(const std::map<Str, Str>& s, std::unique_ptr<P
         Str civ = get("cat_civ");
         auto rig = std::make_unique<IcomRig>(std::move(p), civ.empty() ? (info ? info->civ : "94") : civ, o);
         rig->want_meters = get("cat_meters", "1") != "0";
+        rig->g90 = info && u::starts(info->name, "Xiegu G90");
         return rig;
     }
     if (proto == "kenwood") return std::make_unique<KenwoodRig>(std::move(p), o);

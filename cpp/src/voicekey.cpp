@@ -211,6 +211,11 @@ public:
                     if (switched_) { c_->computer_sound(*r, mode, filter_, false); switched_ = false; }
                     break;
                 }
+            } catch (ModeError& e) {   // it receives again, in the wrong mode
+                switched_ = false;
+                stuck = true;
+                j_->say(Str(e.what()) + " Choose " + mode + " on the radio.", true);
+                break;
             } catch (std::exception&) {}
             broke = true;
             if (keyed_) { j_->last = true; j_->say("The connection to the radio broke. Look at the radio: stop it there if it still transmits.", true); }
@@ -223,6 +228,7 @@ public:
     }
     Str mode;
     double mhz = 0;
+    bool stuck = false;   // it did not go back to its mode
 private:
     const std::shared_ptr<Job>& j_;
     const Send& s_;
@@ -267,6 +273,7 @@ void send_message(const std::shared_ptr<Job>& j, const Send& s) {
                 if (why.empty() && !j->stop && c) Sleep(60);   // the end of the sound is still on its way
             }
             radio.restore();
+            if (radio.stuck) break;
             if (!why.empty()) { j->say(why); break; }
             if (j->stop) { j->say("Stopped."); break; }
             if (!j->pause) { j->say("Sent."); break; }
@@ -409,7 +416,7 @@ void send_live(const std::shared_ptr<Job>& j, const Send& s, const Talk& t) {
         }
         end();
         if (slow) j->say("This computer was too slow at times, so your voice may have had gaps. Close other programs, or the scope in Rig Control.", true);
-        else j->say(j->stop ? t.how == HOLD ? "Stopped." : "VOX is off." : "The radio receives.");
+        else if (!radio.stuck) j->say(j->stop ? t.how == HOLD ? "Stopped." : "VOX is off." : "The radio receives.");
     } catch (std::exception& e) { j->say(e.what(), true); }
     radio.restore();
 }
