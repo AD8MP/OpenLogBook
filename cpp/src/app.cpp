@@ -61,7 +61,7 @@ static const StrVec LOOKUP_FILL = {"name", "qth", "state", "cnty", "country", "g
 static Str serial_text(const Str& t);
 static bool in(const StrVec& v, const Str& k) { return std::find(v.begin(), v.end(), k) != v.end(); }
 
-const StrVec App::DEFAULT_CARRY = {"date", "time_on", "freq", "band", "mode", "tx_pwr", "contest_id", "prop_mode",
+const StrVec App::DEFAULT_CARRY = {"freq", "band", "mode", "tx_pwr", "contest_id", "prop_mode",
                                    "sat_name", "my_pota_ref", "my_sota_ref", "my_wwff_ref", "n3fjp_initials"};
 const std::map<Str, Str>& App::FIELD_TITLES() {
     static std::map<Str, Str> m = {
@@ -122,13 +122,14 @@ enum MenuId {
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_CONTACT, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_UNUSED2, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
     M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
+    M_OPEN_LOG, M_OPEN_USUAL, M_DARK,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
     M_DATA_EVERY = 250,  // Data > Update ALL offline data automatically: how often (250 + n), on which day (260 + n)
     M_DATA_DAY = 260,
     M_LOG_HEIGHT = 270,  // View > Height of the log list (270 + n)
-    M_BUTTONS = 280,     // View > Advanced: the buttons that can be hidden (280 + n)
+    M_BUTTONS = 280,     // Tools > Advanced: the buttons that can be hidden (280 + n)
     M_DATE_PAT = 285,    // View > Date pattern (285 + n)
     M_FREQ_UNIT = 290,   // View > Frequency: the unit (290 + n) and the decimal places (293 + n)
     M_FREQ_DEC = 293,
@@ -164,8 +165,12 @@ App::App() {
                           u::get(local, "net_client_code"), u::upper(u::get(local, "op_initials")), h);
         log = std::make_unique<LogDB>([]() { return lan::client_link(); }, cfg_path);
         log->keep_offline = [](const Row& q) { lan::pending_add(q); };
-    } else
-        log = std::make_unique<LogDB>();
+    } else {
+        Str p = u::env("HAMLOG_OPEN_LOG");   // set by File > Open for the program it starts
+        SetEnvironmentVariableW(L"HAMLOG_OPEN_LOG", nullptr);
+        if (!p.empty() && !u::file_exists(p)) p.clear();
+        log = std::make_unique<LogDB>(p, cfg_path);
+    }
     cb = std::make_unique<CallbookDB>();
     resolver = std::make_unique<CountryResolver>(*cb);
     settings = log->get_settings();
@@ -179,10 +184,15 @@ App::~App() {
 }
 
 void App::start() {
-    ui::set_theme(u::get(settings, "color_scheme", "Standard"));
+    ui::set_theme(u::get(settings, "color_scheme", "Standard"), u::get(settings, "color_dark") == "1");
+    on_theme = [this]() {   // Station Information has colored text
+        if (lookup_result_) render_info();
+        else if (info_ && !several_calls() && u::trim(get("call")).empty()) clear_info();
+    };
     bool small = u::get(settings, "main_small") == "1";
     create(Str(APP_NAME) + " " + APP_VERSION + " - Amateur Radio Logbook", small ? 1350 : 1360, small ? 670 : 920, nullptr, true, false,
            1260, small ? 560 : 700);
+    if (other_log()) set_title(Str(APP_NAME) + " " + APP_VERSION + " - Amateur Radio Logbook - " + u::basename(log->path));
     build_menu();
     if (small) CheckMenuItem(menu_, M_SMALL, MF_BYCOMMAND | MF_CHECKED);
     build_ui();
@@ -219,6 +229,9 @@ void App::build_menu() {
     auto add = [](HMENU h, int id, const Str& text) { AppendMenuW(h, MF_STRING, id, u::W(text).c_str()); };
     auto sep = [](HMENU h) { AppendMenuW(h, MF_SEPARATOR, 0, nullptr); };
     HMENU f = CreatePopupMenu();
+    add(f, M_OPEN_LOG, "Open...");
+    if (other_log()) add(f, M_OPEN_USUAL, "Open my usual log");
+    sep(f);
     add(f, M_IMPORT_ADIF, "Import ADIF file...");
     add(f, M_IMPORT_QRZ, "Import QRZ Logbook (download)...");
     sep(f);
@@ -271,6 +284,8 @@ void App::build_menu() {
     {
         int i = 0;
         for (auto& c : ui::color_schemes()) add(sch, M_SCHEME + i++, c.first);
+        sep(sch);
+        add(sch, M_DARK, "Dark");
     }
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)sch, L"Color scheme");
     HMENU dp = CreatePopupMenu(), fq = CreatePopupMenu();
@@ -281,25 +296,6 @@ void App::build_menu() {
     for (int i = 0; i < 6; i++) add(fq, M_FREQ_DEC + i, i ? u::fmt("%d decimal places", i + 1) : Str("1 decimal place"));
     AppendMenuW(vw, MF_POPUP, (UINT_PTR)fq, L"Frequency");
     add(vw, M_SMALL, "Small screen (1366 x 768)");
-    sep(vw);
-    HMENU sp = CreatePopupMenu();
-    add(sp, M_SPOTS_OFF, "Off");
-    add(sp, M_SPOTS_DOCK, "In the New Contact block");
-    add(sp, M_SPOTS_WIN, "In its own window");
-    AppendMenuW(sp, MF_SEPARATOR, 0, nullptr);
-    add(sp, M_SPOT_MAP, "Map of spots...");
-    AppendMenuW(vw, MF_POPUP, (UINT_PTR)sp, L"DX spots");
-    add(vw, M_SOLAR, "Solar flux && band conditions...");
-    add(vw, M_BANDPLAN, "Band plan...");
-    add(vw, M_HEARS, "Who hears me (PSKReporter / RBN map)...");
-    sep(vw);
-    HMENU rp = CreatePopupMenu();
-    add(rp, M_STATS, "Statistics && awards...");
-    add(rp, M_TIME_STATS, "Contacts by time of day...");
-    AppendMenuW(vw, MF_POPUP, (UINT_PTR)rp, L"Reports");
-    HMENU ad = CreatePopupMenu();
-    for (int i = 0; i < 4; i++) add(ad, M_BUTTONS + i, MORE_BUTTONS[i][0]);
-    AppendMenuW(vw, MF_POPUP, (UINT_PTR)ad, L"Advanced");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)vw, L"View");
     HMENU mp = CreatePopupMenu();
     add(mp, M_MAP_CUR, "Map current contact\tF6");
@@ -323,6 +319,25 @@ void App::build_menu() {
     add(t, M_RF_EXPOSURE, "RF Exposure...");
     sep(t);
     add(t, M_WSJTX, "WSJT-X / JTDX link (log their contacts)");
+    sep(t);
+    HMENU sp = CreatePopupMenu();
+    add(sp, M_SPOTS_OFF, "Off");
+    add(sp, M_SPOTS_DOCK, "In the New Contact block");
+    add(sp, M_SPOTS_WIN, "In its own window");
+    AppendMenuW(sp, MF_SEPARATOR, 0, nullptr);
+    add(sp, M_SPOT_MAP, "Map of spots...");
+    AppendMenuW(t, MF_POPUP, (UINT_PTR)sp, L"DX spots");
+    add(t, M_SOLAR, "Solar flux && band conditions...");
+    add(t, M_BANDPLAN, "Band plan...");
+    add(t, M_HEARS, "Who hears me (PSKReporter / RBN map)...");
+    sep(t);
+    HMENU rp = CreatePopupMenu();
+    add(rp, M_STATS, "Statistics && awards...");
+    add(rp, M_TIME_STATS, "Contacts by time of day...");
+    AppendMenuW(t, MF_POPUP, (UINT_PTR)rp, L"Reports");
+    HMENU ad = CreatePopupMenu();
+    for (int i = 0; i < 4; i++) add(ad, M_BUTTONS + i, MORE_BUTTONS[i][0]);
+    AppendMenuW(t, MF_POPUP, (UINT_PTR)ad, L"Advanced");
     AppendMenuW(m, MF_POPUP, (UINT_PTR)t, L"Tools");
     HMENU q = CreatePopupMenu();
     add(q, M_QRZ_UP_SEL, "Upload selected QSOs to QRZ Logbook");
@@ -372,7 +387,7 @@ void App::build_menu() {
     add(se, M_SETTINGS, "All settings...");
     sep(se);
     {
-        const char* tabs[] = {"Station", "QRZ / HamQTH", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "WSJT-X",
+        const char* tabs[] = {"Station", "Online Data", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "WSJT-X",
                               "Download addresses", "Dups"};
         for (int i = 0; i < 10; i++) add(se, M_SET_TAB + i, Str(tabs[i]) + "...");
     }
@@ -392,6 +407,8 @@ void App::build_menu() {
     view_menu_checks();
     data_menu_checks();
 
+    on_menu(M_OPEN_LOG, [this]() { open_log(); });
+    on_menu(M_OPEN_USUAL, [this]() { open_log(usual_log()); });
     on_menu(M_IMPORT_ADIF, [this]() { import_adif(); });
     on_menu(M_IMPORT_QRZ, [this]() { import_qrz_logbook(); });
     on_menu(M_EXP_ALL, [this]() { export_adif("all"); });
@@ -459,6 +476,12 @@ void App::build_menu() {
             });
         }
     }
+    on_menu(M_DARK, [this]() {
+        settings["color_dark"] = u::get(settings, "color_dark") == "1" ? "0" : "1";
+        log->set_settings({{"color_dark", settings["color_dark"]}});
+        apply_theme(u::get(settings, "color_scheme", "Standard"));
+        view_menu_checks();
+    });
     for (int i = 0; i < 3; i++) on_menu(M_DATE_PAT + i, [this, i]() { set_shown("date_pattern", DATE_PATTERNS[i][0]); });
     for (int i = 0; i < 2; i++) on_menu(M_FREQ_UNIT + i, [this, i]() { set_shown("freq_unit", FREQ_UNITS[i][0]); });
     for (int i = 0; i < 6; i++) on_menu(M_FREQ_DEC + i, [this, i]() { set_shown("freq_decimals", std::to_string(i + 1)); });
@@ -1259,14 +1282,14 @@ void App::build_radio_panel(ui::Grid* g) {
         static const struct { int to; COLORREF c; } ZONES[] = {{60, RGB(0xe5, 0x39, 0x35)}, {100, RGB(0xfb, 0xc0, 0x2d)}, {241, RGB(0x43, 0xa0, 0x47)}};
         auto col = [](COLORREF c) { return Gdiplus::Color(GetRValue(c), GetGValue(c), GetBValue(c)); };
         g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
-        g.Clear(col(RGB(0xe6, 0xe6, 0xe6)));
+        g.Clear(col(ui::paper(RGB(0xe6, 0xe6, 0xe6))));
         int from = 0;
         for (auto& z : ZONES) {
             int x0 = from * w / 241, x1 = std::min(z.to, s_level_) * w / 241;
             if (x1 > x0) { Gdiplus::SolidBrush b(col(z.c)); g.FillRectangle(&b, x0, 0, x1 - x0, h); }
             from = z.to;
         }
-        Gdiplus::Pen edge(col(RGB(0xbc, 0xbc, 0xbc)));
+        Gdiplus::Pen edge(col(ui::paper(RGB(0xbc, 0xbc, 0xbc))));
         g.DrawRectangle(&edge, 0, 0, w - 1, h - 1);
     };
     rp->add(s_bar_->hwnd, 0, 5, S(110), S(16), W_);
@@ -1388,7 +1411,7 @@ bool App::pre_translate(MSG& m) {
     return false;
 }
 
-// View > Advanced: a button that is unticked goes, and the ones after it move up
+// Tools > Advanced: a button that is unticked goes, and the ones after it move up
 void App::show_buttons() {
     std::vector<ui::Item> v;
     const int last = button_items_.back().c + 1;   // the column that takes the width left over
@@ -1485,7 +1508,13 @@ void App::time_click(const Str& key) {
     SendMessageW(w, EM_SETSEL, 0, -1);
 }
 
+StrVec App::tab_fields() {   // the boxes of the default form, and the other fields a saved layout can have
+    StrVec v = default_tab_order;
+    for (auto& k : form_extra_fields()) if (!in(v, k)) v.push_back(k);
+    return v;
+}
 std::pair<StrVec, std::set<Str>> App::tab_order() {
+    const StrVec all = tab_fields();
     StrVec order;
     std::set<Str> skip;
     bool ok = true;
@@ -1494,12 +1523,12 @@ std::pair<StrVec, std::set<Str>> App::tab_order() {
     Json s = Json::parse(u::get(settings, "tab_skip", "[]"), &ok);
     if (ok) for (auto& x : s.strings()) skip.insert(x);
     StrVec clean;
-    for (auto& k : order) if (in(default_tab_order, k) && !in(clean, k)) clean.push_back(k);
-    for (size_t i = 0; i < default_tab_order.size(); i++) {
-        const Str& k = default_tab_order[i];
+    for (auto& k : order) if (in(all, k) && !in(clean, k)) clean.push_back(k);
+    for (size_t i = 0; i < all.size(); i++) {
+        const Str& k = all[i];
         if (in(clean, k)) continue;
         if (i) {
-            auto it = std::find(clean.begin(), clean.end(), default_tab_order[i - 1]);
+            auto it = std::find(clean.begin(), clean.end(), all[i - 1]);
             if (it != clean.end()) { clean.insert(it + 1, k); continue; }
         }
         clean.push_back(k);
@@ -1520,6 +1549,7 @@ void App::apply_tab_order() {
         log->set_settings(upd);
     }
     auto [order, skip] = tab_order();
+    order.erase(std::remove_if(order.begin(), order.end(), [this](const Str& k) { return !in(default_tab_order, k); }), order.end());
     tab_seq_.clear();
     for (auto& k : order) if (!skip.count(k)) tab_seq_.push_back(k);
     if (tab_seq_.empty()) tab_seq_ = order;
@@ -1683,7 +1713,7 @@ void App::update_weather() {
 void App::live_upload_changed() {
     bool val = ui::checked(qrz_live_);
     if (val && u::get(settings, "qrz_logbook_key").empty()) {
-        ui::info(this, "Enter your QRZ Logbook API key in Settings > QRZ first.");
+        ui::info(this, "Enter your QRZ Logbook API key in Settings > Online Data first.");
         ui::set_check(qrz_live_, false);
         open_settings(1);
         return;
@@ -1919,6 +1949,11 @@ void App::update_activation() {
     color(act_lbl_, RGB(0x1b, 0x5e, 0x20));
 }
 
+// Not what a callsign lookup fills in, nor the date and time or what belongs to the other station alone.
+bool App::may_carry(const Str& k) {
+    static const StrVec no = {"call", "date", "time_on", "time_off", "pota_ref", "sota_ref", "wwff_ref", "address", "email"};
+    return !in(no, k) && !in(LOOKUP_FILL, k);
+}
 std::set<Str> App::carry_fields() {
     Str raw = u::get(settings, "carry_fields");
     std::set<Str> out;
@@ -1926,7 +1961,7 @@ std::set<Str> App::carry_fields() {
         bool ok = true;
         Json j = Json::parse(raw, &ok);
         if (ok && j.t == Json::Array) {
-            for (auto& s : j.strings()) out.insert(s);
+            for (auto& s : j.strings()) if (may_carry(s)) out.insert(s);
             return out;
         }
     }
@@ -1950,17 +1985,14 @@ static Str comment_to_carry(const Str& c, bool saved) {
 }
 void App::carry_from_log() {
     auto carry = carry_fields();
-    for (auto k : {"call", "date", "time_on", "time_off", "freq", "band", "mode"}) carry.erase(k);
+    for (auto k : {"freq", "band", "mode"}) carry.erase(k);
     for (auto it = carry.begin(); it != carry.end();) it = form_shows(*it) ? std::next(it) : carry.erase(it);
     if (carry.empty()) return;
     auto row = log->conn.one("SELECT * FROM qso ORDER BY qso_date DESC, time_on DESC, id DESC LIMIT 1");
     if (!row) return;
     for (auto& k : carry) {
         if (k == "notes") set("notes", u::get(*row, "notes"));
-        else if (fld.count(k) && !u::get(*row, k).empty()) {
-            set(k, k == "comment" ? comment_to_carry((*row)[k], true) : (*row)[k]);
-            if (in(LOOKUP_FILL, k)) autofill_[k] = (*row)[k];
-        }
+        else if (fld.count(k) && !u::get(*row, k).empty()) set(k, k == "comment" ? comment_to_carry((*row)[k], true) : (*row)[k]);
     }
 }
 void App::clear_form() {
@@ -1968,7 +2000,6 @@ void App::clear_form() {
     strip_place_note();   // a Comment carried forward goes without the last station's park
     { Str c = get("comment"), k = comment_to_carry(c, false); if (k != c) set("comment", k); }
     auto keep = carry_fields();
-    keep.erase("call");
     for (auto it = keep.begin(); it != keep.end();)   // nothing is carried forward out of sight; the last band and mode are put back below
         it = form_shows(*it) ? std::next(it) : keep.erase(it);
     auto last = [&](const char* k) { return keep.count(k) || !form_shows(k); };
@@ -1999,7 +2030,6 @@ void App::clear_form() {
     if (u::trim(get("n3fjp_initials")).empty()) set("n3fjp_initials", u::upper(u::get(settings, "op_initials")));
     lookup_result_.reset();
     autofill_.clear();
-    for (auto& [k, v] : carried) if (in(LOOKUP_FILL, k) && !v.empty()) autofill_[k] = v;
     ui::set_text(dupe_, "");
     peak_po_ = 0;
     last_pw_set_.clear();
@@ -2084,7 +2114,7 @@ void rich_add(HWND h, const Str& text, Fmt f = {}) {
     cf.cbSize = sizeof cf;
     cf.dwMask = CFM_BOLD | CFM_COLOR | CFM_SIZE | CFM_FACE;
     cf.dwEffects = f.bold ? CFE_BOLD : 0;
-    cf.crTextColor = f.color;
+    cf.crTextColor = ui::ink(f.color);
     cf.yHeight = f.pt * 20;
     lstrcpyW(cf.szFaceName, L"Consolas");
     SendMessageW(h, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
@@ -3093,7 +3123,7 @@ void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids)
     }
     Str key = u::get(settings, "qrz_logbook_key");
     if (key.empty()) {
-        ui::info(this, "Enter your QRZ Logbook API key in Settings > QRZ.\n\nFind it on QRZ.com: Logbook > Settings > API.");
+        ui::info(this, "Enter your QRZ Logbook API key in Settings > Online Data.\n\nFind it on QRZ.com: Logbook > Settings > API.");
         open_settings(1);
         return;
     }
@@ -3188,7 +3218,7 @@ void App::fill_country(std::vector<Row>& qsos) {
 void App::import_qrz_logbook() {
     Str key = u::get(settings, "qrz_logbook_key");
     if (key.empty()) {
-        ui::info(this, "Enter your QRZ Logbook API key in Settings > QRZ first.");
+        ui::info(this, "Enter your QRZ Logbook API key in Settings > Online Data first.");
         open_settings(1);
         return;
     }
@@ -3449,9 +3479,10 @@ void App::view_menu_checks() {   // View > Contacts in log list and Color scheme
     Str sc = u::get(settings, "color_scheme", "Standard");
     int i = 0;
     for (auto& c : ui::color_schemes()) CheckMenuItem(menu_, M_SCHEME + i++, MF_BYCOMMAND | (c.first == sc ? MF_CHECKED : MF_UNCHECKED));
+    CheckMenuItem(menu_, M_DARK, MF_BYCOMMAND | (u::get(settings, "color_dark") == "1" ? MF_CHECKED : MF_UNCHECKED));
 }
 void App::apply_theme(const Str& name) {
-    ui::set_theme(name);
+    ui::set_theme(name, u::get(settings, "color_dark") == "1");
     contest_event("theme", "name", name);
 }
 void App::apply_settings(const Settings& s) {
@@ -3929,7 +3960,7 @@ bool App::auto_backup(const Str& reason, bool notify) {
     HWND banner = reason == "startup" || reason == "shutdown" ? backup_banner(hwnd) : nullptr;
     struct Down { HWND h; ~Down() { if (h) DestroyWindow(h); } } down{banner};
     try {
-        files = make_backup(*log, s["backup_dir"], reason, (int)u::to_int(u::get(s, "backup_keep", "20")).value_or(20),
+        files = make_backup(*log, backup_folder(), reason, (int)u::to_int(u::get(s, "backup_keep", "20")).value_or(20),
                             u::get(s, "backup_adif", "1") == "1", u::get(s, "station_callsign"));
     } catch (std::exception& e) {
         status(Str("Backup FAILED: ") + e.what());
@@ -3963,6 +3994,48 @@ void App::restore_backup() {
     settings = log->get_settings();
     refresh_log();
     ui::info(this, "Log restored (" + u::commas(log->count()) + " QSOs).\nPrevious log saved as " + u::basename(safety));
+}
+// The log this program keeps in its data folder; File > Open can show another one until the program is closed.
+Str App::usual_log() { return u::path_join(u::data_dir(), "log.db"); }
+bool App::other_log() {
+    if (log->remote()) return false;
+    std::error_code e;
+    return !std::filesystem::equivalent(std::filesystem::u8path(log->path), std::filesystem::u8path(usual_log()), e) || e;
+}
+// Another log's backups go to a folder of their own, so they do not push out those of the usual log.
+Str App::backup_folder() {
+    Str d = u::get(settings, "backup_dir");
+    if (d.empty()) d = u::path_join(u::data_dir(), "backups");
+    if (!other_log()) return d;
+    const Str n = u::basename(log->path);
+    return u::path_join(d, n.substr(0, n.rfind('.')));
+}
+void App::open_log(Str path) {
+    const Str net = u::get(settings, "net_mode");
+    if (net == "client" || net == "server") {
+        ui::info(this, net == "client" ? "This computer uses the log on another computer. To open a log here, choose Network > Off first."
+                                       : "This computer shares its log with other computers. To open another log, choose Network > Off first.");
+        return;
+    }
+    if (path.empty()) path = ui::open_file(this, "Open another log", "OpenLogBook log|*.db|All files|*.*", u::dirname(log->path));
+    if (path.empty()) return;
+    std::error_code ec;
+    if (std::filesystem::equivalent(std::filesystem::u8path(path), std::filesystem::u8path(log->path), ec) && !ec) { ui::info(this, "This log is open now."); return; }
+    try {
+        if (!u::file_exists(path)) throw DbError("The file is not there.");
+        Db d(path);
+        try { d.scalar("SELECT COUNT(call || qso_date || time_on || band || mode) FROM qso"); }
+        catch (std::exception&) { throw DbError("It is not an OpenLogBook log. A log in ADIF format comes in with File > Import ADIF file."); }
+        try { if (sqlite3_db_readonly(d.handle(), "main")) throw DbError(""); d.exec("BEGIN IMMEDIATE"); d.exec("ROLLBACK"); }
+        catch (std::exception&) { throw DbError("It cannot be changed: it is read-only, or another program is using it."); }
+    } catch (std::exception& e) {
+        ui::error(this, u::basename(path) + " cannot be opened.\n\n" + e.what());
+        return;
+    }
+    if (!u::trim(get("call")).empty() && !ui::ask(this, "The contact with " + u::upper(u::trim(get("call"))) + " is not logged yet. Open the other log without it?")) return;
+    open_next_ = path;
+    restart_app();   // everything starts afresh with the other log
+    open_next_.clear();
 }
 void App::on_exit() {
     while (!waiting_.empty()) log_several(waiting_[0].token, {});   // still being looked up: log them now

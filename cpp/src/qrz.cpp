@@ -160,7 +160,7 @@ static Str html_unescape(const Str& s) {
 }
 
 std::map<Str, Str> QRZLogbook::call(std::vector<std::pair<Str, Str>> data) {
-    if (key_.empty()) throw QRZError("No QRZ Logbook API key set (Settings > QRZ / HamQTH)");
+    if (key_.empty()) throw QRZError("No QRZ Logbook API key set (Settings > Online Data)");
     data.push_back({"KEY", key_});
     Str text = http(LOGBOOK_URL, data);
     std::map<Str, Str> result;

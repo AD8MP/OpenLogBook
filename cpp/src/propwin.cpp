@@ -1,4 +1,4 @@
-// View > Solar flux & band conditions (N0NBH's hamqsl.com solar XML) and View > Band plan (US amateur privileges by
+// Tools > Solar flux & band conditions (N0NBH's hamqsl.com solar XML) and Tools > Band plan (US amateur privileges by
 // licence class and mode, drawn with GDI+, with the radio's frequency, click to tune, and the DX spots on it).
 #include "app.h"
 #include "datasources.h"
@@ -123,7 +123,7 @@ private:
         FontFamily ff(L"Segoe UI");
         Font big(&ff, (REAL)S(20), FontStyleBold, UnitPixel), bold(&ff, (REAL)S(13), FontStyleBold, UnitPixel),
             norm(&ff, (REAL)S(13), FontStyleRegular, UnitPixel), small(&ff, (REAL)S(11), FontStyleRegular, UnitPixel);
-        SolidBrush ink(C(RGB(0x20, 0x20, 0x20))), grey(C(RGB(0x77, 0x77, 0x77))), white(Color(255, 255, 255, 255));
+        SolidBrush ink(C(ui::ink(RGB(0x20, 0x20, 0x20)))), grey(C(ui::ink(RGB(0x77, 0x77, 0x77)))), white(Color(255, 255, 255, 255));
         auto txt = [&](const Str& s, Font& f, Brush& b, REAL x, REAL y) { g.DrawString(u::W(s).c_str(), -1, &f, PointF(x, y), &b); };
         REAL y = 0;
         if (!msg_.empty()) { txt(msg_, bold, ink, 0, y); y += S(24); }
@@ -372,8 +372,8 @@ private:
         FontFamily ff(L"Segoe UI");
         Font bold(&ff, (REAL)S(13), FontStyleBold, UnitPixel), small(&ff, (REAL)S(10), FontStyleRegular, UnitPixel),
             smallb(&ff, (REAL)S(10), FontStyleBold, UnitPixel), spotf(&ff, (REAL)S(single ? 11 : 9), FontStyleRegular, UnitPixel);
-        SolidBrush ink(C(RGB(0x20, 0x20, 0x20))), grey(C(RGB(0x77, 0x77, 0x77))), white(Color(255, 255, 255, 255));
-        Pen tick(C(RGB(0x99, 0x99, 0x99)), 1.0f), edge(C(RGB(0x55, 0x55, 0x55)), 1.0f);
+        SolidBrush ink(C(ui::ink(RGB(0x20, 0x20, 0x20)))), grey(C(ui::ink(RGB(0x77, 0x77, 0x77)))), white(Color(255, 255, 255, 255));
+        Pen tick(C(ui::ink(RGB(0x99, 0x99, 0x99))), 1.0f), edge(C(ui::ink(RGB(0x55, 0x55, 0x55))), 1.0f);
         // legend at the bottom
         REAL legend_h = S(22);
         REAL lx = 0;
@@ -412,7 +412,7 @@ private:
             for (int c = 0; c < 3; c++) {
                 REAL ly = lanes_top + lane_h * c;
                 RectF lane(x0, ly, x1 - x0, lane_h - 1);
-                SolidBrush bg(C(RGB(0xe4, 0xe4, 0xe4)));
+                SolidBrush bg(C(ui::paper(RGB(0xe4, 0xe4, 0xe4))));
                 g.FillRectangle(&bg, lane);
                 for (auto& s : b.segs) {
                     if (s.cls != CLASSES[c]) continue;

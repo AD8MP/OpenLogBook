@@ -98,7 +98,7 @@ const std::vector<std::pair<Str, std::pair<Str, Str>>>& color_schemes() {
         {"Grey", {"#e2e2e2", "#55636b"}}};
     return v;
 }
-static void compute_theme(const Str& name) {
+static void compute_theme(const Str& name, bool night = false) {
     auto& cs = color_schemes();
     auto it = std::find_if(cs.begin(), cs.end(), [&](auto& p) { return p.first == name; });
     if (it == cs.end()) it = cs.begin();
@@ -110,13 +110,39 @@ static void compute_theme(const Str& name) {
     theme.btn = mix(theme.bg, RGB(255, 255, 255), 0.25);
     theme.odd = mix(theme.bg, RGB(255, 255, 255), 0.6);
     theme.head = mix(theme.bg, RGB(0, 0, 0), 0.08);
+    theme.text = RGB(0, 0, 0);
+    theme.box = RGB(255, 255, 255);
+    theme.night = night;
+    if (!night) return;
+    const COLORREF white = RGB(255, 255, 255), black = RGB(0, 0, 0);
+    theme.bg = mix(RGB(0x22, 0x24, 0x26), theme.acc, 0.16);
+    theme.box = mix(theme.bg, black, 0.38);
+    theme.text = RGB(0xe4, 0xe6, 0xe8);
+    theme.dark = mix(theme.bg, black, 0.22);
+    theme.light = mix(theme.bg, white, 0.08);
+    theme.btn = mix(theme.bg, white, 0.12);
+    theme.odd = mix(theme.box, white, 0.055);
+    theme.head = mix(theme.bg, white, 0.07);
 }
 static BOOL CALLBACK redraw_child(HWND h, LPARAM) { InvalidateRect(h, nullptr, TRUE); return TRUE; }
-void set_theme(const Str& name) {
-    compute_theme(name);
-    for (HWND h : g_tops) {
+static bool is_edit_combo(HWND h);
+static void unhighlight_combo(HWND h);
+static BOOL CALLBACK night_child(HWND h, LPARAM) {
+    night_control(h);
+    if (is_edit_combo(h)) unhighlight_combo(h);
+    return TRUE;
+}
+void set_theme(const Str& name, bool night) {
+    const bool turn = night != theme.night;
+    compute_theme(name, night);
+    if (night || turn) night_menus(night);
+    const std::set<HWND> tops = g_tops;
+    for (HWND h : tops) {
+        if (night || turn) { night_title(h); EnumChildWindows(h, night_child, 0); }
+        if (auto* w = Window::from(h)) if (w->on_theme) w->on_theme();
         RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
         EnumChildWindows(h, redraw_child, 0);
+        if (night || turn) RedrawWindow(h, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
     }
 }
 
@@ -412,6 +438,7 @@ void Window::create(const Str& title, int w, int h, Window* owner, bool resizabl
     hwnd = CreateWindowExW(ex, L"OpenLogBookWnd", u::W(title).c_str(), style, x, y, r.right - r.left, r.bottom - r.top,
                            owner ? owner->hwnd : nullptr, nullptr, hinst, this);
     g_tops.insert(hwnd);
+    night_title(hwnd);
 }
 // Every window opens wholly on its screen, with the taskbar's room left free at the bottom even when the taskbar hides
 // itself, so the status line and the buttons at the bottom of a window are never off the screen.
@@ -494,6 +521,7 @@ HWND Window::make(const wchar_t* cls, const Str& t, DWORD style, DWORD ex, HFONT
     HWND h = CreateWindowExW(ex, cls, u::W(t).c_str(), style | WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, hwnd,
                              (HMENU)(INT_PTR)next_id_++, hinst, nullptr);
     SendMessageW(h, WM_SETFONT, (WPARAM)(f ? f : f_normal), TRUE);
+    if (theme.night) { night_control(h); EnumChildWindows(h, night_child, 0); }
     return h;
 }
 HWND Window::label(const Str& t, HFONT f, DWORD extra) { return make(L"STATIC", t, SS_LEFT | SS_NOPREFIX | extra, 0, f); }
@@ -508,7 +536,7 @@ HWND Window::memo(const Str& t, bool ro, HFONT f) {
 }
 HWND Window::rich() {
     HWND h = make(MSFTEDIT_CLASS, "", ES_MULTILINE | ES_READONLY | WS_VSCROLL | ES_AUTOVSCROLL, 0, f_mono);
-    SendMessageW(h, EM_SETBKGNDCOLOR, 0, RGB(0xf7, 0xf7, 0xf2));
+    rich_paper(h, RGB(0xf7, 0xf7, 0xf2));
     SendMessageW(h, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(4), S(4)));
     return h;
 }
@@ -539,7 +567,7 @@ HWND Window::combo(const StrVec& values, bool editable, const Str& value, std::f
 static LRESULT CALLBACK group_proc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
     if (m == WM_ERASEBKGND) {
         RECT r; GetClientRect(h, &r);
-        FillRect((HDC)wp, &r, brush(theme.bg));
+        if (!theme.night) FillRect((HDC)wp, &r, brush(theme.bg));   // the dark one is filled together with its frame
         return 1;
     }
     if (m == WM_PAINT) {
@@ -548,7 +576,8 @@ static LRESULT CALLBACK group_proc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PT
         HDC dc = BeginPaint(h, &ps);
         RECT r; GetClientRect(h, &r);
         FillRect(dc, &r, brush(theme.bg));
-        DefSubclassProc(h, WM_PRINTCLIENT, (WPARAM)dc, PRF_CLIENT);
+        if (theme.night) night_group(h, dc);
+        else DefSubclassProc(h, WM_PRINTCLIENT, (WPARAM)dc, PRF_CLIENT);
         EndPaint(h, &ps);
         return 0;
     }
@@ -568,7 +597,17 @@ HWND Window::listview(DWORD extra) {
     return h;
 }
 HWND Window::listbox(HFONT f) {
-    return make(L"LISTBOX", "", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, WS_EX_CLIENTEDGE, f);
+    HWND h = make(L"LISTBOX", "", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS,
+                  WS_EX_CLIENTEDGE, f);
+    HDC dc = GetDC(h);
+    HGDIOBJ was = SelectObject(dc, (HFONT)SendMessageW(h, WM_GETFONT, 0, 0));
+    TEXTMETRICW tm{};
+    GetTextMetricsW(dc, &tm);
+    SelectObject(dc, was);
+    ReleaseDC(h, dc);
+    SendMessageW(h, LB_SETITEMHEIGHT, 0, tm.tmHeight);
+    SetPropW(h, L"OpenLogBookList", (HANDLE)1);
+    return h;
 }
 HWND Window::tabs(const StrVec& names, std::function<void(int)> on_change) {
     HWND h = make(WC_TABCONTROLW, "", WS_TABSTOP | WS_CLIPSIBLINGS);
@@ -607,7 +646,7 @@ static void draw_button(Window* w, DRAWITEMSTRUCT* d) {
     bool pressed = d->itemState & ODS_SELECTED, disabled = d->itemState & ODS_DISABLED, focus = d->itemState & ODS_FOCUS;
     COLORREF face = big ? theme.acc : theme.btn;
     if (pressed) face = big ? mix(theme.acc, RGB(0, 0, 0), 0.25) : theme.dark;
-    COLORREF border = mix(theme.bg, RGB(0, 0, 0), 0.35);
+    COLORREF border = theme.night ? mix(theme.bg, RGB(255, 255, 255), 0.28) : mix(theme.bg, RGB(0, 0, 0), 0.35);
     HDC dc = d->hDC;
     RECT r = d->rcItem;
     FillRect(dc, &r, brush(theme.bg));
@@ -618,7 +657,7 @@ static void draw_button(Window* w, DRAWITEMSTRUCT* d) {
     wchar_t buf[256];
     int n = GetWindowTextW(d->hwndItem, buf, 256);
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, disabled ? RGB(150, 150, 150) : big ? RGB(255, 255, 255) : RGB(20, 20, 20));
+    SetTextColor(dc, disabled ? (theme.night ? mix(theme.bg, RGB(255, 255, 255), 0.4) : RGB(150, 150, 150)) : big ? RGB(255, 255, 255) : theme.night ? theme.text : RGB(20, 20, 20));
     HGDIOBJ of = SelectObject(dc, (HFONT)SendMessageW(d->hwndItem, WM_GETFONT, 0, 0));
     RECT tr = r;
     if (pressed) OffsetRect(&tr, 1, 1);
@@ -627,7 +666,35 @@ static void draw_button(Window* w, DRAWITEMSTRUCT* d) {
     if (focus && !(d->itemState & ODS_NOFOCUSRECT)) { InflateRect(&r, -S(3), -S(3)); DrawFocusRect(dc, &r); }
 }
 
+// A line of a simple list. Drawn here because the dark scroll bar of Windows brings white lines along.
+static void draw_line(DRAWITEMSTRUCT* d) {
+    const bool on = d->itemState & ODS_SELECTED;
+    FillRect(d->hDC, &d->rcItem, on ? GetSysColorBrush(COLOR_HIGHLIGHT) : theme.night ? brush(theme.box) : GetSysColorBrush(COLOR_WINDOW));
+    if ((int)d->itemID < 0) return;
+    const int n = (int)SendMessageW(d->hwndItem, LB_GETTEXTLEN, d->itemID, 0);
+    if (n > 0) {
+        std::wstring t(n + 1, 0);
+        SendMessageW(d->hwndItem, LB_GETTEXT, d->itemID, (LPARAM)&t[0]);
+        HGDIOBJ was = SelectObject(d->hDC, (HFONT)SendMessageW(d->hwndItem, WM_GETFONT, 0, 0));
+        SetBkMode(d->hDC, TRANSPARENT);
+        SetTextColor(d->hDC, on ? GetSysColor(COLOR_HIGHLIGHTTEXT) : theme.night ? theme.text : GetSysColor(COLOR_WINDOWTEXT));
+        TextOutW(d->hDC, d->rcItem.left + 2, d->rcItem.top, t.c_str(), n);
+        SelectObject(d->hDC, was);
+    }
+    if ((d->itemState & ODS_FOCUS) && !(d->itemState & ODS_NOFOCUSRECT)) DrawFocusRect(d->hDC, &d->rcItem);
+}
+
+// Dark text on a pale ground turns into pale text on a dark one; white on a strong color stays.
+static ColorOverride for_theme(ColorOverride c) {
+    if (!theme.night) return c;
+    const bool pale = GetRValue(c.bg) * 3 + GetGValue(c.bg) * 6 + GetBValue(c.bg) > 1800;
+    if (c.has_bg && !pale) return c;
+    return {c.has_bg ? paper(c.bg) : c.bg, ink(c.fg), c.has_bg};
+}
+
 LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
+    LRESULT done = 0;
+    if (theme.night && night_message(hwnd, msg, wp, lp, done)) return done;
     switch (msg) {
         case WM_SIZE: relayout(); return 0;
         case WM_GETMINMAXINFO: {
@@ -647,25 +714,32 @@ LRESULT Window::handle(UINT msg, WPARAM wp, LPARAM lp) {
             HDC dc = (HDC)wp; HWND c = (HWND)lp;
             auto it = colors_.find(c);
             SetBkMode(dc, TRANSPARENT);
+            if (theme.night) SetTextColor(dc, theme.text);
             if (it != colors_.end()) {
-                SetTextColor(dc, it->second.fg);
-                if (it->second.has_bg) { SetBkColor(dc, it->second.bg); SetBkMode(dc, OPAQUE); return (LRESULT)brush(it->second.bg); }
+                const ColorOverride o = for_theme(it->second);
+                SetTextColor(dc, o.fg);
+                if (o.has_bg) { SetBkColor(dc, o.bg); SetBkMode(dc, OPAQUE); return (LRESULT)brush(o.bg); }
             }
             wchar_t cls[16]; GetClassNameW(c, cls, 16);
-            if (_wcsicmp(cls, L"Edit") == 0) { SetBkColor(dc, RGB(255, 255, 255)); return (LRESULT)GetStockObject(WHITE_BRUSH); }
+            if (_wcsicmp(cls, L"Edit") == 0) { SetBkColor(dc, theme.box); return (LRESULT)brush(theme.box); }
             return (LRESULT)brush(theme.bg);
         }
+        case WM_CTLCOLORLISTBOX:
         case WM_CTLCOLOREDIT: {
             auto it = colors_.find((HWND)lp);
+            if (theme.night) { SetTextColor((HDC)wp, theme.text); SetBkColor((HDC)wp, theme.box); }
             if (it != colors_.end()) {
-                SetTextColor((HDC)wp, it->second.fg);
-                if (it->second.has_bg) { SetBkColor((HDC)wp, it->second.bg); return (LRESULT)brush(it->second.bg); }
+                const ColorOverride o = for_theme(it->second);
+                SetTextColor((HDC)wp, o.fg);
+                if (o.has_bg) { SetBkColor((HDC)wp, o.bg); return (LRESULT)brush(o.bg); }
             }
+            if (theme.night) return (LRESULT)brush(theme.box);
             break;
         }
         case WM_DRAWITEM: {
             auto* d = (DRAWITEMSTRUCT*)lp;
             if (d->CtlType == ODT_BUTTON) { draw_button(this, d); return TRUE; }
+            if (d->CtlType == ODT_LISTBOX && GetPropW(d->hwndItem, L"OpenLogBookList")) { draw_line(d); return TRUE; }
             break;
         }
         case WM_COMMAND: {
@@ -899,8 +973,9 @@ LRESULT ListView::notify(NMHDR* h) {
             if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
                 int i = (int)cd->nmcd.dwItemSpec;
                 if (zebra && i % 2) cd->clrTextBk = theme.odd;
-                if (row_color) { COLORREF c = row_color(i); if (c != CLR_DEFAULT) cd->clrText = c; }
-                if (row_bg) { COLORREF c = row_bg(i); if (c != CLR_DEFAULT) cd->clrTextBk = c; }
+                const COLORREF fg = row_color ? row_color(i) : CLR_DEFAULT, bg = row_bg ? row_bg(i) : CLR_DEFAULT;
+                if (fg != CLR_DEFAULT) cd->clrText = bg == CLR_DEFAULT ? ink(fg) : fg;   // both: they belong together
+                if (bg != CLR_DEFAULT) cd->clrTextBk = fg == CLR_DEFAULT ? paper(bg) : bg;
                 return CDRF_NEWFONT;
             }
             return CDRF_DODEFAULT;

@@ -1,4 +1,4 @@
-// View > Who hears me: the stations that heard this station's signal, on the world map, from PSKReporter (reception
+// Tools > Who hears me: the stations that heard this station's signal, on the world map, from PSKReporter (reception
 // reports for digital modes, checked every 5 minutes as PSKReporter asks) and the Reverse Beacon Network (CW, RTTY and
 // FT8/FT4 skimmers, a telnet feed logged in with the station's callsign, only while the window is open).
 #include "app.h"

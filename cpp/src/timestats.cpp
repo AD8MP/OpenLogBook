@@ -1,4 +1,4 @@
-// View > Contacts by time of day: how many contacts in each UTC (or local) hour, by band, month or day of the week. A
+// Tools > Reports > Contacts by time of day: how many contacts in each UTC (or local) hour, by band, month or day of the week. A
 // colour grid and a table of the same numbers, with filters; a click lists the contacts in the main window. Two periods
 // can be compared: the grid then shows the change.
 #include "app.h"
@@ -20,7 +20,8 @@ const char* MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", 
 const char* DAYS[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
 const std::vector<std::pair<Str, Str>> CONTS = {{"NA", "North America"}, {"SA", "South America"}, {"EU", "Europe"}, {"AF", "Africa"},
                                                 {"AS", "Asia"}, {"OC", "Oceania"}, {"AN", "Antarctica"}};
-const COLORREF INK = RGB(0x20, 0x20, 0x20), GREY = RGB(0x60, 0x60, 0x60);
+struct Ink { COLORREF day; operator COLORREF() const { return ink(day); } };   // for the present color scheme
+const Ink INK{RGB(0x20, 0x20, 0x20)}, GREY{RGB(0x60, 0x60, 0x60)};
 
 // one hue, light to dark: t = 0 (hardly any) to 1 (the most)
 COLORREF heat(double t, bool red = false) {   // red: fewer contacts than in the first period
@@ -499,11 +500,12 @@ private:
 
     // ---------- drawing: k = pixels per 96-dpi pixel; on screen the title is left out, as the filters say it
     void draw(Graphics& g, int w, int h, double k, bool screen) {
+        DayColors printed(!screen);
         g.Clear(screen ? C(theme.bg) : Color(255, 255, 255, 255));
         auto P = [k](double v) { return (REAL)(v * k); };
         FontFamily ff(L"Segoe UI");
         Font title(&ff, P(18), FontStyleBold, UnitPixel), bold(&ff, P(12), FontStyleBold, UnitPixel), norm(&ff, P(12), FontStyleRegular, UnitPixel);
-        SolidBrush ink(C(INK)), grey(C(GREY)), white(Color(255, 255, 255, 255));
+        SolidBrush ink(C(INK)), grey(C(GREY)), white(Color(255, 255, 255, 255)), dark(Color(255, 0x20, 0x20, 0x20));
         StringFormat ctr, left;
         ctr.SetAlignment(StringAlignmentCenter);
         ctr.SetLineAlignment(StringAlignmentCenter);
@@ -555,10 +557,10 @@ private:
                 double t = 0;
                 if (!sum) {
                     t = std::sqrt(std::abs((double)v) / most);   // square root: one very busy square doesn't wash out the rest
-                    SolidBrush br(v ? C(heat(t, v < 0)) : any ? Color(255, 0xe2, 0xe2, 0xe2) : Color(255, 246, 247, 249));
+                    SolidBrush br(v ? C(heat(t, v < 0)) : any ? C(paper(RGB(0xe2, 0xe2, 0xe2))) : C(paper(RGB(246, 247, 249))));
                     g.FillRectangle(&br, in);
                 }
-                if (any || sum) mid(two_ ? signed_n(v) : std::to_string(v), sum ? bold : norm, in, t >= 0.55 ? white : ink);
+                if (any || sum) mid(two_ ? signed_n(v) : std::to_string(v), sum ? bold : norm, in, t >= 0.55 ? white : v && !sum ? dark : ink);
                 if (screen && cell.row == hov_.row && cell.hour == hov_.hour) {
                     Pen p(C(INK), P(2));
                     g.DrawRectangle(&p, in);
@@ -575,7 +577,7 @@ private:
         for (size_t i = 0; i < steps.size(); i++) {
             const int v = steps[i];
             if ((i && v == steps[i - 1]) || (!v && !two_)) continue;
-            SolidBrush br(v ? C(heat(std::sqrt(std::abs((double)v) / most), v < 0)) : Color(255, 0xe2, 0xe2, 0xe2));
+            SolidBrush br(v ? C(heat(std::sqrt(std::abs((double)v) / most), v < 0)) : C(paper(RGB(0xe2, 0xe2, 0xe2))));
             g.FillRectangle(&br, lx, ly, P(22), P(14));
             g.DrawString(u::W((two_ && v > 0 ? "+" : "") + u::commas(v)).c_str(), -1, &norm, PointF(lx + P(25), ly - P(2)), &grey);
             lx += P(72);

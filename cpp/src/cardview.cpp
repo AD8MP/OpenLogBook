@@ -569,9 +569,10 @@ private:
         logged_[c.path] = t;
         return t;
     }
+    static Color tint(COLORREF c) { return Color(255, GetRValue(c), GetGValue(c), GetBValue(c)); }
     void draw(Graphics& g, int w, int h) {
-        SolidBrush back(Color(255, 0xee, 0xf0, 0xf3)), white(Color(255, 255, 255)), ink(Color(255, 0x20, 0x24, 0x2a)),
-            grey(Color(255, 0x60, 0x66, 0x70)), sel(Color(255, 0xcf, 0xe1, 0xff));
+        SolidBrush back(tint(ui::paper(RGB(0xee, 0xf0, 0xf3)))), white(tint(theme.box)), ink(tint(ui::ink(RGB(0x20, 0x24, 0x2a)))),
+            grey(tint(ui::ink(RGB(0x60, 0x66, 0x70)))), sel(tint(ui::paper(RGB(0xcf, 0xe1, 0xff))));
         g.FillRectangle(&back, 0, 0, w, h);
         FontFamily ff(L"Segoe UI");
         Font big(&ff, (REAL)S(size_ ? 13 : 12), FontStyleBold, UnitPixel), small(&ff, (REAL)S(size_ ? 11 : 10), FontStyleRegular, UnitPixel);
@@ -740,7 +741,7 @@ void open_card_viewer(App* app) {
 void download_eqsl(App* app, ui::Window* parent) {
     Str user = u::trim(u::get(app->settings, "eqsl_user")), pass = u::get(app->settings, "eqsl_password");
     if (user.empty() || pass.empty()) {
-        if (ui::ask(parent, "Enter your eQSL.cc username and password in Settings > QRZ / HamQTH (eQSL.cc section) first.\n\nOpen Settings now?"))
+        if (ui::ask(parent, "Enter your eQSL.cc username and password in Settings > Online Data (eQSL.cc section) first.\n\nOpen Settings now?"))
             app->open_settings(1);
         return;
     }
@@ -868,7 +869,7 @@ void upload_eqsl(App* app, const Str& which) {
     if (app->log->remote()) { ui::info(app, "This computer uses the log on another computer. Upload to eQSL.cc from that computer."); return; }
     Str user = u::trim(u::get(app->settings, "eqsl_user")), pass = u::get(app->settings, "eqsl_password");
     if (user.empty() || pass.empty()) {
-        if (ui::ask(app, "Enter your eQSL.cc username and password in Settings > QRZ / HamQTH (eQSL.cc section) first.\n\nOpen Settings now?"))
+        if (ui::ask(app, "Enter your eQSL.cc username and password in Settings > Online Data (eQSL.cc section) first.\n\nOpen Settings now?"))
             app->open_settings(1);
         return;
     }

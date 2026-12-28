@@ -887,7 +887,7 @@ private:
         const Str c = call();
         if (!asked && (looked_.count(c) || edited_.count(c))) return;
         if (asked && !app_->qrz) {
-            warn(this, "Enter your QRZ username and password in Settings > QRZ first.");
+            warn(this, "Enter your QRZ username and password in Settings > Online Data first.");
             return;
         }
         if (asked) edited_.erase(c);

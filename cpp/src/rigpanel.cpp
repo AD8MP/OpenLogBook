@@ -13,7 +13,8 @@ using namespace ui;
 using namespace Gdiplus;
 
 namespace {
-const COLORREF INK = RGB(0x20, 0x20, 0x20), GREY = RGB(0x70, 0x70, 0x70), BLUE = RGB(0x23, 0x70, 0xcd);
+struct Ink { COLORREF day; operator COLORREF() const { return ink(day); } };   // for the present color scheme
+const Ink INK{RGB(0x20, 0x20, 0x20)}, GREY{RGB(0x70, 0x70, 0x70)}, BLUE{RGB(0x23, 0x70, 0xcd)};
 Color C(COLORREF c, int a = 255) { return Color((BYTE)a, GetRValue(c), GetGValue(c), GetBValue(c)); }
 double tx_limit() {   // seconds; a test may ask for less, never for more
     const char* e = getenv("HAMLOG_RIG_TX_SECONDS");
@@ -418,15 +419,15 @@ private:
                 p.AddArc(b.X, b.Y, b.Height, b.Height, 90, 180);
                 p.AddArc(b.GetRight() - b.Height, b.Y, b.Height, b.Height, 270, 180);
                 p.CloseFigure();
-                SolidBrush fill(on ? C(BLUE) : C(RGB(0xb8, 0xb8, 0xb8))), knob(Color(255, 255, 255, 255));
+                SolidBrush fill(on ? C(BLUE) : C((theme.night ? RGB(0x60, 0x60, 0x60) : RGB(0xb8, 0xb8, 0xb8)))), knob(Color(255, 255, 255, 255));
                 g.FillPath(&fill, &p);
                 g.FillEllipse(&knob, on ? b.GetRight() - b.Height + S(2) : b.X + S(2), b.Y + S(2), b.Height - S(4), b.Height - S(4));
                 draw_text(g, val, f, ink, RectF(b.GetRight() + S(6), r.Y, (REAL)S(60), r.Height));
             } else if (wide) {
                 RectF b(t.X, r.Y + S(3), r.GetRight() - t.X - S(10), r.Height - S(6));
                 if (live) {
-                    SolidBrush white(Color(255, 255, 255, 255));
-                    Pen edge(C(RGB(0xa0, 0xa0, 0xa0)));
+                    SolidBrush white(C(theme.box));
+                    Pen edge(C((theme.night ? RGB(0x60, 0x60, 0x60) : RGB(0xa0, 0xa0, 0xa0))));
                     g.FillRectangle(&white, b);
                     g.DrawRectangle(&edge, b);
                     if (!it.is_text()) {
@@ -438,7 +439,7 @@ private:
                 draw_text(g, val, f, ink, RectF(b.X + S(4), b.Y, b.Width - S(it.is_text() ? 6 : 18), b.Height));
             } else {
                 double x = it.hi > it.lo ? std::clamp((s.v.n - it.lo) / (double)(it.hi - it.lo), 0.0, 1.0) : 0;
-                Pen line(C(RGB(0xb0, 0xb0, 0xb0)), (REAL)S(4)), done(C(live ? BLUE : GREY), (REAL)S(4));
+                Pen line(C((theme.night ? RGB(0x60, 0x60, 0x60) : RGB(0xb0, 0xb0, 0xb0))), (REAL)S(4)), done(C(live ? BLUE : GREY), (REAL)S(4));
                 line.SetStartCap(LineCapRound); line.SetEndCap(LineCapRound); done.SetStartCap(LineCapRound);
                 float a = t.X + S(6), e = t.GetRight() - S(6), k = a + (float)x * (e - a);
                 g.DrawLine(&line, a, mid, e, mid);
@@ -1414,18 +1415,18 @@ private:
             Str v = live ? c_.show(it, s.v) : "--";
             if (!it.choices.empty()) {
                 bool on = live && s.v.n;
-                SolidBrush b(on ? C(it.name == "Overload" || it.name == "Transmitting" ? RGB(0xd0, 0x30, 0x20) : RGB(0x2e, 0x8b, 0x40)) : C(RGB(0xc4, 0xc4, 0xc4)));
+                SolidBrush b(on ? C(it.name == "Overload" || it.name == "Transmitting" ? RGB(0xd0, 0x30, 0x20) : RGB(0x2e, 0x8b, 0x40)) : C((theme.night ? RGB(0x60, 0x60, 0x60) : RGB(0xc4, 0xc4, 0xc4))));
                 g.FillEllipse(&b, x + S(88), y + rh / 2.0f - S(5), (REAL)S(10), (REAL)S(10));
                 draw_text(g, live ? (on ? "Yes" : "No") : "--", f, C(live ? INK : GREY), RectF(x + S(102), y, (REAL)S(40), (REAL)rh));
                 continue;
             }
             RectF b(x + S(80), y + rh / 2.0f - S(5), (REAL)std::max(S(20), cw - S(80) - S(58)), (REAL)S(10));
-            SolidBrush back(C(RGB(0xd8, 0xd8, 0xd8)));
+            SolidBrush back(C(ui::paper(RGB(0xd8, 0xd8, 0xd8))));
             g.FillRectangle(&back, b);
             if (live) {
                 double x1 = std::clamp((s.v.n - it.lo) / (double)std::max(1, it.hi - it.lo), 0.0, 1.0);
                 bool hot = (it.name == "SWR" && it.scale == "swr" && s.v.n > 80) || (it.name == "ALC" && it.scale == "alc" && s.v.n > 120);
-                SolidBrush fill(C(hot ? RGB(0xd0, 0x30, 0x20) : BLUE));
+                SolidBrush fill(C(hot ? RGB(0xd0, 0x30, 0x20) : (COLORREF)BLUE));
                 g.FillRectangle(&fill, RectF(b.X, b.Y, b.Width * (REAL)x1, b.Height));
             }
             draw_text(g, v, f, C(live ? INK : GREY), RectF(b.GetRight() + S(4), y, (REAL)S(54), (REAL)rh));

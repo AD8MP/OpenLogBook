@@ -400,11 +400,11 @@ private:
         using namespace Gdiplus;
         g.Clear(gc(theme.bg));
         g.SetSmoothingMode(SmoothingModeNone);
-        Pen faint(gc(mix(theme.bg, RGB(0, 0, 0), .10)));
+        Pen faint(gc(mix(theme.bg, theme.text, .10)));
         for (int r = 0; r <= rows(); r++) { const int y = (int)(S(6) + r * rh()) - S(1); g.DrawLine(&faint, S(6), y, w - S(6), y); }
         FontFamily ff(L"Segoe UI");
         Font small(&ff, (float)S(11), FontStyleRegular, UnitPixel), normal(&ff, (float)S(13), FontStyleRegular, UnitPixel), big(&ff, (float)S(16), FontStyleBold, UnitPixel);
-        SolidBrush ink(gc(RGB(0x20, 0x20, 0x20))), dim(gc(RGB(0x60, 0x60, 0x60))), paper(gc(RGB(255, 255, 255)));
+        SolidBrush ink(gc(ui::ink(RGB(0x20, 0x20, 0x20)))), dim(gc(ui::ink(RGB(0x60, 0x60, 0x60)))), paper(gc(theme.box));
         StringFormat one(StringFormatFlagsNoWrap);
         one.SetTrimming(StringTrimmingEllipsisCharacter);
         one.SetLineAlignment(StringAlignmentCenter);
@@ -415,7 +415,7 @@ private:
             if (picked) { SolidBrush glow(gc(RGB(0x1f, 0x6f, 0xc9), 46)); g.FillRectangle(&glow, r.X - S(2), r.Y - S(1), r.Width + S(4), r.Height + S(3)); }
             const float lh = std::min<float>((float)S(15), r.Height * .42f);
             const RectF top(r.X, r.Y, r.Width, lh), in(r.X, plain ? r.Y : r.Y + lh, r.Width, plain ? r.Height : r.Height - lh);
-            Pen edge(gc(picked ? RGB(0x1f, 0x6f, 0xc9) : RGB(0xa0, 0xa0, 0xa0)));
+            Pen edge(gc(picked ? RGB(0x1f, 0x6f, 0xc9) : (theme.night ? RGB(0x60, 0x60, 0x60) : RGB(0xa0, 0xa0, 0xa0))));
             if (plain) {
                 edge.SetDashStyle(DashStyleDash);
                 g.DrawRectangle(&edge, in);

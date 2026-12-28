@@ -14,7 +14,7 @@ int WINAPI wWinMain(HINSTANCE hinst, HINSTANCE, PWSTR, int) {
     ULONG_PTR gtoken = 0;
     Gdiplus::GdiplusStartup(&gtoken, &gsi, nullptr);
     ui::init(hinst);
-    show_splash(5000);   // 5 s, or until clicked
+    if (u::env("HAMLOG_OPEN_LOG").empty()) show_splash(5000);   // 5 s, or until clicked
     int rc = 0;
     try {
         App* app = new App();

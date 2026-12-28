@@ -357,6 +357,7 @@ void App::spawn_again() {
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
+    SetEnvironmentVariableW(L"HAMLOG_OPEN_LOG", open_next_.empty() ? nullptr : u::W(open_next_).c_str());
     std::wstring cmd = L"\"" + std::wstring(exe) + L"\"";
     if (CreateProcessW(exe, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
         CloseHandle(pi.hThread);

@@ -339,8 +339,7 @@ private:
         HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
         Str err, where;
         try {
-            Str dir = u::get(app_->settings, "backup_dir");
-            if (dir.empty()) dir = u::path_join(u::data_dir(), "backups");
+            const Str dir = app_->backup_folder();
             StrVec b = make_backup(*app_->log, dir, "before-wwff", (int)u::to_int(u::get(app_->settings, "backup_keep", "20")).value_or(20), false,
                                    u::get(app_->settings, "station_callsign"));
             where = b.empty() ? dir : b[0];

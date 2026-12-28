@@ -128,3 +128,6 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.90.0 | 2026-12-28 | Feature | Rig Control has the bands, modes and choices of the radio chosen in Settings, and opens again when another one is chosen. The radios in Settings are in alphabetical order by make, then model |
 | 1.90.1 | 2026-12-28 | Fix | On Linux, Rig Control shows the digits of the frequency |
 | 1.91.0 | 2026-12-28 | Feature | Xiegu G90: changes to U-D and L-D with the G90's own command (firmware 1.80 or newer), and Voice Key transmits only after the radio confirms the change |
+| 1.92.0 | 2026-12-28 | Feature | Settings > Station: From GPS fills in the latitude, longitude and grid square from a GPS receiver |
+| 1.93.0 | 2026-12-28 | Feature | File > Open for another log; a dark version of every color scheme; DX spots, reports, solar data, band plan, Who hears me and Advanced moved from View to Tools; Settings: QRZ / HamQTH is now Online Data, Tab order lists all fields, Carry forward lists only fields that lookups do not fill |
+| 1.93.1 | 2026-12-28 | Fix | Linux: dark lists and drop-down boxes; messages that still named Settings > QRZ say Online Data |

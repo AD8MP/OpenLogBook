@@ -48,4 +48,5 @@ int sqlite3_changes(sqlite3*);
 sqlite3_backup* sqlite3_backup_init(sqlite3*, const char*, sqlite3*, const char*);
 int sqlite3_backup_step(sqlite3_backup*, int);
 int sqlite3_backup_finish(sqlite3_backup*);
+int sqlite3_db_readonly(sqlite3*, const char*);
 }

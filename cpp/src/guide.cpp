@@ -115,6 +115,7 @@ Str picture_rtf(const Str& name, int room) {
     Str px(row * h, 0);
     for (int y = 0; y < h; y++) memcpy(&px[row * (h - 1 - y)], (const BYTE*)d.Scan0 + (ptrdiff_t)d.Stride * y, row);   // bottom row first
     pic.UnlockBits(&d);
+    for (size_t i = 3; i < px.size(); i += 4) px[i] = (char)0xff;
     const BITMAPINFOHEADER head{sizeof(BITMAPINFOHEADER), w, h, 1, 32, BI_RGB, (DWORD)px.size(), 0, 0, 0, 0};
     const Str bits = Str((const char*)&head, sizeof head) + px + Str(4, 0);
     const int dpi = S(96);
@@ -127,8 +128,8 @@ Str topic_rtf(const Topic& t, int room = 600) {
     auto col = [](COLORREF c) {
         return "\\red" + std::to_string(GetRValue(c)) + "\\green" + std::to_string(GetGValue(c)) + "\\blue" + std::to_string(GetBValue(c)) + ";";
     };
-    Str o = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Segoe UI;}}{\\colortbl;" + col(RGB(0x20, 0x20, 0x20)) + col(mix(theme.acc, RGB(0, 0, 0), 0.25)) +
-            col(RGB(0xa3, 0x15, 0x15)) + col(RGB(0x1b, 0x6b, 0x2f)) + col(RGB(0x55, 0x60, 0x6a)) + "}\\uc1\\f0\\cf1\n";
+    Str o = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Segoe UI;}}{\\colortbl;" + col(ink(RGB(0x20, 0x20, 0x20))) + col(ink(mix(theme.acc, RGB(0, 0, 0), 0.25))) +
+            col(ink(RGB(0xa3, 0x15, 0x15))) + col(ink(RGB(0x1b, 0x6b, 0x2f))) + col(ink(RGB(0x55, 0x60, 0x6a))) + "}\\uc1\\f0\\cf1\n";
     o += "\\pard\\sa120\\b\\fs34\\cf2 " + rtf_text(t.title) + "\\b0\\cf1\\par\n";
     for (auto& l : t.lines) {
         if (l.empty()) continue;
@@ -173,7 +174,8 @@ public:
         SendMessageW(list_, LB_SETITEMHEIGHT, 0, line_h() + S(4));
         left->add(list_, 2, 0, S(265), S(300), NSEW);
         text_ = rich();
-        SendMessageW(text_, EM_SETBKGNDCOLOR, 0, RGB(255, 255, 255));
+        rich_paper(text_, RGB(255, 255, 255));
+        on_theme = [this]() { show_text(cur_); };
         SendMessageW(text_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(S(16), S(16)));
         SendMessageW(text_, EM_SETOLECALLBACK, 0, (LPARAM)&g_store);
         SendMessageW(text_, EM_EXLIMITTEXT, 0, 64 << 20);   // room for the pictures
@@ -376,7 +378,7 @@ private:
             CHARFORMAT2W cf{};
             cf.cbSize = sizeof cf;
             cf.dwMask = CFM_BACKCOLOR;
-            cf.crBackColor = RGB(0xff, 0xe6, 0x80);
+            cf.crBackColor = paper(RGB(0xff, 0xe6, 0x80));
             SendMessageW(text_, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
         }
         if (!marks.empty()) first = marks[0].cpMin;

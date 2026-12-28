@@ -55,11 +55,23 @@ click 183 41 1; xdotool key Up Up; shot 13-tools; xdotool key Escape Escape; sle
 xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Right Right Right Right Right Right Down; grep -q 22.04 /etc/os-release && xdotool key Down Down Down Down Right; sleep 1; xdotool key Return; sleep 6
 echo "contest window: $(xdotool search --onlyvisible --name 'module [0-9]' getwindowname || echo NONE)"; shot 13-contest; wins
 xdotool key Escape; sleep 1; c=$(xdotool search --onlyvisible --name 'module [0-9]' | tail -1); [ -n "$c" ] && xdotool windowactivate --sync "$c" key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1
-click 300 680; click 1010 630 5; shot 14-qsl; wins; xdotool key Escape; sleep 1
+click 300 680; click 930 630 5; shot 14-qsl; wins; xdotool key Escape; sleep 1
 wineprobe() { WINEPREFIX=$W WINEDLLOVERRIDES="mscoree,mshtml=" WINEDEBUG=-all wine "$@"; }
 echo '<html>hi</html>' > "$P/data/t.html"; (cd "$P/data"; wineprobe start t.html; wineprobe start .); sleep 4; wins; shot 15-folder
 wineprobe reg query 'HKLM\\HARDWARE\\DEVICEMAP\\SERIALCOMM'
 echo "opened on Linux:"; cat /tmp/opened.txt
 xdotool windowactivate --sync "$main" 2>/dev/null; xdotool key alt+F4; sleep 6; shot 16-closed; pgrep -a openlogbook; ls "$P/data" "$P/data/backups" 2>/dev/null
+noq() { q=$(xdotool search --onlyvisible --name '^OpenLogBook$' 2>/dev/null | tail -1); [ -n "$q" ] && { echo "question closed"; xdotool windowactivate --sync "$q" key n; sleep 2; }; }   # the question about downloading, when a list could not be fetched
+# File > Open with a copy of the log, then the dark version of the colors
+stop; mkdir -p "$P/other"; sql log.db ".backup '$P/other/Club log.db'"; sql log.db "delete from qso where id=(select max(id) from qso)"; sql config.db "INSERT OR REPLACE INTO settings VALUES('color_dark','1');"
+WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wine3.log 2>&1 &
+sleep 16; noq; shot 21-dark; main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; click 160 105; xdotool type --delay 80 W1AW; xdotool key Tab; sleep 4; shot 21-dark-lookup; xdotool key Escape; sleep 1
+click 437 41 1; shot 21-dark-menu; xdotool key Down Return; sleep 3; shot 21-dark-settings; for t in 345 447 577 657; do click $t 186 2; shot 21-dark-settings$t; done; xdotool key Escape; sleep 2
+xdotool windowactivate --sync "$main"; xdotool key F1; sleep 4; shot 21-dark-guide; xdotool key Escape; sleep 1; xdotool windowactivate --sync "$main"; click 608 587 9; shot 21-dark-rig
+r=$(xdotool search --onlyvisible --name '^Rig Control - ' | tail -1); [ -n "$r" ] && xdotool windowactivate --sync "$r" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; sleep 1
+xdotool key F10 Down Return; sleep 4; shot 22-open; xdotool type --delay 60 "Z:$(echo "$P/other/Club log.db" | tr / '\\')"; sleep 1; xdotool key Return; sleep 16; noq; shot 22-opened; wins
+main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key F10 Down Down Return; sleep 16; noq; shot 22-usual; wins
+main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key F10 Right Right; for k in 1 2 3 4 5; do xdotool key Down; done; xdotool key Right Up Return; sleep 3; shot 23-light; echo "dark now: $(sql config.db "select value from settings where key='color_dark'")"
+xdotool key alt+F4; sleep 6; pgrep -a openlogbook
 cat out/rig.log | head -20; sort out/wine2.log | uniq -c | sort -rn | head -30
 stop; exit 0

@@ -21,7 +21,7 @@ On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**.
 
 **View > Height of the log list** sets how much of the window the log takes, 30% by default. The rest goes to the DX spots, Station Information, Previous QSOs and the notes. The log gives way when the window is too low for everything. **All the room that is left** keeps the rest small and shows as many contacts as fit.
 
-**View > Advanced** shows or hides the buttons **Rig Control**, **Voice Key**, **CW Keyer** and **CW Decode**. Untick what you do not use, and tick it again to get the button back.
+**Tools > Advanced** shows or hides the buttons **Rig Control**, **Voice Key**, **CW Keyer** and **CW Decode**. Untick what you do not use, and tick it again to get the button back.
 
 ## How to use this guide
 - Click a group's name on the left to open it, then pick a topic. Click the name again to close it. With the keyboard, use the right and left arrow keys.
@@ -90,6 +90,12 @@ Your log and settings are in the **data** folder and stay as they are.
 4. Choose miles or kilometers in **Distance units**.
 5. Press **Save**.
 
+**From GPS**, next to **Latitude, longitude**, fills in your position and **My grid square** from a GPS receiver. Press **Save** to keep them.
+
+- The button is gray when no GPS is found. OpenLogBook knows u-blox receivers, such as the UBX-G7020, and others that have GPS or GNSS in their name in Windows. The receiver must have a COM port.
+- It needs a view of the sky. After it was off, the first position can take a few minutes.
+- Only one program at a time can use the GPS. Close a clock program that uses it, or u-center, first.
+
 ## 2. Get the offline callsign data
 With these lists OpenLogBook finds stations without the internet.
 
@@ -115,7 +121,7 @@ OpenLogBook keeps the newest 20 backups and deletes older ones. You can change t
 Go to **Settings > Rig control**. See the topic **Connecting your radio**.
 
 ## 5. Add your online accounts (optional)
-1. Choose **Settings > QRZ / HamQTH**.
+1. Choose **Settings > Online Data**.
 2. Fill in what you have:
 @QRZ username and QRZ password | For lookups on QRZ.com.
 @Logbook API key | For uploads to your QRZ Logbook. On QRZ.com, find it under Logbook > Settings > API.
@@ -144,13 +150,13 @@ Your log is in the data folder beside the program, as on Windows. You can copy t
 # Settings
 Open the **Settings** menu and choose **All settings**, or go straight to a page by choosing its name. Press **Save** to keep your changes, or **Cancel** to drop them.
 
-@Station | Your callsign, name, address, grid, radio, antenna, usual power, miles or kilometers, automatic lookup, and this computer's operator initials. **Fill from QRZ** gets your name and address.
-@QRZ / HamQTH | Your QRZ and HamQTH accounts and the QRZ Logbook API key. See **QRZ.com and HamQTH**.
+@Station | Your callsign, name, address, grid, radio, antenna, usual power, miles or kilometers, automatic lookup, and this computer's operator initials. **Fill from QRZ** gets your name and address. **From GPS** gets your position and grid.
+@Online Data | Your QRZ, HamQTH and eQSL accounts and the QRZ Logbook API key. See **QRZ.com and HamQTH**.
 @WSJT-X | The link that logs the contacts WSJT-X or JTDX makes. See **WSJT-X and JTDX**.
 @Rig control | The connection to your radio and how often it is read. See **Connecting your radio**.
 @Backup | The backup folder, when to back up and how many to keep. See **Backups**.
-@Tab order | The order in which **Tab** moves through the New Contact boxes. Move a box up or down, or mark it **Skip** so that Tab passes over it.
-@Carry forward | The boxes that keep their value for the next contact.
+@Tab order | The order in which **Tab** moves through the New Contact boxes. Move a box up or down, or mark it **Skip** so that Tab passes over it. Every box is listed, also the ones that only a layout of your own shows.
+@Carry forward | The boxes that keep their value for the next contact, such as power, mode and your own park.
 @Spotting | Your callsign for spots, and your list of DX clusters. See **DX spots** and **Spotting a station**.
 @Downloads | Where the offline data and the solar data are downloaded from. See **Download addresses**.
 @Dups | Which earlier contacts Previous QSOs shows in red: within how many hours, and whether the band and mode must match.
@@ -232,7 +238,7 @@ The **Data** menu downloads free public lists, so OpenLogBook can look up statio
 The solar data is not part of this. It is fetched fresh whenever its window is open.
 
 # QRZ.com and HamQTH
-OpenLogBook uses QRZ in two separate ways, and you can use either one alone. Both are set up in **Settings > QRZ / HamQTH**, with your HamQTH account.
+OpenLogBook uses QRZ in two separate ways, and you can use either one alone. Both are set up in **Settings > Online Data**, with your HamQTH account.
 
 ## Callsign lookup
 Enter your QRZ username and password. Full details need a paid QRZ XML subscription. HamQTH.com is free: make an account there and enter its username and password. A newly entered account is turned on in the lookup methods.
@@ -263,7 +269,7 @@ Enter your **Logbook API key**. On QRZ.com you find it under Logbook > Settings 
 !warning | After an import, "all not-yet-uploaded" can mean your whole log. Look at the number in the question before you press **Yes**.
 
 # eQSL.cc
-OpenLogBook can send your contacts to eQSL.cc, which then sends each station an eQSL card, and download the cards they send you (see **eQSL Viewer**). Enter your eQSL.cc username and password in **Settings > QRZ / HamQTH**. If your eQSL account has more than one QTH (for example home and portable), also enter the **QTH nickname** of the one to use, exactly as it is in your eQSL profile.
+OpenLogBook can send your contacts to eQSL.cc, which then sends each station an eQSL card, and download the cards they send you (see **eQSL Viewer**). Enter your eQSL.cc username and password in **Settings > Online Data**. If your eQSL account has more than one QTH (for example home and portable), also enter the **QTH nickname** of the one to use, exactly as it is in your eQSL profile.
 
 @Online Logs > Upload selected QSOs to eQSL.cc | Sends the highlighted contacts.
 @Online Logs > Upload all not-yet-uploaded QSOs to eQSL.cc | Sends every contact not marked eQSL sent. After an import this can be your whole log, so check the number before you agree.
@@ -357,7 +363,7 @@ Type the frequency, for example 14.250, and the band is set for you. **View > Fr
 A lookup only fills boxes that are empty or that an earlier lookup filled. It does not replace what you typed yourself.
 
 ## Keeping values for the next contact
-Some boxes, such as power and your own park, keep their value after you log a contact. Choose which ones in **Settings > Carry forward**.
+Some boxes, such as power and your own park, keep their value after you log a contact. Choose which ones in **Settings > Carry forward**. The date and time, what a callsign lookup fills in, and the other station's park, summit and WWFF area are not in that list: they belong to one contact and are always cleared.
 
 # New Contact layouts
 You can choose which boxes New Contact has, where they are and how wide they are. Save as many layouts as you like (up to 40), for example one for parks and one for contests. **Default** is the form as OpenLogBook came with it. It never changes, so you can always go back to it.
@@ -488,7 +494,7 @@ Choose **View > Log columns** to pick the columns the log list shows and their o
 ![cols|View > Log columns. An X marks the columns that are shown.]
 
 ## Colors
-**View > Color scheme** changes the window colors at once.
+**View > Color scheme** changes the window colors at once. Tick **Dark** at the bottom of the list for a dark version of the scheme you use, and untick it to go back to the light one. QSL cards, maps and everything you print keep their own colors. Message boxes and the contest windows stay light.
 
 ## Dates and frequencies
 **View > Date pattern** sets how dates are shown and typed:
@@ -683,7 +689,7 @@ Double-click a card (or press Enter) to open it in its own window.
 @Log > Mark QSL card received | Records the card as received (with today's date) for the contact shown under it. Use **Mark eQSL received** for an eQSL. Edit > Undo takes it back.
 
 ## Downloading from eQSL.cc
-Enter your eQSL.cc username and password in **Settings > QRZ / HamQTH**. Then choose **QSL > Download new cards from eQSL.cc** (or **File > Download** in the viewer). OpenLogBook gets the list of cards in your eQSL inbox and downloads the ones not yet in the folder. eQSL.cc asks programs to fetch at most 4 card pictures a minute, so 40 new cards take about 10 minutes; you can keep working, and **Cancel** stops it. Afterwards it offers to mark the matching contacts in your log eQSL received. The next download asks only for cards that came in since.
+Enter your eQSL.cc username and password in **Settings > Online Data**. Then choose **QSL > Download new cards from eQSL.cc** (or **File > Download** in the viewer). OpenLogBook gets the list of cards in your eQSL inbox and downloads the ones not yet in the folder. eQSL.cc asks programs to fetch at most 4 card pictures a minute, so 40 new cards take about 10 minutes; you can keep working, and **Cancel** stops it. Afterwards it offers to mark the matching contacts in your log eQSL received. The next download asks only for cards that came in since.
 
 # Import and export
 ## Importing a log
@@ -741,7 +747,7 @@ On the right side, pick a band, mode, dates, country or QSL state and press **Pl
 **Tools > Distance / bearing calculator** works out the distance and heading between two places. Each place can be a grid square, a callsign, or a latitude and longitude such as 42.5,-82.9. **Show on map** draws the path.
 
 ## Statistics and awards
-**View > Reports > Statistics & awards** adds up your log:
+**Tools > Reports > Statistics & awards** adds up your log:
 
 @Summary | Totals for every award below, continents, grids and your longest contact.
 @Band / Mode | How many contacts on each band in each mode.
@@ -759,7 +765,7 @@ On the right side, pick a band, mode, dates, country or QSL state and press **Pl
 A contact counts as confirmed when a paper QSL, LoTW or eQSL confirmation is marked on it. These are your own totals. The award sponsors decide what counts officially.
 
 ## Contacts by time of day
-**View > Reports > Contacts by time of day** shows how many contacts you made in each hour of the day. The hours run across. Under **Show**, choose **Hours by band**, **Hours by month** or **Hours by weekday** for the rows. Darker blue means more contacts.
+**Tools > Reports > Contacts by time of day** shows how many contacts you made in each hour of the day. The hours run across. Under **Show**, choose **Hours by band**, **Hours by month** or **Hours by weekday** for the rows. Darker blue means more contacts.
 
 - Narrow the count with the dates, band, mode, continent and country. **Phone (any)** takes SSB, USB, LSB, AM and FM together; **Data (any)** takes FT8, RTTY, PSK and the like.
 - **Home / portable** counts only contacts made from home, or only those made from a park or summit: **My POTA**, **My SOTA** or **My WWFF** holds a real reference.
@@ -777,7 +783,7 @@ The counts show when you were on the air and made contacts, not how good each ba
 DX spots show who is on the air now: DX cluster reports, POTA, SOTA and Tiles on the Air. This needs the internet.
 
 ## Showing the spots
-Choose **View > DX spots**:
+Choose **Tools > DX spots**:
 
 @Off | No spots.
 @In the New Contact block | The list takes the right half of the form.
@@ -1072,12 +1078,12 @@ Clear, evenly sent code is read nearly without mistakes. Weak signals, fading, i
 The decoder needs little work, and shows how much. It measures that when it opens and while it runs. If the computer falls behind, it first draws the picture less often. If sound is lost anyway, an orange line says so. Then close other programs, set the scope in Rig Control to slow, or untick **Decoder > Show the tones**.
 
 # Solar flux and band conditions
-**View > Solar flux & band conditions** shows the solar flux, the K and A index, sunspots, X-ray, solar wind and the geomagnetic field, with day and night conditions for the HF bands (Good, Fair, Poor) and VHF openings. The numbers come from N0NBH (hamqsl.com) and are refreshed every hour while the window is open, or now with **F5**.
+**Tools > Solar flux & band conditions** shows the solar flux, the K and A index, sunspots, X-ray, solar wind and the geomagnetic field, with day and night conditions for the HF bands (Good, Fair, Poor) and VHF openings. The numbers come from N0NBH (hamqsl.com) and are refreshed every hour while the window is open, or now with **F5**.
 
 A high solar flux (over 150) opens the upper HF bands; a K index over 4 means a disturbed field and poor conditions, especially on the high bands and at high latitudes.
 
 # Band plan
-**View > Band plan** draws the US amateur bands with what each licence class may do: Extra, General and Technician lanes, colored by mode (CW only; CW, RTTY and data; phone and image; all modes; the 60 m channels).
+**Tools > Band plan** draws the US amateur bands with what each licence class may do: Extra, General and Technician lanes, colored by mode (CW only; CW, RTTY and data; phone and image; all modes; the 60 m channels).
 
 - Choose **All HF bands**, **VHF / UHF**, or one band in **Show**. One band shows the callsigns of the spots.
 - **My licence** marks your class. The line at the top says whether the radio's frequency is inside your privileges.
@@ -1086,7 +1092,7 @@ A high solar flux (over 150) opens the upper HF bands; a K index over 4 means a 
 - The plan follows the FCC rules (Part 97). Check the rules for power limits and changes.
 
 # Who hears me
-**View > Who hears me** maps the stations that heard your callsign in the last hour (or 15 minutes, 6 or 24 hours, from the **Show** menu). The points are colored by band; click one for its report.
+**Tools > Who hears me** maps the stations that heard your callsign in the last hour (or 15 minutes, 6 or 24 hours, from the **Show** menu). The points are colored by band; click one for its report.
 
 @PSKReporter | Reception reports for FT8, FT4 and other digital modes. Checked every 5 minutes, as PSKReporter asks.
 @Reverse Beacon Network | CW, RTTY and FT8 skimmers. OpenLogBook logs in to the RBN with your callsign while the window is open, and the reports arrive as they happen. A skimmer is placed by its callsign lookup.
@@ -1226,6 +1232,16 @@ Everything is in the **data** folder beside openlogbook.exe. **File > Backup > O
 @config.db | Your settings, including the QRZ password and API key. These are **not encrypted**.
 @callbook.db | The offline callsign and park lists, which can be downloaded again
 
+## Opening another log
+A log is one file that ends in .db. To look at or use another one, such as a club's log or a copy from another computer:
+
+1. Choose **File > Open** and pick the file. OpenLogBook starts again with that log. Its name is at the end of the window title.
+2. Log, search and edit as usual. Everything goes into that log. Your settings stay the same.
+3. To go back, choose **File > Open my usual log**, or close OpenLogBook. It always starts with your usual log.
+
+Backups of another log go into a folder of their own, named after it, inside your backup folder. Another log cannot be opened while the **Network** menu shares your log. A log in ADIF format comes in with **File > Import ADIF file** instead.
+
+## Another computer
 To move OpenLogBook to another computer, see **Installing and updating**.
 
 ## What goes over the internet
@@ -1258,7 +1274,7 @@ Your log itself is only sent when you upload it to QRZ or eQSL.cc.
 @RETRY on the lamp | The connection dropped. OpenLogBook tries three times by itself.
 @RIG LOST on the lamp | It gave up. Check the cable and the radio, then click the lamp.
 @"WSJT-X / JTDX has the radio." | Turn off **Tools > WSJT-X / JTDX link** to use the radio here.
-@"Enter your QRZ Logbook API key" | Add the key in **Settings > QRZ / HamQTH**.
+@"Enter your QRZ Logbook API key" | Add the key in **Settings > Online Data**.
 @"No location known for this station." | Type a grid square, or update the offline data.
 @"The shutdown backup failed" | The backup drive may be unplugged or full. Press **No**, fix it, and close OpenLogBook again.
 @Server not reachable | The server is off or the network is down. You can go on logging new contacts.

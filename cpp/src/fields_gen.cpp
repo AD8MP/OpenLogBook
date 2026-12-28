@@ -151,6 +151,7 @@ const std::vector<std::pair<Str, Str>> DEFAULT_SETTINGS = {
     {"last_backup", ""},
     {"import_field_map", ""},
     {"color_scheme", "Standard"},
+    {"color_dark", "0"},
     {"dup_hours", "24"},
     {"dup_band", "1"},
     {"dup_mode", "1"},

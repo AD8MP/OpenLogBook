@@ -7,6 +7,7 @@
 #include "mapview.h"
 #include "qsl.h"
 #include "net.h"
+#include "gps.h"
 #include <shlwapi.h>
 #include <regex>
 #include <algorithm>
@@ -364,7 +365,7 @@ public:
         root.margin = S(8);
         root.col_weight(0, 1);
         root.row_weight(1, 1);
-        pages_ = make_pages(this, &root, 0, {"Station", "QRZ / HamQTH", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "WSJT-X",
+        pages_ = make_pages(this, &root, 0, {"Station", "Online Data", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "WSJT-X",
                                                  "Downloads", "Dups"});
         build_station(pages_.pages[0]);
         build_qrz(pages_.pages[1]);
@@ -400,6 +401,8 @@ public:
         return false;
     }
     LRESULT handle(UINT msg, WPARAM wp, LPARAM lp) override {
+        if (msg == WM_DEVICECHANGE && gps_)   // a GPS plugged in or out. Its COM port is there a moment later
+            after(1000, [this]() { if (!gps_busy_) ui::enable(gps_, !gps_port().empty()); });
         if (msg == WM_MEASUREITEM && ((MEASUREITEMSTRUCT*)lp)->CtlType == ODT_LISTBOX) {
             ((MEASUREITEMSTRUCT*)lp)->itemHeight = line_h(f_mono_big) + S(4);
             return TRUE;
@@ -408,12 +411,12 @@ public:
             auto* d = (DRAWITEMSTRUCT*)lp;
             if (d->itemID == (UINT)-1) return TRUE;
             bool sel = d->itemState & ODS_SELECTED;
-            FillRect(d->hDC, &d->rcItem, brush(sel ? RGB(0x1f, 0x5f, 0xae) : RGB(255, 255, 255)));
+            FillRect(d->hDC, &d->rcItem, brush(sel ? RGB(0x1f, 0x5f, 0xae) : theme.box));
             wchar_t buf[256];
             int n = (int)SendMessageW(lb_, LB_GETTEXT, d->itemID, (LPARAM)buf);
             bool skipped = d->itemID < tab_order_.size() && tab_skip_.count(tab_order_[d->itemID]);
             SetBkMode(d->hDC, TRANSPARENT);
-            SetTextColor(d->hDC, sel ? RGB(255, 255, 255) : skipped ? RGB(0x99, 0x99, 0x99) : RGB(0, 0, 0));
+            SetTextColor(d->hDC, sel ? RGB(255, 255, 255) : skipped ? RGB(0x99, 0x99, 0x99) : theme.text);
             HGDIOBJ of = SelectObject(d->hDC, f_mono_big);
             RECT r = d->rcItem;
             r.left += S(4);
@@ -428,7 +431,8 @@ private:
     Settings s_;
     StrVec tab_order_;
     std::set<Str> tab_skip_;
-    HWND lb_ = nullptr, tabset_ = nullptr, myqrz_ = nullptr;
+    HWND lb_ = nullptr, tabset_ = nullptr, myqrz_ = nullptr, gps_ = nullptr, gps_hint_ = nullptr;
+    bool gps_busy_ = false;
     std::vector<std::pair<Str, HWND>> carry_;
     StrVec carry_other_;
     Pages pages_;
@@ -473,7 +477,16 @@ private:
         sz->add(zp, 0, 2, edit_w(10), edit_h(), W_);
         row(p, 7, "My county", "my_cnty");
         row(p, 8, "My grid square", "my_gridsquare", false, 34, "e.g. FN31pr - used for distance/bearing");
-        row(p, 9, "Latitude, longitude", "station_latlon", false, 34, "e.g. 41.714981, -72.727245 (right-click your house in a map)");
+        add_label(this, p, 9, 0, "Latitude, longitude");
+        Grid* ll = p->add_grid(9, 1, EW, 1, 1, {0, S(4), 0, S(4)});
+        ll->col_weight(0, 1);
+        HWND le = edit(u::get(s_, "station_latlon"));
+        v_["station_latlon"] = le;
+        ll->add(le, 0, 0, edit_w(22), edit_h(), EW);
+        gps_ = button("From GPS", [this]() { from_gps(); });
+        ll->add(gps_, 0, 1, button_w("From GPS"), button_h(), W_, 1, 1, {S(6), 0, 0, 0});
+        gps_hint_ = hint(this, p, 9, 2, LATLON_HINT);
+        ui::enable(gps_, !gps_port().empty());
         row(p, 10, "My rig", "my_rig");
         row(p, 11, "My antenna", "my_antenna");
         row(p, 12, "Default power (W)", "tx_pwr");
@@ -484,6 +497,34 @@ private:
         auto_ = check("Look up callsigns automatically while typing", u::get(s_, "auto_lookup") == "1");
         p->add(auto_, 14, 1, text_w("Look up callsigns automatically while typing") + S(26), edit_h(), W_, 1, 1, {0, S(6), 0, S(6)});
         p->row_weight(15, 1);
+    }
+    // The position of a GPS receiver and its grid square. Nothing is stored until Save.
+    static constexpr const char* LATLON_HINT = "e.g. 41.714981, -72.727245 (right-click your house in a map)";
+    void from_gps() {
+        const Str port = gps_port();
+        if (port.empty()) { ui::enable(gps_, false); return; }
+        gps_busy_ = true;
+        ui::enable(gps_, false);
+        set_text(gps_hint_, "Reading the GPS. This can take a minute...");
+        HWND me = hwnd;
+        auto done = [this, me]() {
+            if (!IsWindow(me) || Window::from(me) != this) return false;   // Settings was closed meanwhile
+            gps_busy_ = false;
+            ui::enable(gps_, !gps_port().empty());
+            set_text(gps_hint_, LATLON_HINT);
+            return true;
+        };
+        run_bg<GpsFix>([port, me]() { return read_gps(port, [me]() { return !IsWindow(me); }); },
+            [this, done](GpsFix f) {
+                if (!done()) return;
+                set_text(v_["station_latlon"], u::fmt("%.6f, %.6f", f.lat, f.lon));
+                set_text(v_["my_gridsquare"], latlon_to_grid(f.lat, f.lon));
+                set_text(gps_hint_, u::fmt("From the GPS, with %d satellites. Press Save to keep it.", f.satellites));
+            },
+            [this, done](const Str& e) {
+                if (!done()) return;
+                warn(this, u::contains(e, "in use") ? e + ".\n\nClose the program that uses the GPS, such as a clock program or u-center, and try again." : e);
+            });
     }
     // My own name and address from QRZ.com (else the offline callbook). Nothing is stored until Save.
     void fill_station() {
@@ -832,6 +873,7 @@ private:
         HWND ud = CreateWindowExW(0, UPDOWN_CLASSW, L"", WS_CHILD | WS_VISIBLE | UDS_SETBUDDYINT | UDS_ARROWKEYS | UDS_NOTHOUSANDS,
                                   0, 0, 0, 0, hwnd, nullptr, hinst, nullptr);
         SendMessageW(ud, UDM_SETBUDDY, (WPARAM)keep, 0);
+        ui::night_control(ud);
         kf->add(ud, 0, 1, S(18), edit_h(), W_);
         SendMessageW(ud, UDM_SETRANGE32, 1, 500);
         SendMessageW(ud, UDM_SETPOS32, 0, (LPARAM)u::to_int(u::get(s_, "backup_keep", "20")).value_or(20));
@@ -880,8 +922,9 @@ private:
         p->row_weight(1, 1);
         HWND intro = label("Tab moves through the New Contact boxes from top to bottom (Shift+Tab goes back). Select a box and "
                            "move it, or mark it Skip so Tab passes over it (you can still click it). Keys: Alt+Up / Alt+Down "
-                           "move, Space toggles Skip. A saved New Contact layout goes left to right, row by row, and uses only the Skip marks.");
-        p->add(intro, 0, 0, S(600), line_h() * 4 + S(4), EW, 2, 1, {0, 0, 0, S(6)});
+                           "move, Space toggles Skip. A saved New Contact layout goes left to right, row by row, and uses only the Skip marks. "
+                           "Fields that are not on the default form are listed too, for the layouts that have them.");
+        p->add(intro, 0, 0, S(600), line_h() * 5 + S(4), EW, 2, 1, {0, 0, 0, S(6)});
         lb_ = make(L"LISTBOX", "", WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS,
                    WS_EX_CLIENTEDGE, f_mono_big);
         p->add(lb_, 1, 0, S(300), S(260), NSEW);
@@ -898,7 +941,7 @@ private:
         btn("Move down", [this]() { tab_move(1); });
         btn("Move to bottom", [this]() { tab_move(1000); });
         btn("Skip / Include", [this]() { tab_toggle(); }, S(10));
-        btn("Reset to default", [this]() { tab_order_ = app_->default_tab_order; tab_skip_.clear(); tab_fill(0); }, S(10));
+        btn("Reset to default", [this]() { tab_order_ = app_->tab_fields(); tab_skip_.clear(); tab_fill(0); }, S(10));
         Str t = "Also set Time On to the current time when Tab reaches it";
         tabset_ = check(t, u::get(s_, "tab_sets_time", "0") == "1");
         p->add(tabset_, 2, 0, text_w(t) + S(26), edit_h(), W_, 2, 1, {0, S(6), 0, 0});
@@ -910,8 +953,7 @@ private:
         SendMessageW(lb_, LB_RESETCONTENT, 0, 0);
         int n = 0;
         for (auto& k : tab_order_) {
-            auto it = App::FIELD_TITLES().find(k);
-            Str title = it != App::FIELD_TITLES().end() ? it->second : k;
+            const Str title = form_box_title(k);
             Str line = tab_skip_.count(k) ? "  --  " + title + "   (skipped)" : u::fmt("%3d.  ", ++n) + title;
             SendMessageW(lb_, LB_ADDSTRING, 0, (LPARAM)u::W(line).c_str());
         }
@@ -941,16 +983,15 @@ private:
     void build_carry(Grid* p) {
         p->col_weight(0, 1);
         HWND intro = label("Ticked fields keep the last contact's value after you log a QSO or press Clear; everything else is "
-                           "cleared. They are also filled from the last contact in the log when OpenLogBook starts. Name, QTH, State, "
-                           "Grid and other lookup fields are replaced when a callsign lookup finds a new value. Callsign is never "
-                           "carried. With a radio connected, Freq, Band and Mode always follow the radio. In Real-time mode "
-                           "Time On and Date always start blank.");
-        p->add(intro, 0, 0, S(600), line_h() * 5 + S(4), EW, 1, 1, {0, 0, 0, S(6)});
+                           "cleared. They are also filled from the last contact in the log when OpenLogBook starts. The date and time, "
+                           "what callsign lookups fill in, and the other station's park and summit are never carried, so they are "
+                           "not in this list. With a radio connected, Freq, Band and Mode always follow the radio.");
+        p->add(intro, 0, 0, S(600), line_h() * 4 + S(4), EW, 1, 1, {0, 0, 0, S(6)});
         Grid* g = p->add_grid(1, 0, N_ | W_);
         auto cur = app_->carry_fields();
         StrVec keys;
-        for (auto& k : app_->default_tab_order) if (k != "call") keys.push_back(k);
-        for (auto& k : app_->form_extras_shown()) keys.push_back(k);   // boxes a saved New Contact layout adds
+        for (auto& k : app_->default_tab_order) if (App::may_carry(k)) keys.push_back(k);
+        for (auto& k : app_->form_extras_shown()) if (App::may_carry(k)) keys.push_back(k);   // boxes a saved New Contact layout adds
         for (auto& k : cur) if (std::find(keys.begin(), keys.end(), k) == keys.end()) carry_other_.push_back(k);
         int per = ((int)keys.size() + 2) / 3;
         for (size_t i = 0; i < keys.size(); i++) {
@@ -1487,7 +1528,7 @@ private:
             if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
                 int i = (int)cd->nmcd.dwItemSpec;
                 if (i % 2) cd->clrTextBk = theme.odd;
-                if (i < (int)unknown_.size() && !unknown_[i].stored && choice_[unknown_[i].field].empty()) cd->clrText = RGB(0x88, 0x88, 0x88);
+                if (i < (int)unknown_.size() && !unknown_[i].stored && choice_[unknown_[i].field].empty()) cd->clrText = ink(RGB(0x88, 0x88, 0x88));
                 return CDRF_NEWFONT;
             }
         }

@@ -82,8 +82,8 @@ private:
         int i = cur();
         if (i < 0) return;
         static const std::map<Str, Str> about = {
-            {"qrz", "Name, address, grid and more from QRZ.com. Full details need a QRZ XML subscription. Account: Settings > QRZ / HamQTH."},
-            {"hamqth", "Name, address, grid and more from HamQTH.com, free with a HamQTH account. Account: Settings > QRZ / HamQTH."},
+            {"qrz", "Name, address, grid and more from QRZ.com. Full details need a QRZ XML subscription. Account: Settings > Online Data."},
+            {"hamqth", "Name, address, grid and more from HamQTH.com, free with a HamQTH account. Account: Settings > Online Data."},
             {"callbook", "Names and addresses of USA and Canada stations, from the FCC and ISED lists on this computer. Works offline."},
             {"log", "Name, town, state, grid and so on from your own earlier contacts with the station. Works offline."},
             {"cty", "Country, DXCC number, zones and continent from the callsign prefix. Works offline."}};

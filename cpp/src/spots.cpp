@@ -333,7 +333,7 @@ public:
         if (g_live == this) {
             g_live = nullptr;
             if (MapWindow* mw = app_->spot_map) {
-                mw->update_points(g_map_points, "The DX spotter is off, so this map is not updating. Turn it on in View > DX spots.", true);
+                mw->update_points(g_map_points, "The DX spotter is off, so this map is not updating. Turn it on in Tools > DX spots.", true);
                 mw->set_title("OpenLogBook - DX spot map (not updating)");
             }
         }
@@ -735,7 +735,7 @@ void open_spot_map(App* app) {
         mw->on_pick = [app](int i) { if (i >= 0 && i < (int)g_map_spots.size()) app->use_spot(g_map_spots[(size_t)i]); };
         mw->on_gone = [app]() { app->spot_map = nullptr; };
         if (g_live) g_live->feed_map();
-        else mw->update_points({}, "The DX spotter is off. Turn it on in View > DX spots.");
+        else mw->update_points({}, "The DX spotter is off. Turn it on in Tools > DX spots.");
     }
     app->spot_map->raise();
 }

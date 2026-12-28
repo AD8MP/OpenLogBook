@@ -94,6 +94,12 @@ public:
     std::pair<StrVec, std::set<Str>> tab_order();
     void apply_tab_order();
     std::set<Str> carry_fields();
+    static bool may_carry(const Str& k);
+    StrVec tab_fields();
+    Str backup_folder();
+    static Str usual_log();
+    bool other_log();
+    void open_log(Str path = "");
     StrVec default_tab_order;
     // View > New Contact layout (formlayout.cpp has the window)
     std::vector<struct FormLayout> form_layouts();
@@ -142,6 +148,7 @@ private:
     HWND search_, filter_, status_, rig_lbl_, utc_lbl_, net_lbl_ = nullptr;
     int net_timer_ = 0;
     bool restart_ = false;
+    Str open_next_;
     void start_server(bool quiet);
     void want_off();
     void log_changed_elsewhere();

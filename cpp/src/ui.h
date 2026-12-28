@@ -25,10 +25,28 @@ int line_h(HFONT f = nullptr);       // text line height
 COLORREF hex(const Str& s);
 COLORREF mix(COLORREF a, COLORREF b, double t);
 HBRUSH brush(COLORREF c);            // cached solid brushes
-struct Theme { Str name; COLORREF bg, acc, dark, light, btn, odd, head; };
+struct Theme {
+    Str name;
+    COLORREF bg, acc, dark, light, btn, odd, head, text, box;   // box: behind what is typed or listed
+    bool night = false;                                         // the dark version of the scheme
+};
 extern Theme theme;
 const std::vector<std::pair<Str, std::pair<Str, Str>>>& color_schemes();
-void set_theme(const Str& name);     // recolours every open window
+void set_theme(const Str& name, bool night = false);     // recolours every open window
+COLORREF ink(COLORREF c);            // a text or line color chosen for the light version, for the present one
+COLORREF paper(COLORREF c);          // the same for a pale background
+struct DayColors {                   // while this exists, colors are those of the light version (for what is printed)
+    bool was = theme.night;
+    DayColors(bool on = true) { if (on) theme.night = false; }
+    ~DayColors() { theme.night = was; }
+};
+void rich_paper(HWND h, COLORREF day);   // the background of a rich text box
+// night.cpp: the dark version of what Windows draws
+void night_menus(bool on);
+void night_title(HWND h);
+void night_control(HWND h);
+void night_group(HWND h, HDC dc);
+bool night_message(HWND h, UINT m, WPARAM wp, LPARAM lp, LRESULT& out);
 RECT usable_area(HWND h);            // the screen a window is on, less the taskbar (also an auto-hiding one)
 
 // ---------- threads ----------
@@ -128,6 +146,7 @@ public:
     std::function<bool()> on_close;     // return false to keep the window open
     std::function<void()> on_enter;     // Enter in a dialog (IDOK)
     std::function<void()> on_destroy;
+    std::function<void()> on_theme;     // the colors changed: write colored text again
     Grid root;
     HWND hwnd = nullptr;
     int result = 0;
