@@ -123,3 +123,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.87.0 | 2026-12-28 | Feature | View > New Contact layout: turn boxes off and on, move them and change their width in a window of its own, with any field of the log. Layouts are saved by name, each for New Contact alone and beside the DX spots, and the default can always be chosen again |
 | 1.88.0 | 2026-12-28 | Feature | The weather has relative humidity, and is always in two rows: temperature, humidity and clouds, then the wind and its gusts. The DX spots beside New Contact start one row lower |
 | 1.88.1 | 2026-12-28 | Change | In a maximized window the weather is to the right of the clocks. The output power meter is off the main window, and Peak this QSO is next to SWR |
+| 1.88.2 | 2026-12-28 | Change | Help > Contact the Creator: a word from the author, and where to write about a radio that gives trouble |

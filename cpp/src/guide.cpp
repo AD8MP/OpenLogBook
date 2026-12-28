@@ -188,6 +188,16 @@ public:
         SendMessageW(list_, LB_SETTOPINDEX, 0, 0);   // start at the top, group heading included
         SetFocus(list_);
     }
+    void go(const Str& title) {   // to a topic, with its group open
+        for (size_t i = 0; i < topics_.size(); i++) {
+            if (topics_[i].group || topics_[i].title != title) continue;
+            if (!wanted().empty()) { ui::set_text(find_, ""); search(); }
+            cur_ = (int)i;
+            open_.insert(group_of(i));
+            fill();
+            return;
+        }
+    }
     void search() {
         shut_.clear();
         if (wanted().empty() && searched_ && cur_ >= 0) open_.insert(group_of((size_t)cur_));   // the topic found stays in view
@@ -384,8 +394,11 @@ private:
 };
 }  // namespace
 
-void open_guide() {
-    if (!g_guide) { g_guide = new GuideWindow(); return; }
-    if (IsIconic(g_guide->hwnd)) ShowWindow(g_guide->hwnd, SW_RESTORE);
-    SetForegroundWindow(g_guide->hwnd);
+void open_guide(const Str& topic) {
+    if (!g_guide) g_guide = new GuideWindow();
+    else {
+        if (IsIconic(g_guide->hwnd)) ShowWindow(g_guide->hwnd, SW_RESTORE);
+        SetForegroundWindow(g_guide->hwnd);
+    }
+    if (!topic.empty()) g_guide->go(topic);
 }

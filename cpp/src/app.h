@@ -356,7 +356,7 @@ void open_sota_export(App* app);
 void open_stats(App* app);
 void open_qsl_card(App* app, std::vector<long long> ids);   // qsl.cpp
 void open_spot_dialog(App* app, const std::vector<long long>& ids);   // spotpost.cpp
-void open_guide();                                          // guide.cpp
+void open_guide(const Str& topic = "");                    // guide.cpp; at a topic, by its title
 void open_grid_update(App* app);
 void fit_window(ui::Window* w);     // grow it (never shrink) so that everything in its root grid fits, then centre it on its owner
 void open_wwff_export(App* app);

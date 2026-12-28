@@ -1329,3 +1329,10 @@ In Voice Key, check **To the radio** and **Volume to the radio**. On an Icom, th
 @Spot | A report that a station is on the air now.
 @UTC | World time, used in all logs. Some call it Zulu time.
 
+# Contact the Creator
+Thank you for trying OpenLogBook. This program was created out of a desire to have a logging program that fit the way I logged my contacts and used that information, and as a way of furthering my enjoyment of the hobby.
+
+I have not tested this program on all the radios available on the market, so if you are having issues with your specific radio please reach out to me at dmpete316 at gmail dot com.
+
+73
+David Peterson AD8MP
