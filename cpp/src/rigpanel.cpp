@@ -1385,10 +1385,11 @@ private:
         float cw = S(27) * 1.0f, dot = S(11) * 1.0f, x = (float)S(10);
         for (size_t i = 0; i < hz.size(); i++) {
             int k = (int)(hz.size() - 1 - i);
-            draw_text(g, hz.substr(i, 1), big, ink, RectF(x - S(6), (REAL)S(6), cw + S(12), (REAL)S(56)), StringAlignmentCenter);
+            // wide boxes: a digit that does not fit is left out, and under Wine another, wider font stands in for Consolas
+            draw_text(g, hz.substr(i, 1), big, ink, RectF(x - S(40), (REAL)-S(6), cw + S(80), (REAL)S(80)), StringAlignmentCenter);
             digits_.push_back({RectF(x, 0, cw, (REAL)h), k});
             x += cw;
-            if (k == 6 || k == 3) { draw_text(g, ".", big, ink, RectF(x - S(10), (REAL)S(6), dot + S(20), (REAL)S(56)), StringAlignmentCenter); x += dot; }
+            if (k == 6 || k == 3) { draw_text(g, ".", big, ink, RectF(x - S(40), (REAL)-S(6), dot + S(80), (REAL)S(80)), StringAlignmentCenter); x += dot; }
         }
         draw_text(g, "MHz", small, ink, RectF(x + S(4), (REAL)S(30), (REAL)S(50), (REAL)S(26)));
         Str line = !connected_ ? "Not connected" : cur_mode_ + (cur_filter_ > 0 ? "   FIL" + std::to_string(cur_filter_) : "") + (other_ > 0 ? u::fmt("   Other VFO %.6f", other_) : "");

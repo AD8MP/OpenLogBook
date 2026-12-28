@@ -126,3 +126,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.88.2 | 2026-12-28 | Change | Help > Contact the Creator: a word from the author, and where to write about a radio that gives trouble |
 | 1.89.0 | 2026-12-28 | Feature | Voice Key: the Digital box next to Pause chooses whether the radio changes from USB to USB-D, or LSB to LSB-D, while it transmits |
 | 1.90.0 | 2026-12-28 | Feature | Rig Control has the bands, modes and choices of the radio chosen in Settings, and opens again when another one is chosen. The radios in Settings are in alphabetical order by make, then model |
+| 1.90.1 | 2026-12-28 | Fix | On Linux, Rig Control shows the digits of the frequency |
