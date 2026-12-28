@@ -9,6 +9,8 @@ A free amateur radio logbook for Windows and Linux. It looks up callsigns as you
 2. Start OpenLogBook from the Start menu or the desktop.
 3. Enter your callsign and grid square in **Settings**, then choose **Data > Update ALL offline data**.
 
+**OpenLogBook-Setup-x.y.z.zip** holds the same installer and **Start Here.htm**, the first steps with pictures, to read in your web browser.
+
 Without installing: unzip **OpenLogBook-Windows.zip** into a folder of your own, not `Program Files`, and run `openlogbook.exe`.
 
 Press **F1** for the User's Guide.

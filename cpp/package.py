@@ -1,21 +1,25 @@
 # python package.py <repository folder> <output folder>: makes the Windows zip and the Linux tar.gz, copies the installer (cpp/installer/build.bat makes it),
+# puts the installer and Start Here.htm (starthere.py makes it from the User's Guide) together in a zip,
 # and in <output folder>/contests one zip for each contest module and one with all the state QSO parties, for the release contest-modules
-import sys,os,zipfile,tarfile,io,time
+import sys,os,zipfile,tarfile,io,time,re
+import starthere
 R,O=sys.argv[1:3]; os.makedirs(O,exist_ok=True)
 rd=lambda p:open(os.path.join(R,p),'rb').read()
 lf=lambda b:b.replace(b'\r\n',b'\n'); crlf=lambda b:lf(b).replace(b'\n',b'\r\n')
+ver=re.search(r'FileVersion", "([^"]+)"',rd('cpp/res/openlogbook.rc').decode()).group(1); start=('Start Here.htm',starthere.page(R,ver))
 common=[('openlogbook.exe',rd('openlogbook.exe')),('libsqlite3-0.dll',rd('libsqlite3-0.dll'))]
 if os.path.exists(R+'/cpp/res/README-Windows.txt'):
     with zipfile.ZipFile(O+'/OpenLogBook-Windows.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
-        for n,b in common+[('README.txt',crlf(rd('cpp/res/README-Windows.txt'))),('LICENSE.txt',crlf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',crlf(rd('THIRD-PARTY-NOTICES.txt')))]: z.writestr('OpenLogBook/'+n,b)
+        for n,b in common+[start,('README.txt',crlf(rd('cpp/res/README-Windows.txt'))),('LICENSE.txt',crlf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',crlf(rd('THIRD-PARTY-NOTICES.txt')))]: z.writestr('OpenLogBook/'+n,b)
 with tarfile.open(O+'/OpenLogBook-Linux.tar.gz','w:gz') as t:
     fs=common+[('openlogbook.sh',lf(rd('linux/openlogbook.sh'))),('openlogbook.png',rd('linux/openlogbook.png')),('LICENSE.txt',lf(rd('LICENSE'))),('THIRD-PARTY-NOTICES.txt',lf(rd('THIRD-PARTY-NOTICES.txt')))]
     if os.path.exists(R+'/linux/README.txt'): fs.append(('README.txt',lf(rd('linux/README.txt'))))
     for n,b in fs:
         i=tarfile.TarInfo('OpenLogBook/'+n); i.size=len(b); i.mtime=int(time.time()); i.mode=0o755 if n.endswith('.sh') else 0o644; t.addfile(i,io.BytesIO(b))
-import re
-ver=re.search(r'FileVersion", "([^"]+)"',rd('cpp/res/openlogbook.rc').decode()).group(1); setup=f'OpenLogBook-Setup-{ver}.exe'
+setup=f'OpenLogBook-Setup-{ver}.exe'
 open(O+'/'+setup,'wb').write(rd(setup))   # stops here if it was not built for this version
+with zipfile.ZipFile(O+'/'+setup[:-4]+'.zip','w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+    for n,b in [(setup,rd(setup)),start]: z.writestr(n,b)
 os.makedirs(O+'/contests',exist_ok=True); parties=[]
 for n in sorted(os.listdir(R+'/contest')) if os.path.isdir(R+'/contest') else []:
     if not n.endswith('.dll'): continue
