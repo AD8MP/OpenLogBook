@@ -30,7 +30,7 @@ public:
     Str kind, model;
     int max_power = 100;
     std::vector<RigItem> items;
-    StrVec modes;                                 // what the mode box offers
+    StrVec modes, bands;                          // what the mode and band boxes offer
     bool scope = false;                           // sends its spectrum scope
     int mem_lo = 0, mem_hi = 0, mem_groups = 0;   // 0, 0: no memories known
     bool mem_write = false;
@@ -72,6 +72,7 @@ public:
 private:
     Str memfmt_;
     void add(const Str& table);
+    void limit();                                 // to what the model has
     Str bytes(const Str& hex) const;
 };
 Str rig_hex(const Str& bytes);

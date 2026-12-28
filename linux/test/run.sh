@@ -38,6 +38,8 @@ click 160 105; xdotool type VE3RAC; xdotool key Tab; sleep 2; click 488 490 4; x
 click 64 168; xdotool key ctrl+a; xdotool type 7.074; xdotool key Return; sleep 3; shot 9-tuned
 touch /tmp/tx; sleep 4; shot 18-tx; rm /tmp/tx; sleep 2   # SWR and the peak
 xdotool mousemove --sync 900 18 click --repeat 2 --delay 80 1; sleep 4; shot 19-maximized; wins; xdotool click --repeat 2 --delay 80 1; sleep 3; shot 19-restored; xdotool windowactivate --sync "$main"
+click 608 587 9; wins; shot 20-rig; touch /tmp/nofilter; sleep 6; shot 20-rig-nofilter; rm /tmp/nofilter   # Rig Control, and with a radio that names no filter
+r=$(xdotool search --onlyvisible --name '^Rig Control - ' | tail -1); [ -n "$r" ] && xdotool windowactivate --sync "$r" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; sleep 1
 xdotool key F1; sleep 4; shot 10-guide
 xdotool key shift+Tab; xdotool type 'yellow line'; sleep 3; shot 10-guide-map   # a topic with a picture
 xdotool key Escape; sleep 1

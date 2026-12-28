@@ -7,6 +7,7 @@
 #include "mapview.h"
 #include "qsl.h"
 #include "net.h"
+#include <shlwapi.h>
 #include <regex>
 #include <algorithm>
 #include <cmath>
@@ -569,6 +570,7 @@ private:
         if (u::get(s_, "cat_model").empty()) s_["cat_model"] = "Icom IC-7300MKII";
         StrVec radios;
         for (auto& r : RADIOS) radios.push_back(r.name);
+        std::sort(radios.begin(), radios.end(), [](const Str& a, const Str& b) { return StrCmpLogicalW(u::W(a).c_str(), u::W(b).c_str()) < 0; });   // by make, then model; 706 before 7000
         HWND mc = combo(radios, false, u::get(s_, "cat_model"), [this]() { model_changed(true); });
         v_["cat_model"] = mc;
         f->add(mc, 0, 1, edit_w(44) + S(18), edit_h(), W_, 2);

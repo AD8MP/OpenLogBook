@@ -878,7 +878,7 @@ OpenLogBook can log the contacts you make in WSJT-X or JTDX, with the lookup det
 - To control the radio from OpenLogBook again, turn off **Tools > WSJT-X / JTDX link**. It reconnects by itself with your Rig control settings. Close WSJT-X first if it uses the same COM port.
 
 # Rig Control
-The **Rig Control** button, next to **Tune rig**, opens a window that shows what the connected radio tells and lets you change what it accepts. It works with every radio in the list, and with flrig and rigctld. When it opens it asks the radio about each command its make uses, and shows only what the radio answers: an older radio shows less than a new one.
+The **Rig Control** button, next to **Tune rig**, opens a window that shows what the connected radio tells and lets you change what it accepts. It works with every radio in the list, and with flrig and rigctld. It has the bands, modes and choices of the radio you chose in **Settings > Rig control**. When it opens it also asks the radio about each command its make uses, and shows only what the radio answers: an older radio shows less than a new one. When you choose another radio while it is open, it opens again for that one.
 ## Frequency, band and mode
 - Turn the mouse wheel over a digit of the frequency to change that digit. A click on the upper half of a digit raises it, on the lower half lowers it.
 - **Radio > Type a frequency** takes MHz or kHz.

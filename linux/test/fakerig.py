@@ -17,7 +17,8 @@ while True:
         if to != 0xB6: continue
         c = p[0]; r = b"\xfa"
         if c == 3: r = b"\x03" + bcd(freq, 5)[::-1]
-        elif c == 4: r = bytes([4, mode, 1])
+        elif c == 4: r = bytes([4, mode]) + (b"" if os.path.exists("/tmp/nofilter") else b"\x01")
+        elif p in (b"\x16\x02", b"\x11"): r = p + (b"\x01" if c == 0x16 else b"\x20")   # preamp 1, attenuator 20 dB
         elif c == 5: freq = int(p[1:6][::-1].hex()); r = b"\xfb"
         elif c == 6: mode = p[1]; r = b"\xfb"
         elif p[:2] == b"\x1a\x06": r = (b"\x1a\x06\x01\x01" if len(p) == 2 else b"\xfb")

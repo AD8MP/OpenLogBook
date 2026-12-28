@@ -368,7 +368,7 @@ void RigCommands::add(const Str& table) {
             sc = u::contains(m, "7760") ? "0=Off,6=6 dB,12=12 dB,18=18 dB,24=24 dB,30=30 dB,36=36 dB,45=45 dB"
                : u::contains(m, "785") || u::contains(m, "7800") ? "0=Off,3=3 dB,6=6 dB,9=9 dB,12=12 dB,15=15 dB,18=18 dB,21=21 dB"
                : u::contains(m, "7610") || u::contains(m, "7600") || u::contains(m, "7700") || u::contains(m, "7410") || u::contains(m, "PROIII") ? "0=Off,6=6 dB,12=12 dB,18=18 dB"
-               : u::contains(m, "756PRO") ? "0=Off,6=6 dB,12=12 dB,18=18 dB,20=20 dB" : u::contains(m, "7000") ? "0=Off,12=12 dB" : u::contains(m, "9700") ? "0=Off,10=10 dB"
+               : u::contains(m, "756PRO") ? "0=Off,6=6 dB,12=12 dB,18=18 dB,20=20 dB" : u::contains(m, "IC-7000") ? "0=Off,12=12 dB" : u::contains(m, "9700") ? "0=Off,10=10 dB"
                : u::contains(m, "R8600") || u::contains(m, "R9000") ? "0=Off,10=10 dB,20=20 dB,30=30 dB" : "0=Off,20=20 dB";
         } else if (sc == "STEP") {
             sc = u::contains(model, "7300") ? "0=Off (1 or 10 Hz),1=0.1 kHz,2=1 kHz,3=5 kHz,4=9 kHz,5=10 kHz,6=12.5 kHz,7=20 kHz,8=25 kHz" : "num";
@@ -385,6 +385,88 @@ Str RigCommands::bytes(const Str& hex) const {
     if (h.size() % 2) throw CatError("write whole bytes, two characters each");
     for (size_t i = 0; i < h.size(); i += 2) out += (char)strtol(h.substr(i, 2).c_str(), nullptr, 16);
     return out;
+}
+// What each radio of the list has: modes, bands, preamps, attenuator steps, antennas (from Hamlib, https://hamlib.github.io, checked by hand).
+// modes: C CW, c CW-R, A AM, F FM, T RTTY, t RTTY-R, D the data modes, d only LSB-D and USB-D, W WFM, P PSK, V DV, G DD, S synchronous AM, X the
+// digital ones of the R8600, 4 C4FM. bands: H 160 to 10 m, h 80 to 10 m, 1 only 10 m, 6 6 m, 2 2 m, 7 70 cm, 3 23 cm, 5 13 and 6 cm.
+// pre: 1 = one preamp, 0 = as the list of the make has it. att: -1 as the list has it. ants: -1 as it is, 0 none. no: K the computer cannot send CW, U no tuner.
+struct Limits { const char *radio, *modes, *bands; int pre, att, ants; const char* no; };
+static const Limits LIMITS[] = {
+    {"Icom IC-7300MKII", "CcAFTtD", "H6", 2, -1, -1, ""}, {"Icom IC-7300", "CcAFTtD", "H6", 2, -1, -1, ""}, {"Icom IC-705", "CcAFTtDWV", "H627", 2, -1, -1, ""},
+    {"Icom IC-7610", "CcAFTtDP", "H6", 2, -1, -1, ""}, {"Icom IC-7760", "CcAFTtDP", "H6", 2, -1, -1, ""}, {"Icom IC-7851 / IC-7850", "CcAFTtDP", "H6", 2, -1, -1, ""},
+    {"Icom IC-7800", "CcAFTtDP", "H6", 2, -1, -1, ""}, {"Icom IC-7700", "CcAFTtDP", "H6", 2, -1, -1, ""}, {"Icom IC-7600", "CcAFTtDP", "H6", 2, -1, -1, ""},
+    {"Icom IC-7410", "CcAFTtD", "H6", 2, -1, -1, ""}, {"Icom IC-7200", "CcATtd", "H6", 1, -1, -1, ""}, {"Icom IC-7100", "CcAFTtDWV", "H627", 2, -1, -1, ""},
+    {"Icom IC-7000", "CcAFTtDW", "H627", 1, -1, -1, ""}, {"Icom IC-9700", "CcAFTtDVG", "273", 2, -1, -1, "U"}, {"Icom IC-905", "CcAFTtDWV", "2735", 2, -1, -1, "U"},
+    {"Icom IC-9100", "CcAFTtDV", "H6273", 2, -1, -1, ""}, {"Icom IC-910H", "CF", "273", 1, -1, -1, "KU"}, {"Icom IC-746PRO / IC-7400", "CcAFTtD", "H62", 2, -1, -1, "K"},
+    {"Icom IC-746", "CcAFTt", "H62", 2, -1, -1, "K"}, {"Icom IC-756PROIII", "CcAFTtD", "H6", 2, -1, -1, "K"}, {"Icom IC-756PROII", "CcAFTtD", "H6", 2, -1, -1, "K"},
+    {"Icom IC-756PRO", "CcAFTtD", "H6", 2, -1, -1, "K"}, {"Icom IC-756", "CcAFTt", "H6", 2, -1, -1, "K"}, {"Icom IC-718", "CcATt", "H", 1, -1, -1, "KU"},
+    {"Icom IC-703 / IC-703Plus", "CcAFTt", "H6", 2, -1, -1, "K"}, {"Icom IC-706MKIIG", "CAFTW", "H627", 1, -1, -1, "KU"}, {"Icom IC-706MKII", "CAFTW", "H62", 1, -1, -1, "KU"},
+    {"Icom IC-706", "CAFTW", "H62", 1, -1, -1, "KU"}, {"Icom IC-775", "CAFT", "H", 2, -1, -1, "KU"}, {"Icom IC-781", "CAFT", "H", 2, -1, -1, "KU"},
+    {"Icom IC-765", "CAFT", "H", 2, -1, -1, "KU"}, {"Icom IC-761", "CAFT", "H", 2, -1, -1, "KU"}, {"Icom IC-751A", "CAFT", "H", 2, -1, -1, "KU"},
+    {"Icom IC-738", "CAF", "H", 2, -1, -1, "KU"}, {"Icom IC-737", "CAF", "H", 2, -1, -1, "KU"}, {"Icom IC-736", "CAF", "H6", 2, -1, -1, "KU"},
+    {"Icom IC-735", "CAF", "H", 2, -1, -1, "KU"}, {"Icom IC-729", "CAF", "H6", 2, -1, -1, "KU"}, {"Icom IC-728", "CAF", "H", 2, -1, -1, "KU"},
+    {"Icom IC-726", "CAF", "H6", 2, -1, -1, "KU"}, {"Icom IC-725", "CAF", "H", 2, -1, -1, "KU"}, {"Icom IC-707", "CAF", "H", 2, -1, -1, "KU"},
+    {"Icom IC-821H", "CF", "27", 2, -1, -1, "KU"}, {"Icom IC-820H", "CF", "27", 2, -1, -1, "KU"}, {"Icom IC-970", "CF", "273", 2, -1, -1, "KU"},
+    {"Icom IC-275", "CF", "2", 2, -1, -1, "KU"}, {"Icom IC-475", "CF", "7", 2, -1, -1, "KU"}, {"Icom IC-575", "CAF", "16", 2, -1, -1, "KU"},
+    {"Icom IC-R8600 (receiver)", "CcAFTtWSXV", "H6273", 1, -1, -1, ""}, {"Icom IC-R75 (receiver)", "CcAFTtS", "H6", 2, -1, -1, ""},
+    {"Icom IC-R9000 (receiver)", "CAFTW", "H6273", 2, -1, -1, ""}, {"Icom IC-R7100 (receiver)", "AFW", "16273", 2, -1, -1, ""}, {"Icom IC-R7000 (receiver)", "AFW", "16273", 2, -1, -1, ""},
+    {"Xiegu G90 (CI-V)", "CcAFTtd", "H", 1, -1, -1, "K"}, {"Xiegu X6100 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"}, {"Xiegu X6200 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"},
+    {"Xiegu X5105 (CI-V)", "CcAFTtdW", "H6", 1, -1, -1, "K"},
+    {"Kenwood TS-890S", "CcAFTt", "H6", 0, -1, -1, ""}, {"Kenwood TS-990S", "CcAFTt", "H6", 0, -1, 4, ""}, {"Kenwood TS-590SG", "CcAFTt", "H6", 1, -1, -1, ""},
+    {"Kenwood TS-590S", "CcAFTt", "H6", 1, -1, -1, ""}, {"Kenwood TS-480", "CcAFTt", "H6", 1, -1, -1, ""}, {"Kenwood TS-2000", "CcAFTt", "H6273", 1, -1, -1, ""},
+    {"Kenwood TS-870S", "CcAFTt", "H", 1, 18, -1, ""}, {"Kenwood TS-570", "CcAFTt", "H6", 1, -1, -1, ""},
+    {"Kenwood TS-50 / TS-450 / TS-690 / TS-850 / TS-950", "CcAFTt", "H6", 1, -1, -1, "K"},
+    {"Elecraft K4", "CcAFTt", "H6", 3, 15, 4, ""}, {"Elecraft K3 / K3S", "CcAFTt", "H6", 2, 15, -1, ""}, {"Elecraft KX3", "CcAFTt", "H62", 1, -1, -1, ""},
+    {"Elecraft KX2", "CcAFTt", "h", 1, -1, 0, ""}, {"Elecraft K2", "CcTt", "H", 1, -1, -1, ""},
+    {"FlexRadio (SmartSDR CAT)", "CcAFTt", "H62", 0, -1, -1, "U"}, {"QRP Labs QDX / QMX / QCX-mini", "CcATt", "H6", 0, -1, 0, "U"}, {"Lab599 Discovery TX-500", "CcAFTt", "H6", 1, -1, 0, "U"},
+    {"Expert Electronics SunSDR (ExpertSDR CAT)", "CcAFTt", "H62", 0, -1, -1, ""}, {"Apache ANAN / Thetis / PowerSDR (CAT)", "CcAFTt", "H62", 0, -1, -1, ""},
+    {"Yaesu FTDX101D / FTDX101MP", "CcAFTtDP", "H6", 0, -1, 3, ""}, {"Yaesu FTDX10", "CcAFTtDP", "H6", 0, -1, 0, ""}, {"Yaesu FT-710", "CcAFTtDP", "H6", 0, -1, 0, ""},
+    {"Yaesu FT-991 / FT-991A", "CcAFTtD4", "H627", 0, 12, 0, ""}, {"Yaesu FT-891", "CcAFTtd", "H6", 1, 12, 0, ""}, {"Yaesu FTDX3000", "CcAFTtD", "H6", 0, -1, 3, ""},
+    {"Yaesu FTDX1200", "CcAFTtD", "H6", 0, -1, 2, ""}, {"Yaesu FTDX5000", "CcAFTtD", "H6", 0, -1, 4, ""}, {"Yaesu FT-950", "CcAFTtD", "H6", 0, -1, 2, ""},
+    {"Yaesu FT-2000", "CcAFTtD", "H6", 0, -1, 2, ""}, {"Yaesu FT-450 / FT-450D", "CcAFTtD", "H6", 1, 20, 0, ""},
+    {"Yaesu FT-817 / FT-817ND / FT-818", "", "H627", 0, -1, -1, ""}, {"Yaesu FT-857 / FT-857D", "", "H627", 0, -1, -1, ""}, {"Yaesu FT-897 / FT-897D", "", "H627", 0, -1, -1, ""}};
+void RigCommands::limit() {
+    bands = {"160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "2m", "70cm", "23cm"};   // flrig, rigctld and the generic ones
+    const Limits* l = nullptr;
+    for (auto& x : LIMITS) if (model == x.radio) l = &x;
+    if (!l) return;
+    auto has = [](const char* s, char c) { return strchr(s, c) != nullptr; };
+    StrVec b;
+    for (auto& [name, c] : std::vector<std::pair<Str, const char*>>{{"160m", "H"}, {"80m", "Hh"}, {"60m", "Hh"}, {"40m", "Hh"}, {"30m", "Hh"}, {"20m", "Hh"}, {"17m", "Hh"}, {"15m", "Hh"},
+             {"12m", "Hh"}, {"10m", "Hh1"}, {"6m", "6"}, {"2m", "2"}, {"70cm", "7"}, {"23cm", "3"}, {"13cm", "5"}, {"6cm", "5"}})
+        for (const char* p = c; *p; p++) if (has(l->bands, *p)) { b.push_back(name); break; }
+    bands = b;
+    if (*l->modes) {
+        modes = {"LSB", "USB"};
+        for (auto& [c, list] : std::vector<std::pair<char, StrVec>>{{'C', {"CW"}}, {'c', {"CW-R"}}, {'A', {"AM"}}, {'S', {"S-AM"}}, {'F', {"FM"}}, {'W', {"WFM"}}, {'T', {"RTTY"}}, {'t', {"RTTY-R"}},
+                 {'d', {"LSB-D", "USB-D"}}, {'D', kind == "icom" ? StrVec{"LSB-D", "USB-D", "AM-D", "FM-D"} : StrVec{"LSB-D", "USB-D", "FM-D"}},
+                 {'P', kind == "icom" ? StrVec{"PSK", "PSK-R"} : StrVec{"PSK"}}, {'4', {"C4FM"}}, {'V', {"DV"}}, {'G', {"DD"}}, {'X', {"P25", "dPMR", "NXDN-VN", "NXDN-N", "DCR"}}})
+            if (has(l->modes, c)) modes.insert(modes.end(), list.begin(), list.end());
+    }
+    std::vector<RigItem> keep;
+    for (auto& it : items) {
+        if (it.tab == "R" && it.name == "Preamp" && l->pre) {
+            if (l->pre == 1) it.choices = {{0, kind == "yaesu" ? "IPO" : "Off"}, {1, "On"}};
+            else if (kind == "kenwood") { it.choices.clear(); for (int i = 0; i <= l->pre; i++) it.choices.push_back({i, i ? "Preamp " + std::to_string(i) : Str("Off")}); }
+            it.hi = it.choices.back().first;
+        }
+        if (it.tab == "R" && it.name == "Attenuator" && l->att > 0) {
+            if (kind == "yaesu") it.choices = {{0, "Off"}, {1, std::to_string(l->att) + " dB"}};
+            else if (l->att == 18) it.choices = {{0, "Off"}, {1, "6 dB"}, {2, "12 dB"}, {3, "18 dB"}};
+            else it.choices = {{0, "Off"}, {5, "5 dB"}, {10, "10 dB"}, {15, "15 dB"}};
+            it.hi = it.choices.back().first;
+        }
+        if (it.tab == "R" && it.name == "Antenna" && l->ants >= 0) {
+            if (!l->ants) continue;
+            it.choices.clear();
+            for (int i = 1; i <= l->ants; i++) it.choices.push_back({i, "Antenna " + std::to_string(i)});
+            it.hi = l->ants;
+        }
+        keep.push_back(it);
+    }
+    items = keep;
+    if (has(l->no, 'K')) has_cw = false;
+    if (has(l->no, 'U')) has_tune = false;
 }
 RigCommands::RigCommands(const Str& m, const Str& k, int mp) : kind(k), model(m), max_power(mp > 0 ? mp : 100) {
     bool rx = u::contains(m, "(receiver)");
@@ -426,8 +508,6 @@ RigCommands::RigCommands(const Str& m, const Str& k, int mp) : kind(k), model(m)
         } else if (d) menu(d->menu);
         if (d) { memfmt_ = d->memfmt; mem_lo = d->mem_lo; mem_hi = d->mem_hi; mem_groups = d->mem_groups > 1 ? d->mem_groups : 0; mem_write = !memfmt_.empty(); }
         modes = {"LSB", "USB", "CW", "CW-R", "AM", "FM", "RTTY", "RTTY-R", "LSB-D", "USB-D", "AM-D", "FM-D"};
-        if (u::contains(m, "7760") || u::contains(m, "7610") || u::contains(m, "785") || u::contains(m, "7600") || u::contains(m, "7700") || u::contains(m, "7800")) { modes.push_back("PSK"); modes.push_back("PSK-R"); }
-        if (u::contains(m, "705") || u::contains(m, "9700") || u::contains(m, "905") || u::contains(m, "7100") || u::contains(m, "9100")) modes.push_back("DV");
         has_filter = true;
         has_cw = has_tune = !rx;
     } else if (k == "kenwood") {
@@ -455,6 +535,7 @@ RigCommands::RigCommands(const Str& m, const Str& k, int mp) : kind(k), model(m)
         has_tune = true;   // its own mode names are asked for when the window opens
     }
     for (auto& it : items) if (it.scale == "W" && it.hi > max_power) it.hi = max_power;
+    limit();
 }
 
 // ---------------------------------------------------------------- reading and writing
@@ -829,7 +910,8 @@ double RigCommands::other_vfo(Rig& r) const {
 static const std::vector<std::tuple<Str, double, Str, int, int>> BANDS_AT = {   // band, a place to start, its mode, Icom's register, Yaesu's
     {"160m", 1.900, "LSB", 1, 0}, {"80m", 3.800, "LSB", 2, 1}, {"60m", 5.3305, "USB", 0, 2}, {"40m", 7.200, "LSB", 3, 3}, {"30m", 10.110, "CW", 4, 4}, {"20m", 14.200, "USB", 5, 5},
     {"17m", 18.130, "USB", 6, 6}, {"15m", 21.300, "USB", 7, 7}, {"12m", 24.950, "USB", 8, 8}, {"10m", 28.400, "USB", 9, 9}, {"6m", 50.125, "USB", 10, 10},
-    {"2m", 144.200, "USB", 0, -1}, {"70cm", 432.100, "USB", 0, -1}, {"23cm", 1296.100, "USB", 0, -1}};
+    {"2m", 144.200, "USB", 0, -1}, {"70cm", 432.100, "USB", 0, -1}, {"23cm", 1296.100, "USB", 0, -1},
+    {"13cm", 2304.100, "USB", 0, -1}, {"6cm", 5760.100, "USB", 0, -1}};
 void RigCommands::band(Rig& r, const Str& b) const {
     for (auto& [name, mhz, mode, reg, yreg] : BANDS_AT) {
         if (name != b) continue;
@@ -854,7 +936,8 @@ void RigCommands::band(Rig& r, const Str& b) const {
         return;
     }
 }
-static const std::vector<std::pair<Str, int>> ICM = {{"LSB", 0}, {"USB", 1}, {"AM", 2}, {"CW", 3}, {"RTTY", 4}, {"FM", 5}, {"WFM", 6}, {"CW-R", 7}, {"RTTY-R", 8}, {"PSK", 0x12}, {"PSK-R", 0x13}, {"DV", 0x17}, {"DD", 0x22}};
+static const std::vector<std::pair<Str, int>> ICM = {{"LSB", 0}, {"USB", 1}, {"AM", 2}, {"CW", 3}, {"RTTY", 4}, {"FM", 5}, {"WFM", 6}, {"CW-R", 7}, {"RTTY-R", 8}, {"S-AM", 0x11}, {"PSK", 0x12}, {"PSK-R", 0x13},
+    {"P25", 0x16}, {"DV", 0x17}, {"dPMR", 0x18}, {"NXDN-VN", 0x19}, {"NXDN-N", 0x20}, {"DCR", 0x21}, {"DD", 0x22}};
 void RigCommands::set_mode(Rig& r, const Str& m0, int filter) const {
     Str m = m0;
     if (kind == "icom") {
@@ -874,7 +957,7 @@ void RigCommands::set_mode(Rig& r, const Str& m0, int filter) const {
         static const std::map<Str, Str> K = {{"LSB", "1"}, {"USB", "2"}, {"CW", "3"}, {"FM", "4"}, {"AM", "5"}, {"RTTY", "6"}, {"CW-R", "7"}, {"RTTY-R", "9"}};
         if (K.count(m)) { r.raw("MD" + K.at(m) + ";", false); return; }
     } else if (kind == "yaesu") {
-        static const std::map<Str, Str> Y = {{"LSB", "1"}, {"USB", "2"}, {"CW", "3"}, {"FM", "4"}, {"AM", "5"}, {"RTTY", "6"}, {"CW-R", "7"}, {"LSB-D", "8"}, {"RTTY-R", "9"}, {"FM-D", "A"}, {"USB-D", "C"}};
+        static const std::map<Str, Str> Y = {{"LSB", "1"}, {"USB", "2"}, {"CW", "3"}, {"FM", "4"}, {"AM", "5"}, {"RTTY", "6"}, {"CW-R", "7"}, {"LSB-D", "8"}, {"RTTY-R", "9"}, {"FM-D", "A"}, {"USB-D", "C"}, {"PSK", "E"}, {"C4FM", "E"}};
         if (Y.count(m)) { r.raw("MD0" + Y.at(m) + ";", false); return; }
     } else if (kind == "yaesu5") {
         static const std::map<Str, int> Y = {{"LSB", 0}, {"USB", 1}, {"CW", 2}, {"CW-R", 3}, {"AM", 4}, {"FM", 8}, {"DIG", 10}, {"PKT", 12}};
@@ -895,7 +978,9 @@ std::pair<Str, int> RigCommands::get_mode(Rig& r) const {
         }
         return {m, f};
     }
-    return {r.read().mode, 0};
+    Str m = r.read().mode;
+    if (kind == "yaesu" && m == "C4FM" && std::find(modes.begin(), modes.end(), "PSK") != modes.end()) m = "PSK";   // the same letter, by radio
+    return {m, 0};
 }
 
 // ---------------------------------------------------------------- memories

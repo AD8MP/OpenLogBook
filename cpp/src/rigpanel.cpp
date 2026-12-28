@@ -576,17 +576,12 @@ public:
         int col = 0;
         const int eh = edit_h();
         auto put = [&](const Str& name, HWND h, int w) {
-            bar->add(label(name), 0, col++, text_w(name), line_h(), W_);
+            HWND l = label(name);
+            bar->add(l, 0, col++, text_w(name), line_h(), W_);
             bar->add(h, 0, col++, w, eh, W_);
+            return l;
         };
-        StrVec bands = {"160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"};
-        auto any = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (u::contains(model, x)) return true; return false; };
-        bool net = kind == "flrig" || kind == "rigctld" || u::contains(model, "eneric") || u::contains(model, "ther");
-        if (any({"9700", "905", "IC-910"})) bands.clear();
-        if (net || any({"705", "7100", "9100", "9700", "905", "IC-910", "991", "2000", "847", "857", "897", "817", "818", "706", "746", "7000"})) bands.push_back("2m");
-        if (net || any({"705", "7100", "9100", "9700", "905", "IC-910", "991", "2000", "847", "857", "897", "817", "818", "706MKIIG", "7000"})) bands.push_back("70cm");
-        if (net || any({"9700", "905", "9100", "IC-910", "2000"})) bands.push_back("23cm");
-        band_ = combo(bands, false, "", [this]() {
+        band_ = combo(c_.bands, false, "", [this]() {
             Str b = combo_text(band_);
             hold_ = u::mono_seconds() + 1.5;
             link_->put("band", [this, l = link_, b](Rig& r) { l->cmds.band(r, b); });
@@ -596,7 +591,7 @@ public:
         put("Mode", mode_, edit_w(12));
         if (c_.has_filter) {
             filter_ = combo({"FIL1", "FIL2", "FIL3"}, false, "", [this]() { mode_picked(); });
-            put("Filter", filter_, edit_w(8));
+            filter_lbl_ = put("Filter", filter_, edit_w(8));
         }
         if (c_.scope) {
             scope_on_ = check("Scope", u::get(app_->settings, "rigctl_scope", "1") == "1", [this]() { scope_ticked(true); });
@@ -747,7 +742,7 @@ private:
     std::map<char, Grid*> page_;
     std::vector<char> pages_;
     PaintBox freq_, meters_, scope_;
-    HWND band_ = nullptr, mode_ = nullptr, filter_ = nullptr, scope_on_ = nullptr, allow_ = nullptr, ptt_ = nullptr, tune_ = nullptr, tabs_ = nullptr, status_ = nullptr;
+    HWND band_ = nullptr, mode_ = nullptr, filter_ = nullptr, filter_lbl_ = nullptr, scope_on_ = nullptr, allow_ = nullptr, ptt_ = nullptr, tune_ = nullptr, tabs_ = nullptr, status_ = nullptr;
     HWND cw_ = nullptr, cw_send_ = nullptr, section_ = nullptr, find_ = nullptr, group_ = nullptr, cmd_edit_ = nullptr, cmd_log_ = nullptr;
     ListView mem_;
     std::map<int, RigMemory> mems_;
@@ -1562,6 +1557,7 @@ void RigPanel::heard(const std::shared_ptr<Link>& l, const News& n) {
         if (!n.mode.empty() && (n.mode != cur_mode_ || (n.filter >= 0 && n.filter != cur_filter_))) {
             cur_mode_ = n.mode;
             if (n.filter >= 0) cur_filter_ = n.filter;
+            if (filter_ && n.filter >= 0) for (HWND h : {filter_, filter_lbl_}) ShowWindow(h, n.filter ? SW_SHOWNA : SW_HIDE);   // an older radio names no filter
             for (auto& [k, p] : panel_) { p.set_mode(cur_mode_); p.box.redraw(); }
             f = true;
         }
@@ -1632,5 +1628,14 @@ void rig_panel_changed(App* app) {
     if (!g_win) return;
     Str kind, model;
     int power = 0;
-    if (!chosen(app, kind, model, power) || kind != g_win->commands().kind || model != g_win->commands().model) close_rig_panel();
+    const bool any = chosen(app, kind, model, power);
+    if (any && kind == g_win->commands().kind && model == g_win->commands().model) return;
+    RECT at;
+    const bool placed = !IsIconic(g_win->hwnd) && !IsZoomed(g_win->hwnd) && GetWindowRect(g_win->hwnd, &at);
+    close_rig_panel();
+    if (any) ui::post([app, placed, at]() {   // again, with what the new radio has
+        if (g_win || app->rig_left_alone()) return;
+        open_rig_panel(app);
+        if (g_win && placed) SetWindowPos(g_win->hwnd, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    });
 }
