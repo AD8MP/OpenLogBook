@@ -887,8 +887,8 @@ void ListView::set_cell(int row, int col, const Str& s) {
 }
 std::vector<int> ListView::selected() const {
     std::vector<int> out;
-    int i = -1;
-    while ((i = ListView_GetNextItem(hwnd, i, LVNI_SELECTED)) >= 0) out.push_back(i);
+    // only ever forward: a list that is gone answers 0 every time
+    for (int i = -1, n; (n = ListView_GetNextItem(hwnd, i, LVNI_SELECTED)) > i; i = n) out.push_back(n);
     return out;
 }
 std::vector<long long> ListView::selected_ids() const {

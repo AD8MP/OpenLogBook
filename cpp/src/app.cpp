@@ -4054,6 +4054,7 @@ void App::on_exit() {
     if (map_win && map_win->hwnd) DestroyWindow(map_win->hwnd);
     if (spot_map && spot_map->hwnd) DestroyWindow(spot_map->hwnd);
     if (spot_win) { spot_win->close_view(); spot_win = nullptr; }   // the choice stays for the next start
+    if (spot_dock) { delete spot_dock; spot_dock = nullptr; }
     bool again = restart_;
     DestroyWindow(hwnd);
     if (again) spawn_again();

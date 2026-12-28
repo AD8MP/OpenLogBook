@@ -536,6 +536,7 @@ private:
             [this, alive](const Str& e) { if (*alive) got(e, {}); });
     }
     void got(const Str& err, std::vector<Spot> in) {
+        if (!IsWindow(list_.hwnd)) return;   // closed while the answer was on its way
         std::stable_sort(in.begin(), in.end(), [](const Spot& a, const Spot& b) { return a.time < b.time; });   // as they happened
         busy_ = false;
         error_ = err;

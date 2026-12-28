@@ -131,3 +131,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.92.0 | 2026-12-28 | Feature | Settings > Station: From GPS fills in the latitude, longitude and grid square from a GPS receiver |
 | 1.93.0 | 2026-12-28 | Feature | File > Open for another log; a dark version of every color scheme; DX spots, reports, solar data, band plan, Who hears me and Advanced moved from View to Tools; Settings: QRZ / HamQTH is now Online Data, Tab order lists all fields, Carry forward lists only fields that lookups do not fill |
 | 1.93.1 | 2026-12-28 | Fix | Linux: dark lists and drop-down boxes; messages that still named Settings > QRZ say Online Data |
+| 1.93.2 | 2026-12-28 | Fix | Closing OpenLogBook while DX spots were being fetched could leave it running, using more and more memory |
