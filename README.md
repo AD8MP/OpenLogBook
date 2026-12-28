@@ -36,6 +36,14 @@ Close OpenLogBook and run the new installer, or replace the program files with t
 ## Building
 Install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), run `cpp\build.bat`, then `cpp\contest\build.bat` for the contests and `cpp\installer\build.bat` for the installer. [Notes on the source](cpp/README.md) · [Version history](Version%20history.md)
 
+## Contact the Creator
+Thank you for trying OpenLogBook. This program was created out of a desire to have a logging program that fit the way I logged my contacts and used that information, and as a way of furthering my enjoyment of the hobby.
+
+I have not tested this program on all the radios available on the market, so if you are having issues with your specific radio please reach out to me at dmpete316 at gmail dot com.
+
+73  
+David Peterson AD8MP
+
 ## Privacy and license
 Passwords are kept as plain text in the `data` folder, so don't share it.
 
