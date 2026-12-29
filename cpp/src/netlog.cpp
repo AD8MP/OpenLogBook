@@ -30,7 +30,7 @@ void upgrade(Db& d) {   // also after an older backup was restored
     const auto in = columns("net_checkin"), of = columns("net_session");
     for (auto& k : FOUND) if (!in.count(k)) d.exec("ALTER TABLE net_checkin ADD COLUMN " + sql_quote_ident(k) + " TEXT");
     if (!in.count("traffic")) d.exec("ALTER TABLE net_checkin ADD COLUMN traffic TEXT");
-    for (const Str k : {"weather", "solar"}) if (!of.count(k)) d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT");
+    for (const Str k : {"weather", "solar", "locked"}) if (!of.count(k)) d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT");
     for (const Str k : {"freq", "mode"}) if (!of.count(k))   // 1.95.0 had them only with each check-in
         d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT; UPDATE net_session SET " + k + "=(SELECT c." + k +
                " FROM net_checkin c WHERE c.session_id=net_session.id AND c." + k + "<>'' ORDER BY c.id LIMIT 1);");
@@ -326,6 +326,18 @@ private:
     }
 };
 
+void delete_sessions(const std::vector<long long>& ids) {
+    Tx tx(db());
+    for (long long id : ids) {
+        db().run("DELETE FROM net_checkin WHERE session_id=?", {id});
+        db().run("DELETE FROM net_session WHERE id=?", {id});
+    }
+    tx.commit();
+}
+Str delete_question(const Str& name, const Str& day, int stations) {
+    return "Delete the session of " + name + " on " + day + " with its " + count_of(stations, "station", "stations") + "?\n\nThis cannot be undone. Contacts in your main log stay.";
+}
+
 class SessionList : public Window {   // File > Open session
 public:
     long long chosen = 0;
@@ -344,10 +356,11 @@ public:
         SendMessageW(find_, EM_SETCUEBANNER, TRUE, (LPARAM)L"Net, date, notes or a callsign");
         top->add(find_, 0, 1, S(300), edit_h(), EW);
         on_command(find_, [this](int code) { if (code == EN_CHANGE) fill(); });
-        list_.attach(this, listview(LVS_SINGLESEL));
-        list_.columns({"Date", "Time", "Name of Net", "Stations", "Status", "Notes"}, {96, 60, 250, 70, 70, 260});
+        list_.attach(this, listview());
+        list_.columns({"Date", "Time", "Name of Net", "Stations", "Status", "Notes"}, {96, 60, 250, 70, 110, 220});
         list_.then_by[0] = 1;
         list_.on_dblclick = [this]() { open(); };
+        list_.on_key = [this](int vk) { if (vk == VK_DELETE) remove(); };
         root.add(list_.hwnd, 1, 0, S(700), S(300), NSEW);
         Grid* b = root.add_grid(2, 0, EW);
         b->hgap = S(8);
@@ -379,7 +392,7 @@ private:
                 if (!u::icontains(r["name"], typed) && !u::icontains(r["notes"], typed) && !u::contains(day, typed) &&
                     db().scalar("SELECT COUNT(*) FROM net_checkin WHERE session_id=? AND call LIKE ? ESCAPE '\\'", {r["id"], f}, "0") == "0") continue;
             }
-            rows.push_back({day, hm, r["name"].empty() ? "(no name)" : r["name"], r["n"], r["ended"].empty() ? "Open" : "Closed",
+            rows.push_back({day, hm, r["name"].empty() ? "(no name)" : r["name"], r["n"], Str(r["ended"].empty() ? "Open" : "Closed") + (r["locked"].empty() ? "" : ", locked"),
                             u::replace_all(u::replace_all(r["notes"], "\r", ""), "\n", "  ")});
             ids.push_back(u::to_int(r["id"]).value_or(0));
         }
@@ -388,22 +401,31 @@ private:
     }
     void open() {
         auto s = list_.selected_ids();
-        if (s.empty()) { info(this, "Highlight a session first."); return; }
+        if (s.size() != 1) { info(this, s.empty() ? "Highlight a session first." : "Highlight one session to open it."); return; }
         chosen = s[0];
         close(1);
     }
     void remove() {
         auto s = list_.selected();
-        if (s.empty()) { info(this, "Highlight a session first."); return; }
+        if (s.empty()) { info(this, "Highlight one or more sessions first."); return; }
+        std::vector<long long> ids;
+        Str which;
+        for (int i : s) {
+            const StrVec r = list_.row(i);
+            ids.push_back(list_.id(i));
+            if (ids.size() <= 10) which += "\n" + r[0] + "  " + r[1] + "  " + r[2] + ", " + count_of(u::to_int(r[3]).value_or(0), "station", "stations");
+        }
+        for (long long id : ids) if (db().scalar("SELECT COALESCE(locked,'') FROM net_session WHERE id=?", {id}, "") != "") {
+            info(this, ids.size() == 1 ? "This session is locked. Open it and choose File > Unlock session first." : "At least one of these sessions is locked. Nothing was deleted.");
+            return;
+        }
+        if (ids.size() > 10) which += "\nand " + std::to_string(ids.size() - 10) + " more";
         const StrVec r = list_.row(s[0]);
-        const long long id = list_.id(s[0]);
-        if (!ask(this, "Delete the session of " + r[2] + " on " + r[0] + " with its " + r[3] + (r[3] == "1" ? " station" : " stations") +
-                           "?\n\nThis cannot be undone. Contacts in your main log stay.")) return;
-        Tx tx(db());
-        db().run("DELETE FROM net_checkin WHERE session_id=?", {id});
-        db().run("DELETE FROM net_session WHERE id=?", {id});
-        tx.commit();
-        if (id == current_) deleted = true;
+        if (!ask(this, ids.size() == 1 ? delete_question(r[2], r[0], (int)u::to_int(r[3]).value_or(0)) :
+                       "Delete these " + std::to_string(ids.size()) + " sessions with their stations?\n" + which + "\n\nThis cannot be undone. Contacts in your main log stay.")) return;
+        delete_sessions(ids);
+        for (long long id : ids) if (id == current_) deleted = true;
+        list_.select({});
         fill();
     }
 };
@@ -426,7 +448,25 @@ public:
         s->hgap = S(8);
         s->vgap = S(2);
         s->col_weight(0, 1);
-        Grid* w = s->add_grid(0, 0, EW, 5);   // the conditions: only shown, never typed
+        s->add(label("Name of Net"), 0, 0, text_w("Name of Net"), line_h());
+        freq_lbl_ = label("Freq (" + freq_unit() + ")");
+        s->add(freq_lbl_, 0, 1, text_w("Freq (MHz) "), line_h());
+        s->add(label("Mode"), 0, 2, text_w("Mode"), line_h());
+        s->add(label("Date"), 0, 3, text_w("Date"), line_h());
+        time_lbl_ = label("Time (local)");
+        s->add(time_lbl_, 0, 4, text_w("Time (local)  "), line_h());
+        name_ = combo({}, true, "", [this]() { later(); });
+        s->add(name_, 1, 0, S(320), edit_h(), EW);
+        freq_box_ = edit();
+        s->add(freq_box_, 1, 1, edit_w(13), edit_h());
+        on_command(freq_box_, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_freq(); });
+        mode_ = combo(MODES(), true, "", [this]() { if (!filling_) { own_rig_ = true; later(); } });
+        s->add(mode_, 1, 2, S(96), edit_h());
+        date_ = edit();
+        s->add(date_, 1, 3, edit_w(12), edit_h());
+        time_ = edit();
+        s->add(time_, 1, 4, edit_w(9), edit_h());
+        Grid* w = s->add_grid(2, 0, EW, 5, 1, {0, S(3), 0, 0});   // the conditions: only shown, never typed
         w->hgap = S(8);
         w->vgap = S(2);
         w->col_weight(1, 1);
@@ -436,24 +476,6 @@ public:
         w->add(label("Solar", f_bold), 1, 0, text_w("Weather", f_bold), line_h(f_bold));
         solar_ = label("", nullptr, SS_ENDELLIPSIS | SS_NOPREFIX);
         w->add(solar_, 1, 1, S(300), line_h(), EW);
-        s->add(label("Name of Net"), 1, 0, text_w("Name of Net"), line_h());
-        freq_lbl_ = label("Freq (" + freq_unit() + ")");
-        s->add(freq_lbl_, 1, 1, text_w("Freq (MHz) "), line_h());
-        s->add(label("Mode"), 1, 2, text_w("Mode"), line_h());
-        s->add(label("Date"), 1, 3, text_w("Date"), line_h());
-        time_lbl_ = label("Time (local)");
-        s->add(time_lbl_, 1, 4, text_w("Time (local)  "), line_h());
-        name_ = combo({}, true, "", [this]() { later(); });
-        s->add(name_, 2, 0, S(320), edit_h(), EW);
-        freq_box_ = edit();
-        s->add(freq_box_, 2, 1, edit_w(13), edit_h());
-        on_command(freq_box_, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_freq(); });
-        mode_ = combo(MODES(), true, "", [this]() { if (!filling_) { own_rig_ = true; later(); } });
-        s->add(mode_, 2, 2, S(96), edit_h());
-        date_ = edit();
-        s->add(date_, 2, 3, edit_w(12), edit_h());
-        time_ = edit();
-        s->add(time_, 2, 4, edit_w(9), edit_h());
         state_ = label("", f_bold, SS_ENDELLIPSIS);
         s->add(state_, 3, 1, S(330), line_h(f_bold), EW, 4, 1, {0, S(3), 0, 0});
         for (HWND h : {date_, time_}) on_command(h, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_start(); });
@@ -506,7 +528,7 @@ public:
         opened_ = u::mono_seconds();
         load(t && std::llabs(now_utc() - *t) < 86400 ? u::to_int((*last)["id"]).value_or(0) : 0);
         show();
-        SetFocus(id_ ? call_ : name_);
+        SetFocus(locked_ ? list_.hwnd : id_ ? call_ : name_);
     }
     void flush() {   // what is typed, into the database
         if (!hwnd || !IsWindow(list_.hwnd)) return;
@@ -580,7 +602,7 @@ public:
     }
 
 private:
-    enum { TEXT = 90, PDF, NEW = 101, OPEN, RESTORE, FOLDER, CLOSE, LEAVE, AGAIN, EDIT, DEL, SHUT, REOPEN, ALL, HIGH, LOCAL, UTC };
+    enum { TEXT = 90, PDF, REREAD, SCRAP, LOCK, UNLOCK, NEW = 101, OPEN, RESTORE, FOLDER, CLOSE, LEAVE, AGAIN, EDIT, DEL, SHUT, REOPEN, ALL, HIGH, LOCAL, UTC };
     enum { CALL = 1, NAME, LOCATION, TRAFFIC, TIME_IN, TIME_OUT, NOTE };   // the columns
     App* app_;
     HWND name_, freq_lbl_, freq_box_, mode_, traffic_, date_, time_, time_lbl_, state_, notes_, call_, note_, details_, hint_, cell_;
@@ -593,6 +615,8 @@ private:
     Str now_weather_, now_solar_;   // the conditions, collected once when the window was opened
     Str wx_, sun_;                  // those of the session shown
     bool new_ = false, solar_busy_ = false;   // new_: the session was begun in this window, so it gets the ones collected
+    bool locked_ = false;    // nothing of the session can be changed
+    bool any_day_ = false;   // read again for a net of another day, on request
     double opened_ = 0, solar_next_ = 0;
     HWND weather_, solar_, focus_was_ = nullptr;
     bool own_rig_ = false;        // Freq and Mode follow New Contact until they are typed or the first station checks in
@@ -611,6 +635,10 @@ private:
         sep(f);
         add(f, SHUT, L"Close net (check out everyone)...");
         add(f, REOPEN, L"Reopen net");
+        add(f, SCRAP, L"Delete session...");
+        sep(f);
+        add(f, LOCK, L"Lock session");
+        add(f, UNLOCK, L"Unlock session");
         sep(f);
         add(f, TEXT, L"Text for Winlink...\tCtrl+T");
         add(f, PDF, L"Save as PDF...\tCtrl+P");
@@ -630,6 +658,8 @@ private:
         };
         rows(s);
         add(s, ALL, L"Highlight all\tCtrl+A");
+        sep(s);
+        add(s, REREAD, L"Reread weather and solar");
         AppendMenuW(bar_, MF_POPUP, (UINT_PTR)s, L"Stations");
         add(v, LOCAL, L"Local time");
         add(v, UTC, L"UTC");
@@ -645,9 +675,13 @@ private:
         on_menu(CLOSE, [this]() { close(); });
         on_menu(SHUT, [this]() { close_net(); });
         on_menu(REOPEN, [this]() { reopen(); });
+        on_menu(SCRAP, [this]() { scrap(); });
+        on_menu(LOCK, [this]() { lock(true); });
+        on_menu(UNLOCK, [this]() { lock(false); });
         on_menu(LEAVE, [this]() { check_out(); });
         on_menu(EDIT, [this]() { edit_note(); });
         on_menu(AGAIN, [this]() { again(); });
+        on_menu(REREAD, [this]() { reread(); });
         on_menu(DEL, [this]() { remove(); });
         on_menu(HIGH, [this]() { to_log(); });
         on_menu(ALL, [this]() { SetFocus(list_.hwnd); ListView_SetItemState(list_.hwnd, -1, LVIS_SELECTED, LVIS_SELECTED); });
@@ -703,8 +737,27 @@ private:
         }
         show_conditions();
     }
+    bool this_day() const { return !own_time_ || std::llabs(now_utc() - start_) < 43200; }   // a net of another day had other weather
+    void reread() {   // the main program's present conditions into this session; what cannot be read stays as it was
+        if (locked()) return;
+        flush();
+        if ((!ended_.empty() || !this_day()) &&
+            !ask(this, Str(this_day() ? "This net is closed." : "This net was on another day.") + " Put the present weather and solar conditions in it?")) return;
+        any_day_ = true;
+        const Str w = app_->weather_now();
+        if (!w.empty()) now_weather_ = wx_ = w;
+        set_text(hint_, "Reading the weather and solar conditions...");
+        solar_now([me = hwnd, id = id_, w](const Str& s) {
+            NetLog* n = g_net;
+            if (!n || n->hwnd != me) return;
+            if (!s.empty()) { n->now_solar_ = s; if (n->id_ == id) n->sun_ = s; }
+            try { n->show_conditions(); if (n->id_) n->save(); } catch (std::exception&) {}
+            set_text(n->hint_, !w.empty() && !s.empty() ? "Weather and solar conditions read again" : w.empty() && s.empty() ? "The weather and solar conditions are not available now" :
+                                w.empty() ? "Solar conditions read again; the weather is not available now" : "Weather read again; the solar conditions are not available now");
+        });
+    }
     void show_conditions() {
-        const bool today = !own_time_ || std::llabs(now_utc() - start_) < 43200;   // a net of another day had other weather
+        const bool today = any_day_ || this_day();
         if (new_) {
             const Str a = today ? now_weather_ : "", b = today ? now_solar_ : "";
             if (a != wx_ || b != sun_) { wx_ = a; sun_ = b; if (id_) save(); }
@@ -772,6 +825,7 @@ private:
     }
     Str notes() { return u::replace_all(text(notes_), "\r\n", "\n"); }
     void save(bool must = false) {
+        if (locked_) return;
         const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_)));
         if (!id_) {
             if (!must && name.empty() && u::trim(n).empty()) return;   // nothing to keep yet
@@ -795,6 +849,9 @@ private:
         set_combo(name_, r ? (*r)["name"] : "");
         set_text(notes_, r ? u::replace_all((*r)["notes"], "\n", "\r\n") : "");
         new_ = !r;
+        locked_ = r && !(*r)["locked"].empty();
+        show_lock();
+        any_day_ = false;
         wx_ = r ? (*r)["weather"] : "";
         sun_ = r ? (*r)["solar"] : "";
         clear_line();
@@ -809,6 +866,37 @@ private:
     void fresh() {
         flush();
         load(0);
+        SetFocus(name_);
+    }
+    bool locked() {   // says so, before anything that would change the session
+        if (locked_) info(this, "This session is locked. Choose File > Unlock session to change it.");
+        return locked_;
+    }
+    void lock(bool on) {
+        flush();
+        if (!id_) { info(this, "There is no session to lock yet."); return; }
+        locked_ = on;
+        if (on) { new_ = false; own_time_ = own_rig_ = true; clear_line(); }
+        db().run("UPDATE net_session SET locked=? WHERE id=?", {on ? "Y" : "", id_});
+        show_lock();
+        fill();
+        set_text(hint_, on ? "Session locked. File > Unlock session allows changes again." : "Session unlocked");
+        SetFocus(on ? list_.hwnd : call_);
+    }
+    void show_lock() {
+        for (HWND h : {notes_, date_, time_, freq_box_}) SendMessageW(h, EM_SETREADONLY, locked_, 0);
+        for (HWND h : {name_, mode_, call_, traffic_, note_}) EnableWindow(h, !locked_);
+    }
+    void scrap() {   // the session shown
+        if (locked()) return;
+        flush();
+        if (!id_) { info(this, "There is nothing to delete yet. File > Open session lists the sessions kept."); return; }
+        auto r = db().one("SELECT name, started, (SELECT COUNT(DISTINCT call) FROM net_checkin c WHERE c.session_id=s.id) AS n FROM net_session s WHERE id=?", {id_});
+        if (!r) return;
+        if (!ask(this, delete_question((*r)["name"].empty() ? "(no name)" : (*r)["name"], u::strftime_dt(shown_of(start_, local_), "%x"), (int)u::to_int((*r)["n"]).value_or(0)))) return;
+        delete_sessions({id_});
+        load(0);
+        set_text(hint_, "Session deleted");
         SetFocus(name_);
     }
     void open() {
@@ -835,10 +923,13 @@ private:
         list_.select_ids(std::set<long long>(sel.begin(), sel.end()));
         details_for_ = "?";
         const Str count = std::to_string(all.size()) + (all.size() == 1 ? " station" : " stations");
-        set_text(state_, !ended_.empty() ? "Net closed at " + hhmm(ended_, local_) + ", " + count
-                         : all.empty() ? Str() : count + ", " + std::to_string(in.size()) + " still checked in");
-        EnableMenuItem(bar_, SHUT, ended_.empty() ? MF_ENABLED : MF_GRAYED);
-        EnableMenuItem(bar_, REOPEN, ended_.empty() ? MF_GRAYED : MF_ENABLED);
+        set_text(state_, Str(locked_ ? "Locked.  " : "") + (!ended_.empty() ? "Net closed at " + hhmm(ended_, local_) + ", " + count
+                         : all.empty() ? Str() : count + ", " + std::to_string(in.size()) + " still checked in"));
+        EnableMenuItem(bar_, SHUT, ended_.empty() && !locked_ ? MF_ENABLED : MF_GRAYED);
+        EnableMenuItem(bar_, REOPEN, ended_.empty() || locked_ ? MF_GRAYED : MF_ENABLED);
+        EnableMenuItem(bar_, SCRAP, locked_ ? MF_GRAYED : MF_ENABLED);
+        EnableMenuItem(bar_, LOCK, locked_ ? MF_GRAYED : MF_ENABLED);
+        EnableMenuItem(bar_, UNLOCK, locked_ ? MF_ENABLED : MF_GRAYED);
         fit();
     }
     void fit() {   // Note takes the rest of the row
@@ -887,6 +978,7 @@ private:
     // Now, during the net. For a net of another day, typed in afterwards, its own start.
     int64_t moment() { const int64_t n = now_utc(); return std::llabs(n - start_) <= 86400 ? n : start_; }
     void check_in() {
+        if (locked()) return;
         StrVec calls;
         for (auto& c : u::split(u::replace_all(u::replace_all(u::upper(text(call_)), ";", ","), " ", ","), ',', true)) {
             const Str t = u::trim(c);
@@ -952,6 +1044,7 @@ private:
         }).detach();
     }
     void again() {
+        if (locked()) return;
         end_edit(true);
         std::vector<std::pair<long long, Str>> v;
         for (int i : list_.selected()) v.push_back({list_.id(i), list_.row(i)[1]});
@@ -960,6 +1053,7 @@ private:
         look_up(v);
     }
     void check_out() {
+        if (locked()) return;
         end_edit(true);
         auto s = list_.selected_ids();
         if (s.empty()) { info(this, "Highlight the stations that leave the net first."); return; }
@@ -977,6 +1071,7 @@ private:
         return 1;
     }
     void close_net() {
+        if (locked()) return;
         flush();
         if (!id_) { info(this, "There is no net to close yet."); return; }
         if (!ended_.empty()) { info(this, "This net is closed already."); return; }
@@ -993,12 +1088,13 @@ private:
         set_text(hint_, "Net closed. File > New session starts the next one.");
     }
     void reopen() {
-        if (!id_) return;
+        if (!id_ || locked()) return;
         ended_ = "";
         db().run("UPDATE net_session SET ended='' WHERE id=?", {id_});
         fill();
     }
     void remove() {
+        if (locked()) return;
         end_edit(true);
         auto s = list_.selected();
         if (s.empty()) { info(this, "Highlight one or more stations first."); return; }
@@ -1024,6 +1120,7 @@ private:
         else info(this, "Highlight one station first.");
     }
     void begin_edit(long long id, int col) {
+        if (locked()) return;
         end_edit(true);
         int row = -1;
         for (int i = 0; i < list_.count(); i++) if (list_.id(i) == id) row = i;

@@ -138,3 +138,5 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.96.0 | 2026-12-29 | Feature | Net Logs: Freq and Mode of the net, a Traffic check box and column (Y, N or the number of messages), and notes twice as high |
 | 1.97.0 | 2026-12-29 | Feature | Net Logs: weather and solar conditions at the start of the net, a text for Winlink, and saving as PDF |
 | 1.97.1 | 2026-12-29 | Change | Net Logs: weather and solar conditions are lines in the session heading, collected when the window opens; in the heading of the text and the PDF too |
+| 1.97.2 | 2026-12-29 | Change | Net Logs: the weather and solar conditions of the main program are shown below Name of Net, and Stations > Reread weather and solar reads them again |
+| 1.98.0 | 2026-12-29 | Feature | Net Logs: File > Delete session deletes the session shown, several can be deleted at once in Open session, and File > Lock session protects a session from changes |
