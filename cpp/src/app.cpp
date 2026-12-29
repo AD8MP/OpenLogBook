@@ -115,7 +115,7 @@ static const LogColumn* log_col(const Str& key) {
 enum MenuId {
     M_IMPORT_ADIF = 100, M_IMPORT_QRZ, M_EXP_ALL, M_EXP_SHOWN, M_EXP_SEL, M_EXP_CSV, M_EXP_POTA, M_EXP_SOTA, M_BACKUP_NOW,
     M_BACKUP_AS, M_RESTORE, M_BACKUP_SET, M_DATA_FOLDER, M_EXIT,
-    M_QRZ_UP_SEL, M_QRZ_UP_PENDING, M_QRZ_REUP, M_QRZ_IMPORT, M_QRZ_TEST, M_QRZ_SET,
+    M_QRZ_UP_SEL, M_QRZ_UP_PENDING, M_QRZ_IMPORT, M_QRZ_TEST, M_QRZ_SET,
     M_DATA_ALL, M_DATA_CTY, M_DATA_FCC, M_DATA_ISED, M_DATA_FCCZIP, M_DATA_STATUS,
     M_MAP_CUR, M_MAP_SEL, M_MAP_ALL, M_MAP_ALLP, M_MAP_SHOWN, M_MAP_PLOT, M_CALC, M_STATS, M_SETTINGS, M_QSL, M_SPOTS_OFF,
     M_SPOTS_DOCK, M_SPOTS_WIN, M_GRIDS, M_EXP_WWFF, M_EXP_TILES, M_WWFF_MATCH,
@@ -134,7 +134,7 @@ enum MenuId {
     M_FREQ_UNIT = 290,   // View > Frequency: the unit (290 + n) and the decimal places (293 + n)
     M_FREQ_DEC = 293,
     M_LAYOUT_DESIGN = 340, M_LAYOUT = 341,   // View > New Contact layout: the default (341) and the saved ones (342 + n)
-    P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_REUP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
+    P_EDIT = 300, P_MAP, P_QRZPAGE, P_UP, P_QSLS, P_QSLR, P_LOTW, P_EQSL, P_EXPORT, P_DELETE, P_QSLCARD, P_SPOT
 };
 
 static const char* const MORE_BUTTONS[4][2] = {{"Rig Control", "btn_rig"}, {"Voice Key", "btn_voice"}, {"CW Keyer", "btn_cwkeyer"}, {"CW Decode", "btn_cwdecode"}};
@@ -343,7 +343,6 @@ void App::build_menu() {
     HMENU q = CreatePopupMenu();
     add(q, M_QRZ_UP_SEL, "Upload selected QSOs to QRZ Logbook");
     add(q, M_QRZ_UP_PENDING, "Upload all not-yet-uploaded QSOs to QRZ Logbook");
-    add(q, M_QRZ_REUP, "Re-upload selected (replace on QRZ)");
     sep(q);
     add(q, M_QRZ_IMPORT, "Import / sync from QRZ Logbook...");
     add(q, M_QRZ_TEST, "Test QRZ connections");
@@ -432,7 +431,6 @@ void App::build_menu() {
     on_menu(M_EXIT, [this]() { on_exit(); });
     on_menu(M_QRZ_UP_SEL, [this]() { upload_qrz("selected"); });
     on_menu(M_QRZ_UP_PENDING, [this]() { upload_qrz("pending"); });
-    on_menu(M_QRZ_REUP, [this]() { upload_qrz("selected", true); });
     on_menu(M_QRZ_IMPORT, [this]() { import_qrz_logbook(); });
     on_menu(M_QRZ_TEST, [this]() { test_qrz(); });
     on_menu(M_QRZ_SET, [this]() { open_settings(1); });
@@ -2634,8 +2632,8 @@ void App::fill_from_lookup(Row& q, const Row& res) {
 std::pair<Str, Params> App::filter_clause() {
     Str f = ui::combo_text(filter_);
     if (!only_name_.empty() && f == only_name_) return {"id IN (SELECT value FROM json_each(?))", {only_ids_}};
-    if (f == "Not uploaded to QRZ") return {"COALESCE(qrzcom_qso_upload_status,'')<>'Y'", {}};
-    if (f == "Uploaded to QRZ") return {"qrzcom_qso_upload_status='Y'", {}};
+    if (f == "Not uploaded to QRZ") return {"COALESCE(qrzcom_qso_upload_status,'') NOT IN ('Y','M')", {}};   // M: on QRZ, and changed here since
+    if (f == "Uploaded to QRZ") return {"qrzcom_qso_upload_status IN ('Y','M')", {}};
     if (f == "QSL confirmed") return {"(qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' OR eqsl_qsl_rcvd='Y')", {}};
     if (f == "Not confirmed") return {"NOT (qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' OR eqsl_qsl_rcvd='Y')", {}};
     if (f == "Today (UTC)") return {"qso_date=?", {u::utc_str("%Y%m%d")}};
@@ -2756,7 +2754,6 @@ void App::log_menu(int x, int y) {
     add(P_SPOT, "Spot this station...");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(P_UP, "Upload to QRZ Logbook");
-    add(P_REUP, "Re-upload to QRZ (replace)");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     add(P_QSLS, "Mark paper QSL sent");
     add(P_QSLR, "Mark paper QSL received");
@@ -2778,7 +2775,6 @@ void App::log_menu(int x, int y) {
         case P_QSLCARD: open_qsl_card(this, selected_ids()); break;
         case P_SPOT: open_spot_dialog(this, selected_ids()); break;
         case P_UP: upload_qrz("selected"); break;
-        case P_REUP: upload_qrz("selected", true); break;
         case P_QSLS: mark("qsl_sent", "qslsdate"); break;
         case P_QSLR: mark("qsl_rcvd", "qslrdate"); break;
         case P_LOTW: mark("lotw_qsl_rcvd", ""); break;
@@ -3176,7 +3172,8 @@ void App::upload_one(long long id) {
                       status("QRZ upload of " + u::get(q, "call") + " failed: " + e + " (will stay 'not uploaded')");
                   });
 }
-void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids) {
+// A contact goes to QRZ once. One that is there already is never sent again, also not after a change.
+void App::upload_qrz(const Str& which, std::vector<long long> ids) {
     if (log->remote()) {
         ui::info(this, "This computer uses the log on " + lan::client_server() + ". QRZ uploads are done there: the server uploads "
                        "contacts logged here when its \"Also send to QRZ\" box is ticked, and its Online Logs menu uploads the rest.");
@@ -3193,20 +3190,31 @@ void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids)
             ids = selected_ids();
             if (ids.empty()) { ui::info(this, "Select one or more QSOs in the log first."); return; }
         } else {
-            for (auto& r : log->conn.query("SELECT id FROM qso WHERE COALESCE(qrzcom_qso_upload_status,'')<>'Y' "
+            for (auto& r : log->conn.query("SELECT id FROM qso WHERE COALESCE(qrzcom_qso_upload_status,'') NOT IN ('Y','M') "
                                            "ORDER BY qso_date, time_on"))
                 ids.push_back(u::to_int(r["id"]).value_or(0));
             if (ids.empty()) { ui::info(this, "All QSOs have already been uploaded to QRZ."); return; }
         }
     }
+    auto there = [](const Str& status) { return status == "Y" || status == "M"; };
+    const size_t all = ids.size();
+    ids.erase(std::remove_if(ids.begin(), ids.end(), [&](long long id) {
+        auto q = log->get_qso(id);
+        return !q || there(u::get(*q, "qrzcom_qso_upload_status"));
+    }), ids.end());
+    const size_t left_out = all - ids.size();
+    if (ids.empty()) {
+        ui::info(this, Str(all == 1 ? "This contact is" : "These contacts are") + " on QRZ already. A contact is sent to QRZ only once. Make corrections on QRZ.com.");
+        return;
+    }
     if (!ui::ask(this, "Upload " + std::to_string(ids.size()) + " QSO(s) to your QRZ Logbook?" +
-                           (replace ? "\nExisting matching QSOs on QRZ will be replaced." : "")))
+                           (left_out ? "\n\n" + std::to_string(left_out) + " of the selected contacts are on QRZ already and are left out." : "")))
         return;
     auto* dlg = new ui::ProgressDialog(this, "Uploading to QRZ Logbook");
     struct R { int ok = 0, dup = 0, fail = 0; StrVec errors; };
     LogDB* lg = log.get();
     ui::run_bg<R>(
-        [dlg, ids, key, replace, lg]() {
+        [dlg, ids, key, there, lg]() {
             auto conn = lg->new_connection();
             QRZLogbook book(key);
             R r;
@@ -3217,8 +3225,9 @@ void App::upload_qrz(const Str& which, bool replace, std::vector<long long> ids)
                 auto oq = conn->one("SELECT * FROM qso WHERE id=?", {id});
                 if (!oq) continue;
                 Row q = *oq;
+                if (there(u::get(q, "qrzcom_qso_upload_status"))) continue;   // sent meanwhile
                 std::pair<Str, Str> res;
-                try { res = book.upload(q, replace); } catch (std::exception& e) { res = {"FAIL", e.what()}; }
+                try { res = book.upload(q); } catch (std::exception& e) { res = {"FAIL", e.what()}; }
                 if (res.first == "OK" || res.first == "DUPE") {
                     conn->run("UPDATE qso SET qrzcom_qso_upload_status='Y', qrz_logid=?, qrzcom_qso_upload_date=? WHERE id=?",
                               {res.second.empty() ? u::get(q, "qrz_logid") : res.second, u::utc_str("%Y%m%d"), id});

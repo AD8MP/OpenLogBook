@@ -18,6 +18,8 @@ sudo chmod 755 /usr/local/bin/xdg-open
 wine --version; fc-list : family | sort -u | head -40
 sudo modprobe cdc_acm 2>/dev/null; python3 linux/test/fakerig.py /dev/ttyUSB0 & sleep 2
 "$P/openlogbook.sh" --ports; "$P/openlogbook.sh" --menu; cat ~/.local/share/applications/openlogbook.desktop
+# a sound card that is not there, for Voice Key: what it plays is recorded
+sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null 2>&1; pulseaudio --start --exit-idle-time=-1 2>&1 | tail -2; pactl load-module module-null-sink sink_name=spk sink_properties=device.description=Speaker; pactl set-default-sink spk; pactl list short sinks
 export DISPLAY=:9; Xvfb :9 -screen 0 1600x1000x24 >/dev/null 2>&1 & sleep 2; export DISPLAY=:9; openbox >/dev/null 2>&1 & sleep 1
 echo "== first start"; date; WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wine1.log 2>&1 &
 for i in $(seq 60); do sleep 2; xdotool search --onlyvisible --name OpenLogBook >/dev/null 2>&1 && break; done; date; shot 1-splash; sleep 12; shot 2-welcome; wins
@@ -28,7 +30,7 @@ echo "== second start"; WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wi
 sleep 16; shot 3-main; wins
 click() { xdotool mousemove --sync "$1" "$2" click 1; sleep "${3:-1}"; }
 click 836 569 3; xdotool search --onlyvisible --name '^OpenLogBook$' >/dev/null 2>&1 && click 836 600 1   # No, on the question about downloading (its place differs); a click after it has closed would open CW Decode
-main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1)
+main=$(xdotool search --onlyvisible --name '^OpenLogBook [0-9]' | tail -1)
 for i in $(seq 60); do sleep 5; [ "$(sql callbook.db "select count(*) from meta where key like '%_updated'")" = 4 ] && break; done
 sleep 8; shot 5-lists; sql callbook.db "select * from meta where key like '%count' or key like '%updated'"
 click 160 105; xdotool type --delay 80 W1AW; sleep 1; xdotool key Tab; sleep 4; shot 6-lookup
@@ -40,6 +42,22 @@ touch /tmp/tx; sleep 4; shot 18-tx; rm /tmp/tx; sleep 2   # SWR and the peak
 xdotool mousemove --sync 900 18 click --repeat 2 --delay 80 1; sleep 4; shot 19-maximized; wins; xdotool click --repeat 2 --delay 80 1; sleep 3; shot 19-restored; xdotool windowactivate --sync "$main"
 click 608 587 9; wins; shot 20-rig; touch /tmp/nofilter; sleep 6; shot 20-rig-nofilter; rm /tmp/nofilter   # Rig Control, and with a radio that names no filter
 r=$(xdotool search --onlyvisible --name '^Rig Control - ' | tail -1); [ -n "$r" ] && xdotool windowactivate --sync "$r" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; sleep 1
+# Voice Key: message 1 (a 1000 Hz tone) on the computer's speaker, with the Online Logs menu before it
+click 243 41 1; shot 25-online-menu; xdotool key Escape Escape; sleep 1
+mkdir -p "$P/data/Voice Key"; python3 -c "
+import wave,math,struct,sys
+w=wave.open(sys.argv[1],'wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000)
+w.writeframes(b''.join(struct.pack('<h',int(6000*math.sin(2*math.pi*1000*i/16000))) for i in range(48000)))" "$P/data/Voice Key/Message 1.wav"
+xdotool windowactivate --sync "$main"; click 690 587 4; v=$(xdotool search --onlyvisible --name '^Voice Key' | tail -1)
+if [ -n "$v" ]; then
+  wins; timeout 9 parec -d spk.monitor --rate=16000 --channels=1 --format=s16le out/listen.raw & sleep 2; xdotool windowactivate --sync "$v" key ctrl+F1; sleep 1.5; shot 25-voice-listen; sleep 6; shot 25-voice
+  python3 -c "
+import array,math
+a=array.array('h',open('out/listen.raw','rb').read());on=[i for i,x in enumerate(a) if abs(x)>200]
+z=sum(1 for i in range(on[0],on[-1]) if a[i]<0<=a[i+1]) if on else 0
+print('voice key heard: %.2f s, %.0f Hz, top %d'%((on[-1]-on[0])/16000,z*16000/(on[-1]-on[0]),max(a)) if on else 'voice key heard: NOTHING')"
+  rm -f out/listen.raw; xdotool windowactivate --sync "$v" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; sleep 1
+else echo "voice key window: NONE"; fi
 xdotool key F1; sleep 4; shot 10-guide
 xdotool key shift+Tab; xdotool type 'yellow line'; sleep 3; shot 10-guide-map   # a topic with a picture
 xdotool key Escape; sleep 1
@@ -65,13 +83,14 @@ noq() { q=$(xdotool search --onlyvisible --name '^OpenLogBook$' 2>/dev/null | ta
 # File > Open with a copy of the log, then the dark version of the colors
 stop; mkdir -p "$P/other"; sql log.db ".backup '$P/other/Club log.db'"; sql log.db "delete from qso where id=(select max(id) from qso)"; sql config.db "INSERT OR REPLACE INTO settings VALUES('color_dark','1');"
 WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wine3.log 2>&1 &
-sleep 16; noq; shot 21-dark; main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; click 160 105; xdotool type --delay 80 W1AW; xdotool key Tab; sleep 4; shot 21-dark-lookup; xdotool key Escape; sleep 1; click 160 105; xdotool type --delay 80 J6/W1AW/P; xdotool key Tab; sleep 4; shot 21-prefix; xdotool key Escape; sleep 1
+sleep 16; noq; shot 21-dark; main=$(xdotool search --onlyvisible --name '^OpenLogBook [0-9]' | tail -1); xdotool windowactivate --sync "$main"; click 160 105; xdotool type --delay 80 W1AW; xdotool key Tab; sleep 4; shot 21-dark-lookup; xdotool key Escape; sleep 1; click 160 105; xdotool type --delay 80 J6/W1AW/P; xdotool key Tab; sleep 4; shot 21-prefix; xdotool key Escape; sleep 1
 click 437 41 1; shot 21-dark-menu; xdotool key Down Return; sleep 3; shot 21-dark-settings; for t in 345 447 577 657; do click $t 186 2; shot 21-dark-settings$t; done; xdotool key Escape; sleep 2
 xdotool windowactivate --sync "$main"; xdotool key F1; sleep 4; shot 21-dark-guide; xdotool key Escape; sleep 1; xdotool windowactivate --sync "$main"; click 608 587 9; shot 21-dark-rig
+v=$(xdotool search --onlyvisible --name '^Rig Control - ' | tail -1); [ -n "$v" ] && xdotool windowactivate --sync "$v" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; click 690 587 4; shot 21-dark-voice; v=$(xdotool search --onlyvisible --name '^Voice Key' | tail -1); [ -n "$v" ] && xdotool windowactivate --sync "$v" key alt+F4; sleep 2
 r=$(xdotool search --onlyvisible --name '^Rig Control - ' | tail -1); [ -n "$r" ] && xdotool windowactivate --sync "$r" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; sleep 1
 xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Down Return; sleep 4; shot 22-open; xdotool type --delay 60 "Z:$(echo "$P/other/Club log.db" | tr / '\\')"; sleep 1; xdotool key Return; sleep 16; noq; shot 22-opened; wins
-main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Down Down Return; sleep 16; noq; shot 22-usual; wins
-main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key F10 Right Right; for k in 1 2 3 4 5; do xdotool key Down; done; xdotool key Right Up Return; sleep 3; shot 23-light; echo "dark now: $(sql config.db "select value from settings where key='color_dark'")"
+main=$(xdotool search --onlyvisible --name '^OpenLogBook [0-9]' | tail -1); xdotool windowactivate --sync "$main"; xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Down Down Return; sleep 16; noq; shot 22-usual; wins
+main=$(xdotool search --onlyvisible --name '^OpenLogBook [0-9]' | tail -1); xdotool windowactivate --sync "$main"; xdotool key F10 Right Right; for k in 1 2 3 4 5; do xdotool key Down; done; xdotool key Right Up Return; sleep 3; shot 23-light; echo "dark now: $(sql config.db "select value from settings where key='color_dark'")"
 # Tools > Net Logs: a net with check-ins, a note typed into its cell, check-out, and closing the net
 xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Right Right Right Right Right Down Down Down Return; sleep 4; n=$(xdotool search --onlyvisible --name '^Net Logs' | tail -1)
 if [ -n "$n" ]; then

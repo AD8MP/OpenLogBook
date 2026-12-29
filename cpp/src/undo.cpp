@@ -81,6 +81,16 @@ void save(Db& store, LogDB& log, const Str& scope, const Str& label, const std::
     save_rows(store, scope, label, rows, deleting);
 }
 
+// A contact goes to QRZ once: when it was sent after the step that is taken back, it stays marked as being there.
+static Row on_qrz(LogDB& log, long long id) {
+    auto q = log.conn.one("SELECT qrzcom_qso_upload_status AS s, qrzcom_qso_upload_date AS d, qrz_logid AS l FROM qso WHERE id=?", {id});
+    return q && ((*q)["s"] == "Y" || (*q)["s"] == "M") ? *q : Row();
+}
+static void still_on_qrz(LogDB& log, long long id, Row& was) {
+    if (was.empty() || !on_qrz(log, id).empty()) return;
+    log.conn.run("UPDATE qso SET qrzcom_qso_upload_status='M', qrzcom_qso_upload_date=?, qrz_logid=? WHERE id=?", {was["d"], was["l"], id});
+}
+
 Str last(Db& store, const Str& scope) {
     ensure(store);
     return store.scalar("SELECT label FROM undo WHERE scope=? ORDER BY n DESC LIMIT 1", {scope});
@@ -108,7 +118,9 @@ Str undo_last(Db& store, LogDB& log, const Str& scope, std::vector<long long>* i
             Params p;
             for (size_t i = 1; i < r.a.size(); i++) if (has[i - 1]) p.push_back(r.a[i].str());
             p.push_back(id);
+            Row was = on_qrz(log, id);
             log.conn.run("UPDATE qso SET " + sets + " WHERE id=?", p);
+            still_on_qrz(log, id, was);
             if (ids) ids->push_back(id);
         }
         tx.commit();
@@ -135,7 +147,9 @@ Str undo_last(Db& store, LogDB& log, const Str& scope, std::vector<long long>* i
             bool exists = id && log.conn.one("SELECT id FROM qso WHERE id=?", {id});
             if (exists) {   // an edit: every column back as it was
                 p.push_back(id);
+                Row was = on_qrz(log, id);
                 log.conn.run("UPDATE qso SET " + sets + " WHERE id=?", p);
+                still_on_qrz(log, id, was);
             } else {        // a delete (or a contact deleted since): add it again, with its old number if free
                 p.insert(p.begin(), id ? Param(id) : Param());
                 log.conn.run("INSERT INTO qso (id" + names + ") VALUES (?" + marks + ")", p);

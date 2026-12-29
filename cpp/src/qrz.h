@@ -24,7 +24,7 @@ public:
     explicit QRZLogbook(const Str& api_key) : key_(u::trim(api_key)) {}
     std::map<Str, Str> status();
     // status: OK / DUPE / FAIL; second = logid or reason
-    std::pair<Str, Str> upload(const Row& qso, bool replace = false);
+    std::pair<Str, Str> upload(const Row& qso);
     std::vector<Row> fetch_all(std::function<void(int)> progress = nullptr, int page = 250);
 private:
     std::map<Str, Str> call(std::vector<std::pair<Str, Str>> data);

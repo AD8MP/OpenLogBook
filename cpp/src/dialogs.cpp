@@ -138,7 +138,8 @@ public:
         };
         btn(0, "Map", [this]() { map(); });
         btn(1, "Fill blanks from lookup", [this]() { fill(); });
-        btn(2, "Save & upload to QRZ", [this]() { save_upload(); });
+        const Str up = u::get(q_, "qrzcom_qso_upload_status");
+        if (up != "Y" && up != "M") btn(2, "Save & upload to QRZ", [this]() { save_upload(); });   // a contact goes there once
         b->col_weight(3, 1);
         btn(4, "Cancel", [this]() { close(); }, false, E_);
         btn(5, "Save", [this]() { save(true); }, true, E_);
@@ -190,6 +191,11 @@ private:
         }
         if (changed && u::get(q_, "qrzcom_qso_upload_status") == "Y" && u::get(d, "qrzcom_qso_upload_status") == "Y")
             d["qrzcom_qso_upload_status"] = "M";   // modified since upload
+        auto on_qrz = [](const Row& q) { const Str s = u::get(q, "qrzcom_qso_upload_status"); return s == "Y" || s == "M"; };
+        if (auto now = app_->log->get_qso(id_); now && on_qrz(*now) && !on_qrz(q_)) {   // it was uploaded while this window was open
+            for (auto k : {"qrzcom_qso_upload_status", "qrzcom_qso_upload_date", "qrz_logid"}) d[k] = u::get(*now, k);
+            if (changed) d["qrzcom_qso_upload_status"] = "M";
+        }
         if (changed) {
             undo::save(app_->log->cfg->conn(), *app_->log, "log", "edit of " + u::get(q_, "call"), {id_}, false);
             app_->undo_changed();
@@ -209,7 +215,7 @@ private:
         long long id = id_;
         app->set_selection(id);
         close();
-        app->upload_qrz("selected", true, {id});
+        app->upload_qrz("selected", {id});
     }
     void map() {
         Row d = values();
@@ -1824,7 +1830,7 @@ public:
             if (!u::get(r, "qso_date").empty()) dates.push_back(r.at("qso_date"));
             double d = u::to_double(u::get(r, "distance")).value_or(0);
             if (d > fard) { fard = d; farq = &r; }
-            if (u::get(r, "qrzcom_qso_upload_status") == "Y") uploaded++;
+            if (const Str up = u::get(r, "qrzcom_qso_upload_status"); up == "Y" || up == "M") uploaded++;
             if (conf) confirmed++;
             Str m = adif_to_display_mode(u::get(r, "mode"), u::get(r, "submode"));
             modes_set.insert(m);

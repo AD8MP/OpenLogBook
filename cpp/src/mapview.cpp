@@ -466,8 +466,8 @@ std::vector<Row> MapWindow::query() {
     Str cf = "(qsl_rcvd='Y' OR lotw_qsl_rcvd='Y' OR eqsl_qsl_rcvd='Y')";
     if (conf == "Confirmed only") where.push_back(cf);
     else if (conf == "Unconfirmed only") where.push_back("NOT " + cf);
-    else if (conf == "Uploaded to QRZ") where.push_back("qrzcom_qso_upload_status='Y'");
-    else if (conf == "Not uploaded to QRZ") where.push_back("COALESCE(qrzcom_qso_upload_status,'')<>'Y'");
+    else if (conf == "Uploaded to QRZ") where.push_back("qrzcom_qso_upload_status IN ('Y','M')");
+    else if (conf == "Not uploaded to QRZ") where.push_back("COALESCE(qrzcom_qso_upload_status,'') NOT IN ('Y','M')");
     Str sql = "SELECT * FROM qso" + (where.empty() ? Str() : " WHERE " + u::join(where, " AND "));
     auto rows = app_->log->conn.query(sql, params);
     if (u::has_wildcards(country + text))

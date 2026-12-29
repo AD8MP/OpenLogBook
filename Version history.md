@@ -140,3 +140,8 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.97.1 | 2026-12-29 | Change | Net Logs: weather and solar conditions are lines in the session heading, collected when the window opens; in the heading of the text and the PDF too |
 | 1.97.2 | 2026-12-29 | Change | Net Logs: the weather and solar conditions of the main program are shown below Name of Net, and Stations > Reread weather and solar reads them again |
 | 1.98.0 | 2026-12-29 | Feature | Net Logs: File > Delete session deletes the session shown, several can be deleted at once in Open session, and File > Lock session protects a session from changes |
+| 1.99.0 | 2026-12-29 | Feature | Voice Key: an equalizer with seven bands for the sound to the radio and for Listen on. QRZ Logbook: uploading a contact again is removed, a contact is sent only once |
+| 1.99.1 | 2026-12-29 | Fix | Voice Key: F11 no longer waits for the microphone to wake up after a message or a pause |
+| 1.99.2 | 2026-12-29 | Change | Voice Key: a clearer window, with lines between its parts, the equalizer below Listen on, and F11 shown as PTT |
+| 1.100.0 | 2026-12-29 | Feature | Voice Key: Volume to Speaker sets how loud a message is heard on this computer; shorter names for the sound outputs |
+| 2.1.0 | 2026-12-29 | Change | New version number after 1.100.0. The User's Guide has a list of the major functions |

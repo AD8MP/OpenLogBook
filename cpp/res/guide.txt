@@ -39,6 +39,41 @@ On a small screen (such as a 1366 x 768 laptop), choose **View > Small screen**.
 !tip | A quicker or better way. You can skip it.
 !warning | Something can be lost, sent to other people, or put on the air. Read it before you go on.
 
+# What it can do
+OpenLogBook has 24 major functions. Each has its own topic or part of a topic in this guide: click a group on the left, or type a word in **Find**.
+
+## Logging and your log
+1. **Logging contacts**: with New Contact layouts you can design yourself
+2. **Callsign lookup**: offline FCC, Canadian and country lists, QRZ.com and HamQTH
+3. **The log**: search, edit, bulk changes and undo
+4. **Calculator, awards and statistics**
+5. **Maps**: your contacts on a world map
+6. **Import and export**: ADIF and other formats
+7. **QSL cards**: make them, print them or save them as pictures
+8. **Online logs**: QRZ Logbook and eQSL.cc, with the eQSL Viewer
+
+## On the air
+9. **Rig Control**: shows and sets what your radio allows: Icom, Kenwood, Yaesu, Elecraft and others, flrig and rigctld
+10. **Voice Key**: recorded messages over the radio, or your voice from the computer's microphone
+11. **CW Keyer**: messages and typed text
+12. **CW Decoder**: listens to the radio and shows the text
+13. **WSJT-X and JTDX**: logs their contacts
+14. **DX spots**: stations on the air now, and spotting a station yourself
+15. **Parks and summits**: POTA, SOTA, WWFF, IOTA and Tiles on the Air
+16. **Who hears me**: where your signal is received
+17. **Weather, solar and band conditions**
+18. **Band plan**
+19. **RF exposure**: the evaluation for your station
+
+## Events and teamwork
+20. **Contests**: 47 separate modules, 43 of them for state QSO parties
+21. **Net Logs**: check-ins with lookups, times and notes, kept for every session
+22. **One shared log**: for several computers on a local network
+
+## Keeping it safe and up to date
+23. **Backups**: by hand or automatic
+24. **Offline data**: updated on a schedule you choose
+
 # What you need
 @A computer | Windows 10 or 11, 64-bit. A screen of 1366 x 768 or larger.
 @A folder of your own | For example Documents\OpenLogBook. The program keeps your log in the same folder.
@@ -268,13 +303,12 @@ For a callsign such as J6/W1ABC, QRZ and HamQTH are first asked for the whole ca
 Enter your **Logbook API key**. On QRZ.com you find it under Logbook > Settings > API.
 
 @Also send to QRZ | The tick beside **QSL card**, above the log. Sends each new contact as you log it.
-@Online Logs > Upload selected | Sends the highlighted contacts.
+@Online Logs > Upload selected | Sends the highlighted contacts. Those that are on QRZ already are left out.
 @Online Logs > Upload all not-yet-uploaded | Sends everything not marked as uploaded.
-@Online Logs > Re-upload selected | Replaces the copy on QRZ, for contacts you corrected.
 @Online Logs > Import / sync | Downloads your QRZ Logbook and adds the contacts you do not have yet.
 @Online Logs > Test QRZ connections | Checks both the lookup and the logbook.
 
-**Notes (private)** are not sent. Deleting a contact in OpenLogBook does not delete it on QRZ.
+**Notes (private)** are not sent. A contact is sent to QRZ only once. When you change or delete it in OpenLogBook later, the copy on QRZ stays as it is: correct it on QRZ.com.
 
 !warning | After an import, "all not-yet-uploaded" can mean your whole log. Look at the number in the question before you press **Yes**.
 
@@ -577,10 +611,10 @@ Click a row to highlight it. Hold **Ctrl** and click to add more, or **Shift** t
 # Editing a contact
 Double-click a contact in the log. The details are spread over several tabs: the contact itself, the station, park and summit references, contests, QSL, your station, notes, and extra fields for logs that came from other programs. The **Programs** tab has all the POTA, SOTA, WWFF and IOTA references together, theirs on the left and yours on the right. Parks on the Air reads parks from fields called SIG and SIG Info. You do not fill those in: they are written from **POTA Ref** and **My POTA Ref** whenever a log is exported or uploaded. **Initials** (who was operating) is on the **My Station** tab. The **Other** tab holds the extra fields that N3FJP's AC Log uses.
 
-Besides saving, you can look the station up again to fill in empty details, show it on the map, or send the corrected contact to QRZ.
+Besides saving, you can look the station up again to fill in empty details, show it on the map, or send a contact that is not on QRZ yet to QRZ.
 
 - If you change the grid, the distance is worked out again.
-- If the contact was already on QRZ, it is marked as changed. Use **Online Logs > Re-upload selected** to correct the copy there.
+- If the contact was already on QRZ, it is marked as changed (**M** in the QRZ column). It is not sent again: correct the copy on QRZ.com.
 - **Edit > Undo** puts the contact back as it was.
 
 # Undo and bulk changes
@@ -961,10 +995,19 @@ The **Voice Key** button, next to **Rig Control**, opens a window with ten messa
 
 ## Before the first time
 1. **Microphone:** choose the one you speak into. **Microphone** or **Line** of a **USB Audio** device is often the radio's receiver, not a microphone.
-2. **To the radio:** choose the sound output that goes to the radio. For a radio with a USB cable it is usually called **USB Audio CODEC** or **USB Audio Device**. OpenLogBook suggests one if it finds it.
-3. **Listen on:** choose the speaker or headphones to check a recording with.
+2. **To Radio:** choose the sound output that goes to the radio. For a radio with a USB cable it is usually called **USB Audio CODEC** or **USB Audio Device**. OpenLogBook suggests one if it finds it.
+3. **To Speaker:** choose the speaker or headphones to check a recording with. **Volume to Speaker** sets how loud you hear it. It works while a message plays, and does not change what goes to the radio.
 4. **Recording level:** press **Record** beside an empty message, speak normally and watch the meter. Move the slider until the needle mostly stays in the green part. It is the microphone's level in Windows, so other programs that use this microphone get it too.
-5. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to the radio** to the left.
+5. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to Radio** to the left.
+## Equalizer
+The seven sliders under **Volume to Speaker** change the tone of your voice. They work for both sound outputs: **To Radio** and **To Speaker**.
+
+- Each slider makes its part of the sound up to 12 dB stronger or weaker: 100, 200, 400 and 800 Hz, 1.5, 2.2 and 3.0 kHz. The low notes are on the left.
+- To set it, press **Listen** and move the sliders. You hear the change at once.
+- For a clearer voice, lower 100 and 200 Hz and raise 1.5 and 2.2 kHz a little. Small steps are usually enough.
+- It works for the ten messages, for **F11** and for VOX. While a message goes to the radio, a change counts from the next transmission. While you talk, it counts at once.
+- The loudness stays about the same whatever the sliders do. The recordings themselves are not changed.
+- **Flat** puts all sliders in the middle. Untick **Equalizer** to hear the sound without it; the sliders keep their places.
 ## Recording
 1. Press **Record** beside a message and speak. Keep the needle of the meter in the green part. If the **PEAK** lamp lights, lower the **Recording level** and record again.
 2. Press **Stop**. After two minutes it stops by itself. If there is silence before or after your words, OpenLogBook asks whether to remove it. Untick an end that should stay, or choose **Keep all**.
@@ -988,8 +1031,9 @@ Press **Play** in front of a message. The bar turns red and says **ON THE AIR** 
 ## Talking through the computer's microphone
 **Hold F11** and speak. The radio transmits what the microphone of the computer hears, until you let go. The beginning is not cut off: what you say while the radio changes over is sent a moment later.
 
+- While the Voice Key window is open, it keeps the microphone ready, so that F11 works without a delay. Nothing is recorded by that, but Windows may show that OpenLogBook uses the microphone.
 - It also returns to receive when another program comes to the front, and after 3 minutes.
-- **Volume to the radio** works here too. Your voice is made about as loud as the messages.
+- **Volume to Radio** works here too. Your voice is made about as loud as the messages.
 - The hand microphone of the radio is not used meanwhile.
 ## VOX
 With VOX your voice turns the transmitter on. Choose it in the **Microphone** menu. It is off each time the window opens.
@@ -1025,7 +1069,7 @@ Tick **Repeat** or press **F12**, and choose the **Pause**. The message is then 
 
 In any case it ends 10 minutes after you pressed **Play**.
 ## When there is a problem
-- **It transmits, but nobody hears you:** look at **To the radio** and at **Volume to the radio**, then at the radio's menu. For Icom, **DATA MOD** in **SET > Connectors > MOD Input** must be **USB**, and **USB MOD Level** sets how strong it is.
+- **It transmits, but nobody hears you:** look at **To Radio** and at **Volume to Radio**, then at the radio's menu. For Icom, **DATA MOD** in **SET > Connectors > MOD Input** must be **USB**, and **USB MOD Level** sets how strong it is.
 - **The recording is silent:** choose another microphone, and look in Windows at **Settings > Privacy & security > Microphone** whether desktop apps may use it.
 - **The connection to the radio breaks while sending:** OpenLogBook keeps trying to put the radio back to receive. If it says that the radio does not answer, stop it at the radio.
 ## With WSJT-X
@@ -1373,7 +1417,7 @@ Check your internet connection, that the types you want are ticked, and that **B
 Use **Edit > Undo** (Ctrl+Z); it remembers the last 50 deletes and changes. For older mistakes, use **File > Backup > Restore log from backup** and pick a backup from before the mistake. Contacts logged after that backup will not be in it.
 
 ## My message goes out but nobody hears it
-In Voice Key, check **To the radio** and **Volume to the radio**. On an Icom, the radio's **DATA MOD** must be **USB**.
+In Voice Key, check **To Radio** and **Volume to Radio**. On an Icom, the radio's **DATA MOD** must be **USB**.
 
 # Keyboard shortcuts
 @Enter | Log the contact, from any box except Freq and Notes

@@ -58,7 +58,7 @@ public:
     void restore_backup();
     void refresh_log();
     void list_contacts(const std::vector<long long>& ids, const Str& what);   // show just these in the log list
-    void upload_qrz(const Str& which, bool replace = false, std::vector<long long> ids = {});
+    void upload_qrz(const Str& which, std::vector<long long> ids = {});
     void open_settings(int tab = 0);
     void stop_rig();
     std::shared_ptr<Rig> rig_now() { std::lock_guard<std::mutex> g(rig_mx_); return rig_; }
