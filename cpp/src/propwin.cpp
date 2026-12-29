@@ -58,6 +58,18 @@ std::optional<Solar> parse_solar(const Str& xml) {
 // the last fetch, shared by every time the window is opened (the feed changes every few hours)
 std::optional<Solar> g_solar;
 double g_solar_at = -1e9;
+Str solar_url() { return u::env("HAMLOG_SOLAR_URL").empty() ? download_url("solar") : u::env("HAMLOG_SOLAR_URL"); }
+Str solar_line() {
+    StrVec v;
+    for (auto& [k, name] : std::vector<std::pair<Str, Str>>{{"solarflux", "SFI"}, {"sunspots", "SN"}, {"aindex", "A"}, {"kindex", "K"}, {"xray", "X-ray"}})
+        if (!g_solar->v[k].empty()) v.push_back(name + " " + g_solar->v[k]);
+    Str f = u::lower(g_solar->v["geomagfield"]);
+    static const std::map<Str, Str> LONG = {{"vr quiet", "very quiet"}, {"unsettld", "unsettled"}, {"min strm", "minor storm"}, {"maj strm", "major storm"},
+                                            {"sev strm", "severe storm"}, {"ext strm", "extreme storm"}};
+    if (LONG.count(f)) f = LONG.at(f);
+    if (!f.empty() && f != "no report") v.push_back("field " + f);
+    return u::join(v, ", ");
+}
 
 class SolarWindow : public Window {
 public:
@@ -100,7 +112,7 @@ private:
         msg_ = "Getting the solar data from hamqsl.com...";
         box_.redraw();
         HWND me = hwnd;
-        Str url = u::env("HAMLOG_SOLAR_URL").empty() ? download_url("solar") : u::env("HAMLOG_SOLAR_URL");
+        const Str url = solar_url();
         run_bg<HttpResult>([url]() { return http_get(url, 20000); }, [this, me](HttpResult r) {
             if (!IsWindow(me) || Window::from(me) != this) return;
             busy_ = false;
@@ -530,6 +542,15 @@ private:
 BandPlanWindow* BandPlanWindow::g_win = nullptr;
 }  // namespace
 
+void solar_now(std::function<void(const Str&)> got) {
+    if (g_solar && u::mono_seconds() - g_solar_at < 15 * 60) { got(solar_line()); return; }
+    const Str url = solar_url();
+    run_bg<HttpResult>([url]() { return http_get(url, 20000); }, [got](HttpResult r) {
+        auto s = r.ok() ? parse_solar(r.body) : std::nullopt;
+        if (s) { g_solar = s; g_solar_at = u::mono_seconds(); }
+        got(s ? solar_line() : Str());
+    }, [got](const Str&) { got(""); });
+}
 void open_solar(App* app) {
     if (SolarWindow::g_win && SolarWindow::g_win->hwnd) { ShowWindow(SolarWindow::g_win->hwnd, SW_RESTORE); SetForegroundWindow(SolarWindow::g_win->hwnd); return; }
     SolarWindow::g_win = new SolarWindow(app);

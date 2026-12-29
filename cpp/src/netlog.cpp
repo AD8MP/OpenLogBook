@@ -4,7 +4,11 @@
 #include "backup.h"
 #include "bands.h"
 #include "util.h"
+#include "pdf.h"
 #include <algorithm>
+#include <functional>
+#include <shellapi.h>
+#include <shlobj.h>
 #include <set>
 using namespace ui;
 
@@ -26,6 +30,7 @@ void upgrade(Db& d) {   // also after an older backup was restored
     const auto in = columns("net_checkin"), of = columns("net_session");
     for (auto& k : FOUND) if (!in.count(k)) d.exec("ALTER TABLE net_checkin ADD COLUMN " + sql_quote_ident(k) + " TEXT");
     if (!in.count("traffic")) d.exec("ALTER TABLE net_checkin ADD COLUMN traffic TEXT");
+    for (const Str k : {"weather", "solar"}) if (!of.count(k)) d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT");
     for (const Str k : {"freq", "mode"}) if (!of.count(k))   // 1.95.0 had them only with each check-in
         d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT; UPDATE net_session SET " + k + "=(SELECT c." + k +
                " FROM net_checkin c WHERE c.session_id=net_session.id AND c." + k + "<>'' ORDER BY c.id LIMIT 1);");
@@ -79,6 +84,247 @@ Str place_of(const Row& r) {   // Muncie, IN - or Leeds, England
     else if (!c.empty() && c != qth) v.push_back(c);
     return u::join(v, ", ");
 }
+
+// ---------- the net as text and as a PDF ----------
+Str plain(const Str& s) {   // letters without accents; every radio mail program can read it
+    const std::wstring w = u::W(s);
+    std::wstring d(w.size() * 4 + 1, L'\0');
+    const int n = w.empty() ? 0 : FoldStringW(MAP_COMPOSITE, w.c_str(), (int)w.size(), &d[0], (int)d.size());
+    d = n > 0 ? d.substr(0, (size_t)n) : w;
+    static const std::map<wchar_t, Str> SAME = {{0x2018, "'"}, {0x2019, "'"}, {0x201C, "\""}, {0x201D, "\""}, {0x2013, "-"}, {0x2014, "-"}, {0x2026, "..."}, {0xA0, " "}, {0xB0, ""},
+        {0xD8, "O"}, {0xF8, "o"}, {0xC6, "AE"}, {0xE6, "ae"}, {0xDF, "ss"}, {0x141, "L"}, {0x142, "l"}, {0x110, "D"}, {0x111, "d"}, {0xD0, "D"}, {0xF0, "d"}, {0xDE, "Th"}, {0xFE, "th"}};
+    Str o;
+    for (wchar_t c : d) {
+        if (c >= 0x300 && c <= 0x36F) continue;
+        if (c == L'\t') o += ' ';
+        else if (c >= 32 && c < 127) o += (char)c;
+        else if (auto it = SAME.find(c); it != SAME.end()) o += it->second;
+        else if (c >= 32) o += '?';
+    }
+    return o;
+}
+// lines no longer than fits() allows; a word that is too long by itself is cut
+StrVec wrap(const Str& s, const std::function<bool(const Str&)>& fits) {
+    StrVec out;
+    Str line;
+    for (Str w : u::split(s, ' ', true)) {
+        if (!line.empty() && fits(line + " " + w)) { line += " " + w; continue; }
+        if (!line.empty()) out.push_back(line);
+        while (!fits(w)) {
+            size_t n = w.size();
+            while (n > 1 && (((unsigned char)w[n < w.size() ? n : 0] & 0xC0) == 0x80 || !fits(w.substr(0, n)))) n--;
+            out.push_back(w.substr(0, n));
+            w = w.substr(n);
+        }
+        line = w;
+    }
+    if (!line.empty()) out.push_back(line);
+    return out;
+}
+struct Report {
+    Str control, net, date, time, rig, weather, solar, notes, zone;
+    int stations = 0, traffic = 0;
+    std::vector<StrVec> rows;   // number, call, name, location, traffic, in, out, note
+};
+Report report_of(long long id, const Settings& settings, bool local) {
+    Report p;
+    Row s = db().one("SELECT * FROM net_session WHERE id=?", {id}).value_or(Row());
+    p.control = u::upper(u::trim(u::get(settings, "station_callsign")));
+    p.net = s["name"];
+    p.zone = local ? "local" : "UTC";
+    const auto a = at(s["started"]), b = at(s["ended"]);
+    auto span = [&](bool l) { return hhmm(s["started"], l) + (b ? " to " + hhmm(s["ended"], l) : Str()) + (l ? " local" : " UTC"); };
+    auto day = [&](bool l) { return u::strftime_dt(shown_of(a.value_or(0), l), "%x"); };
+    p.date = day(local);
+    p.time = span(local) + " (" + span(!local) + (day(local) == day(!local) ? Str() : ", " + day(!local)) + ")" + (b ? "" : ", not closed");
+    if (auto f = u::to_double(s["freq"])) p.rig = freq_text(*f) + " " + freq_unit();
+    p.rig = u::trim(p.rig + " " + s["mode"]);
+    p.weather = s["weather"];
+    p.solar = s["solar"];
+    p.notes = s["notes"];
+    std::set<Str> all, with;
+    for (auto& r : db().query("SELECT * FROM net_checkin WHERE session_id=? ORDER BY id", {id})) {
+        p.rows.push_back({std::to_string(p.rows.size() + 1), r["call"], r["name"], r["location"], r["traffic"], hhmm(r["time_in"], local), hhmm(r["time_out"], local), r["note"]});
+        all.insert(r["call"]);
+        if (!r["traffic"].empty() && r["traffic"] != "N") with.insert(r["call"]);
+    }
+    p.stations = (int)all.size();
+    p.traffic = (int)with.size();
+    return p;
+}
+Str count_of(int n, const Str& one, const Str& more) { return std::to_string(n) + " " + (n == 1 ? one : more); }
+const size_t TEXT_W = 68;
+Str winlink_text(const Report& p) {
+    StrVec o = {"NET LOG", ""};
+    auto cut = [](const Str& s, size_t n) { Str t = u::trim(s.substr(0, n)); return t + Str(n - t.size(), ' '); };
+    auto lines = [&](const Str& s, const Str& in) {
+        for (auto& l : wrap(plain(s), [&](const Str& t) { return t.size() + in.size() <= TEXT_W; })) o.push_back(in + l);
+    };
+    auto head = [&](const Str& k, const Str& v) {
+        if (v.empty()) return;
+        bool first = true;
+        for (auto& l : wrap(plain(v), [](const Str& t) { return t.size() + 13 <= TEXT_W; })) { o.push_back(cut(first ? k + ":" : Str(), 13) + l); first = false; }
+    };
+    head("Net control", p.control);
+    head("Net", p.net);
+    head("Date", p.date);
+    head("Time", p.time);
+    head("Freq/Mode", p.rig);
+    head("Stations", std::to_string(p.stations));
+    head("Traffic", count_of(p.traffic, "station", "stations"));
+    if (!p.weather.empty()) { o.insert(o.end(), {"", "WEATHER AT START (NET CONTROL)"}); lines(u::replace_all(p.weather, " / ", "/"), ""); }
+    if (!p.solar.empty()) { o.insert(o.end(), {"", "SOLAR CONDITIONS AT START"}); lines(p.solar, ""); }
+    if (!u::trim(p.notes).empty()) {
+        o.insert(o.end(), {"", "NOTES"});
+        for (auto& l : u::split(u::trim(u::replace_all(p.notes, "\r", "")), '\n')) { if (u::trim(l).empty()) o.push_back(""); else lines(l, ""); }
+    }
+    o.insert(o.end(), {"", "CHECK-INS (TIMES " + u::upper(p.zone) + ")", "#   Call       Name           Location          Trfc In    Out", Str(TEXT_W, '-')});
+    for (auto& r : p.rows) {
+        o.push_back(u::trim(cut(r[0], 4) + cut(plain(r[1]), 10) + " " + cut(plain(r[2]), 14) + " " + cut(plain(r[3]), 17) + " " + cut(r[4], 4) + " " + cut(r[5], 5) + " " + r[6]));
+        if (!u::trim(r[7]).empty()) lines("Note: " + r[7], "    ");
+    }
+    o.push_back("");
+    if (!p.weather.empty() || !p.solar.empty()) o.push_back("Data: " + Str(p.weather.empty() ? "" : p.solar.empty() ? "Open-Meteo.com" : "Open-Meteo.com; ") + (p.solar.empty() ? "" : "N0NBH, hamqsl.com"));
+    o.push_back(p.control.empty() ? "End of net log" : "End of net log - " + p.control);
+    return u::join(o, "\r\n") + "\r\n";
+}
+Str net_pdf(const Report& in) {
+    Report r = in;
+    auto safe = [](Str& s) {
+        s = u::replace_all(u::replace_all(s, "{", "("), "}", ")");   // they mean a font to the writer
+        Str o;
+        for (wchar_t c : u::W(s)) { const Str one = u::N(std::wstring(1, c)); o += c > 0xFF && winansi(one) == "?" ? plain(one) : one; }   // no such letter in the PDF's fonts
+        s = o;
+    };
+    for (Str* s : {&r.control, &r.net, &r.rig, &r.weather, &r.solar, &r.notes}) safe(*s);
+    for (auto& row : r.rows) for (auto& c : row) safe(c);
+    Pdf p;
+    const double L = Pdf::M, WID = Pdf::W - 2 * Pdf::M, BOTTOM = Pdf::H - Pdf::M - 14;
+    p.footer("Net log" + (r.net.empty() ? "" : " of " + r.net.substr(0, 60)) + ", " + r.date + ". Prepared with OpenLogBook " APP_VERSION ".");
+    p.new_page();
+    auto block = [&](const Str& s, double x, double size, int font) {
+        for (auto& l : wrap(s, [&](const Str& t) { return p.width(t, size, font) <= L + WID - x; })) {
+            p.need(size * 1.3);
+            p.text(x, p.y + size, l, size, font);
+            p.y += size * 1.3;
+        }
+    };
+    block("Net Log" + (r.net.empty() ? Str() : ": " + r.net), L, 18, HB);
+    p.y += 2;
+    block("Net control station: " + (r.control.empty() ? Str("(callsign not set)") : r.control), L, 13, HB);
+    p.y += 8;
+    auto kv = [&](const Str& k, const Str& v) {
+        if (v.empty()) return;
+        p.need(14);
+        p.text(L, p.y + 10, k, 10, HB);
+        block(v, L + 125, 10, HV);
+        p.y += 2;
+    };
+    kv("Date", r.date);
+    kv("Time", r.time);
+    kv("Frequency and mode", r.rig);
+    kv("Stations", std::to_string(r.stations) + ", of which " + std::to_string(r.traffic) + " with traffic");
+    kv("Weather at start", r.weather);
+    kv("Solar at start", r.solar);
+    auto title = [&](const Str& s) { p.need(50); p.y += 10; p.text(L, p.y + 12, s, 12, HB); p.y += 18; };
+    if (!u::trim(r.notes).empty()) {
+        title("Notes");
+        for (auto& l : u::split(u::trim(u::replace_all(r.notes, "\r", "")), '\n')) { if (u::trim(l).empty()) p.y += 6; else block(l, L, 10, HV); }
+    }
+    title("Check-ins (times " + r.zone + ")");
+    const double COL[] = {22, 68, 88, 96, 42, 36, 36, 116}, SZ = 9, LH = 11.5;
+    bool heading = false;
+    std::function<void(const StrVec&)> draw = [&](const StrVec& row) {
+        std::vector<StrVec> cells;
+        size_t most = 1, from = 0;
+        for (size_t i = 0; i < 8; i++) {
+            const int font = heading || i == 1 ? HB : HV;
+            cells.push_back(wrap(row[i], [&](const Str& t) { return p.width(t, SZ, font) <= COL[i] - 7; }));
+            most = std::max(most, cells.back().size());
+        }
+        while (from < most) {   // a very long note goes on, on the next page
+            const int room = (int)((BOTTOM - p.y - 6) / LH);
+            if (room < (int)std::min<size_t>(most - from, 4)) {
+                p.new_page();
+                heading = true;
+                draw({"#", "Callsign", "Name", "Location", "Traffic", "Time In", "Time Out", "Note"});
+                heading = false;
+                continue;
+            }
+            const size_t n = std::min(most - from, (size_t)room);
+            const double h = n * LH + 6;
+            double x = L;
+            if (heading) { p.color(0.89, 0.89, 0.89, true); p.rect(L, p.y, WID, h, true); }
+            p.color(0, 0, 0, true);
+            p.color(0.6, 0.6, 0.6, false);
+            for (size_t i = 0; i < 8; i++) {
+                p.rect(x, p.y, COL[i], h, false);
+                for (size_t k = from; k < std::min(from + n, cells[i].size()); k++) p.text(x + 3.5, p.y + 11 + (k - from) * LH, cells[i][k], SZ, heading || i == 1 ? HB : HV);
+                x += COL[i];
+            }
+            p.y += h;
+            from += n;
+        }
+    };
+    p.need(70);
+    heading = true;
+    draw({"#", "Callsign", "Name", "Location", "Traffic", "Time In", "Time Out", "Note"});
+    heading = false;
+    for (auto& row : r.rows) draw(row);
+    if (!r.weather.empty() || !r.solar.empty()) { p.y += 6; p.need(12); p.text(L, p.y + 8, Str(r.weather.empty() ? "" : "Weather: Open-Meteo.com. ") + (r.solar.empty() ? "" : "Solar data: N0NBH, hamqsl.com."), 8); }
+    return p.build();
+}
+Str file_name_of(const Report& p) {
+    Str n = "Net Log " + p.net + " " + p.date;
+    for (char& c : n) if (strchr("\\/:*?\"<>|", c) || (unsigned char)c < 32) c = '-';
+    return n;
+}
+Str documents() {
+    wchar_t docs[MAX_PATH] = L"";
+    SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs);
+    return u::N(docs);
+}
+
+class TextWindow : public Window {   // File > Text for Winlink
+public:
+    TextWindow(Window* owner, const Str& t, const Str& name) {
+        create("Text for Winlink", 680, 640, owner, true, true, 480, 320);
+        root.margin = S(10);
+        root.vgap = S(8);
+        root.col_weight(0, 1);
+        root.row_weight(0, 1);
+        text_ = memo(t, false, f_mono);
+        SendMessageW(text_, EM_SETLIMITTEXT, 0, 0);
+        root.add(text_, 0, 0, S(400), S(200), NSEW);
+        Grid* b = root.add_grid(1, 0, EW);
+        b->hgap = S(8);
+        b->col_weight(0, 1);
+        said_ = label("You can change the text before you copy it.", 0, SS_ENDELLIPSIS);
+        b->add(said_, 0, 0, S(120), line_h(), EW);
+        b->add(button("Copy", [this]() { copy(); }, true), 0, 1, button_w("Cancel"), button_h());
+        b->add(button("Save...", [this, name]() {
+            const Str path = save_file(this, "Save the net log as text", "Text|*.txt", "txt", name + ".txt", documents());
+            if (path.empty()) return;
+            if (u::write_file(path, text(text_))) set_text(said_, "Saved as " + u::basename(path));
+            else error(this, "The file could not be written:\n" + path);
+        }), 0, 2, button_w("Save..."), button_h());
+        b->add(button("Close", [this]() { close(); }), 0, 3, button_w("Cancel"), button_h());
+        center_on(owner);
+    }
+private:
+    HWND text_, said_;
+    void copy() {
+        const std::wstring w = u::W(text(text_));
+        HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (w.size() + 1) * sizeof(wchar_t));
+        if (!g) return;
+        memcpy(GlobalLock(g), w.c_str(), (w.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(g);
+        bool ok = false;
+        if (OpenClipboard(hwnd)) { EmptyClipboard(); ok = SetClipboardData(CF_UNICODETEXT, g) != nullptr; CloseClipboard(); }
+        if (!ok) GlobalFree(g);
+        set_text(said_, ok ? "Copied. Paste it into a Winlink message." : "The clipboard could not be opened. Try again.");
+    }
+};
 
 class SessionList : public Window {   // File > Open session
 public:
@@ -169,7 +415,7 @@ class NetLog : public Window {
 public:
     explicit NetLog(App* app) : app_(app) {
         local_ = u::get(app->settings, "netlog_time", "local") != "utc";
-        create("Net Logs", 1160, 760, nullptr, true, false, 860, 560);
+        create("Net Logs", 1160, 790, nullptr, true, false, 860, 600);
         root.margin = S(8);
         root.vgap = S(6);
         root.hgap = S(8);
@@ -223,6 +469,19 @@ public:
         b("Check Out", [this]() { check_out(); }, false, 6);
         b("Close Net", [this]() { close_net(); }, false, 7);
 
+        // made after the check-in line, so that Tab goes from the notes straight to Callsign
+        Grid* w = s->add_grid(4, 0, EW, 5);
+        w->hgap = S(6);
+        w->col_weight(1, 1);
+        w->col_weight(3, 1);
+        w->add(label("Weather at start"), 0, 0, text_w("Weather at start"), line_h());
+        weather_ = edit();
+        w->add(weather_, 0, 1, S(200), edit_h(), EW);
+        w->add(label("Solar at start"), 0, 2, text_w("Solar at start"), line_h());
+        solar_ = edit();
+        w->add(solar_, 0, 3, S(200), edit_h(), EW);
+        for (HWND h : {weather_, solar_}) on_command(h, [this](int code) { if (code == EN_CHANGE && !filling_) { own_conditions_ = true; later(); } });
+
         list_.attach(this, listview());
         SetWindowLongPtrW(list_.hwnd, GWL_STYLE, GetWindowLongPtrW(list_.hwnd, GWL_STYLE) | WS_CLIPSIBLINGS);
         list_.columns({"#", "Callsign", "Name", "Location", "Traffic", "Time In", "Time Out", "Note"}, {36, 100, 150, 170, 60, 64, 68, 250});
@@ -242,7 +501,7 @@ public:
         menus();
         on_close = [this]() { flush(); return true; };
         on_destroy = [this]() { flush(); g_net = nullptr; };
-        set_timer(300, [this]() { show_details(); if (GetFocus() != freq_box_) show_freq(); });
+        set_timer(300, [this]() { show_details(); if (GetFocus() != freq_box_) show_freq(); conditions(); calm_combos(); });
         destroy_later();
         // the net still open, if there is one from the last day; else an empty form
         auto last = db().one("SELECT id, started FROM net_session WHERE COALESCE(ended,'')='' ORDER BY started DESC, id DESC LIMIT 1");
@@ -301,6 +560,8 @@ public:
         }
         if (ctrl && m.wParam == 'N') { fresh(); return true; }
         if (ctrl && m.wParam == 'O') { open(); return true; }
+        if (ctrl && m.wParam == 'T') { as_text(); return true; }
+        if (ctrl && m.wParam == 'P') { as_pdf(); return true; }
         if (ctrl && m.wParam == 'A' && m.hwnd == list_.hwnd) { ListView_SetItemState(list_.hwnd, -1, LVIS_SELECTED, LVIS_SELECTED); return true; }
         if (m.wParam == VK_F5) { again(); return true; }
         if (m.wParam == VK_RETURN) {
@@ -321,7 +582,7 @@ public:
     }
 
 private:
-    enum { NEW = 101, OPEN, RESTORE, FOLDER, CLOSE, LEAVE, AGAIN, EDIT, DEL, SHUT, REOPEN, ALL, HIGH, LOCAL, UTC };
+    enum { TEXT = 90, PDF, NEW = 101, OPEN, RESTORE, FOLDER, CLOSE, LEAVE, AGAIN, EDIT, DEL, SHUT, REOPEN, ALL, HIGH, LOCAL, UTC };
     enum { CALL = 1, NAME, LOCATION, TRAFFIC, TIME_IN, TIME_OUT, NOTE };   // the columns
     App* app_;
     HWND name_, freq_lbl_, freq_box_, mode_, traffic_, date_, time_, time_lbl_, state_, notes_, call_, note_, details_, hint_, cell_;
@@ -331,6 +592,9 @@ private:
     int64_t start_ = 0;
     Str ended_;
     bool local_ = true, filling_ = false, editing_ = false, own_time_ = false;
+    bool own_conditions_ = false, solar_busy_ = false;   // weather and solar conditions: typed, being fetched
+    double conditions_until_ = 0, solar_next_ = 0;
+    HWND weather_, solar_, focus_was_ = nullptr;
     bool own_rig_ = false;        // Freq and Mode follow New Contact until they are typed or the first station checks in
     Str freq_;                    // MHz
     int save_timer_ = 0, edit_col_ = 0;
@@ -347,6 +611,9 @@ private:
         sep(f);
         add(f, SHUT, L"Close net (check out everyone)...");
         add(f, REOPEN, L"Reopen net");
+        sep(f);
+        add(f, TEXT, L"Text for Winlink...\tCtrl+T");
+        add(f, PDF, L"Save as PDF...\tCtrl+P");
         sep(f);
         add(f, RESTORE, L"Restore net logs from backup...");
         sep(f);
@@ -372,6 +639,8 @@ private:
         rows(rows_menu_);
         on_menu(NEW, [this]() { fresh(); });
         on_menu(OPEN, [this]() { open(); });
+        on_menu(TEXT, [this]() { as_text(); });
+        on_menu(PDF, [this]() { as_pdf(); });
         on_menu(RESTORE, [this]() { restore(); });
         on_menu(CLOSE, [this]() { close(); });
         on_menu(SHUT, [this]() { close_net(); });
@@ -418,6 +687,50 @@ private:
         show_start();
         if (id_) save();
     }
+    // The conditions when the net began, once the first station is in. If they are not known yet they are tried for ten minutes.
+    void conditions() {
+        const double now = u::mono_seconds();
+        if (!id_ || own_conditions_ || now > conditions_until_) return;
+        auto fill_in = [this](HWND h, const Str& s) {
+            if (s.empty() || own_conditions_ || !text(h).empty()) return;
+            filling_ = true;
+            set_text(h, s);
+            filling_ = false;
+            save();
+        };
+        if (text(weather_).empty()) fill_in(weather_, app_->weather_now());
+        if (text(solar_).empty() && !solar_busy_ && now >= solar_next_) {
+            solar_busy_ = true;
+            solar_next_ = now + 60;
+            solar_now([me = hwnd, id = id_, fill_in](const Str& s) {
+                if (!g_net || g_net->hwnd != me) return;
+                g_net->solar_busy_ = false;
+                try { if (g_net->id_ == id) fill_in(g_net->solar_, s); } catch (std::exception&) {}
+            });
+        }
+    }
+    void calm_combos() {   // Wine leaves the text of a combo box highlighted when the cursor has left it
+        HWND f = GetFocus();
+        if (f == focus_was_) return;
+        focus_was_ = f;
+        for (HWND c : {name_, mode_}) if (f != c && GetParent(f) != c) SendMessageW(c, CB_SETEDITSEL, 0, MAKELPARAM(-1, 0));
+    }
+    void as_text() {
+        flush();
+        if (!id_) { info(this, "There is no net yet."); return; }
+        const Report p = report_of(id_, app_->settings, local_);
+        TextWindow(this, winlink_text(p), file_name_of(p)).run_modal();
+    }
+    void as_pdf() {
+        flush();
+        if (!id_) { info(this, "There is no net yet."); return; }
+        const Report p = report_of(id_, app_->settings, local_);
+        const Str path = save_file(this, "Save the net log as PDF", "PDF document|*.pdf", "pdf", file_name_of(p) + ".pdf", documents());
+        if (path.empty()) return;
+        if (!u::write_file(path, net_pdf(p))) { error(this, "The file could not be written. If it is open in another program, close it there first.\n" + path); return; }
+        set_text(hint_, "Saved as " + path);
+        if (ask(this, "Saved as " + u::basename(path) + ".\n\nOpen it now?")) ShellExecuteW(hwnd, L"open", u::W(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
     void clear_line() { set_text(call_, ""); set_text(note_, ""); SendMessageW(traffic_, BM_SETCHECK, BST_UNCHECKED, 0); }
     void show_freq() {
         const Str unit = "Freq (" + freq_unit() + ")";
@@ -452,12 +765,12 @@ private:
     }
     Str notes() { return u::replace_all(text(notes_), "\r\n", "\n"); }
     void save(bool must = false) {
-        const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_)));
+        const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_))), wx = u::trim(text(weather_)), sun = u::trim(text(solar_));
         if (!id_) {
             if (!must && name.empty() && u::trim(n).empty()) return;   // nothing to keep yet
-            db().run("INSERT INTO net_session (name, started, ended, notes, freq, mode) VALUES (?,?,'',?,?,?)", {name, stamp(start_), n, freq_, mode});
+            db().run("INSERT INTO net_session (name, started, ended, notes, freq, mode, weather, solar) VALUES (?,?,'',?,?,?,?,?)", {name, stamp(start_), n, freq_, mode, wx, sun});
             id_ = db().last_id();
-        } else db().run("UPDATE net_session SET name=?, started=?, notes=?, freq=?, mode=? WHERE id=?", {name, stamp(start_), n, freq_, mode, id_});
+        } else db().run("UPDATE net_session SET name=?, started=?, notes=?, freq=?, mode=?, weather=?, solar=? WHERE id=?", {name, stamp(start_), n, freq_, mode, wx, sun, id_});
         set_title("Net Logs" + (name.empty() ? Str() : " - " + name));
     }
     void load(long long id) {
@@ -474,6 +787,10 @@ private:
         set_combo_values(name_, names);
         set_combo(name_, r ? (*r)["name"] : "");
         set_text(notes_, r ? u::replace_all((*r)["notes"], "\n", "\r\n") : "");
+        set_text(weather_, r ? (*r)["weather"] : "");
+        set_text(solar_, r ? (*r)["solar"] : "");
+        own_conditions_ = false;
+        conditions_until_ = 0;
         clear_line();
         set_text(hint_, "Type a callsign and press Enter to check it in; several can be typed with commas. Double-click a cell to change it.");
         filling_ = false;
@@ -603,6 +920,7 @@ private:
         show_marked(mark);
         set_text(hint_, here.empty() ? added.empty() ? Str() : "Looking up " + added[0].second + "..." : u::join(here, ".  "));
         if (!added.empty()) clear_line();
+        if (!added.empty() && std::llabs(now_utc() - start_) <= 1800) { conditions_until_ = u::mono_seconds() + 600; solar_next_ = 0; }
         else SendMessageW(call_, EM_SETSEL, 0, -1);
         SetFocus(call_);
         look_up(added);

@@ -136,3 +136,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.94.1 | 2026-12-29 | Fix | /P (portable) and /M (mobile) after a callsign are left out when it is looked up |
 | 1.95.0 | 2026-12-29 | Feature | Tools > Net Logs: a window for the stations checking in to a net, with lookups, check-in and check-out times and notes. The sessions are kept in NetLogs.db, can be opened again, and are in every backup |
 | 1.96.0 | 2026-12-29 | Feature | Net Logs: Freq and Mode of the net, a Traffic check box and column (Y, N or the number of messages), and notes twice as high |
+| 1.97.0 | 2026-12-29 | Feature | Net Logs: weather and solar conditions at the start of the net, a text for Winlink, and saving as PDF |

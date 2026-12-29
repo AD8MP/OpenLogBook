@@ -1651,6 +1651,13 @@ void App::tick() {
     }
 }
 // Two rows: temperature, humidity and clouds, then the wind. They are separated by |.
+Str App::weather_now() {
+    Str a = ui::text(weather_), b = ui::text(wind_);
+    if (a.empty() || a.rfind("Weather:", 0) == 0) return "";
+    a = u::replace_all(u::replace_all(a, "  Clouds", ", clouds"), "  RH", ", RH");
+    if (!b.empty()) a += ", " + u::lower(b.substr(0, 1)) + b.substr(1);
+    return a;
+}
 void App::show_weather(const Str& rows) {
     const size_t bar = rows.find('|');
     ui::set_text(weather_, rows.substr(0, bar));

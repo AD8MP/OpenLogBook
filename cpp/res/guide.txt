@@ -1187,6 +1187,8 @@ The dates come from each module: where a sponsor has not published them yet, the
 
 Everything is saved as you type.
 
+**Weather at start** and **Solar at start** are filled in when the first station checks in: the weather at your grid square, and the solar flux (SFI), sunspot number (SN), A and K index, X-ray level and geomagnetic field. They are saved with the session and do not change afterwards. You can type over them, for example for a net of another day.
+
 ## Check stations in
 Type a callsign, a note if you like, and press **Enter**. The station gets a row with the present time as **Time In**. OpenLogBook looks the callsign up in the same places as in New Contact, and fills in the name and location. Several callsigns can be typed at once, with commas between them.
 
@@ -1212,6 +1214,12 @@ The **Time** menu shows all times as local time or UTC.
 
 ## Add stations to your main log
 Check-ins do not go into your main log by themselves. Highlight the stations you worked and choose **Stations > Add to main log**. OpenLogBook uses the check-in time, and the **Freq** and **Mode** of the session, and lists the contacts before it adds them. The name of the net goes in Comment, and the note in Notes.
+
+## Send a net by Winlink, or make a PDF
+@File > Text for Winlink | Shows the session as plain text: your callsign as net control, the net, times, frequency, weather, solar conditions, notes and check-ins. Change it if you like, then press **Copy** and paste it into a Winlink message, or **Save** it as a file. OpenLogBook does not send it.
+@File > Save as PDF | Saves the same as a PDF document.
+
+The times follow the **Time** menu. Addresses, email and the other details of the stations are left out. Long names and locations are cut in the text, not in the PDF.
 
 ## Backups of the net logs
 The sessions are in **NetLogs.db** in the data folder. Each backup of your log also saves them, as a .netlogs file. **File > Restore net logs from backup** in the Net Logs window brings them back. They stay on this computer when the log is shared on a network.

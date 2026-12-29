@@ -126,6 +126,7 @@ public:
     void set_lookup_methods(const Str& v);
     void set_log_columns(const Str& v);   // View > Log columns: chosen keys, comma separated, in order
     StrVec log_columns();                 // the keys shown in the log list, in order
+    Str weather_now();                       // "38°F / 3°C, RH 83%, clouds 100%, wind S 10 mph"; "" while it is not known
     std::vector<long long> selected_ids();   // highlighted in the log list
     std::vector<Str> add_net_contacts(ui::Window* over, std::vector<Row>& qsos, const StrVec& had);   // Net Logs: asks first; the net_id of each one logged
     // Contest menu: the modules in the contest folder (contests.cpp)
@@ -380,6 +381,7 @@ const std::vector<LogColumn>& log_column_catalog();         // every column the 
 extern const char* DEFAULT_LOG_COLUMNS;
 void open_solar(App* app);                                  // propwin.cpp: solar flux and band conditions
 void open_time_stats(App* app);                             // timestats.cpp: contacts by time of day
+void solar_now(std::function<void(const Str&)> got);         // propwin.cpp: "SFI 142, SN 96, A 8, K 2, ..."; "" if it cannot be had
 void open_net_logs(App* app);                               // netlog.cpp: Tools > Net Logs
 void flush_net_logs();                                      // what is typed there, into its database
 void close_net_logs();
