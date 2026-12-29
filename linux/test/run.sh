@@ -77,9 +77,9 @@ xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 
 if [ -n "$n" ]; then
   xdotool type --delay 60 "Tuesday Night Net"; xdotool key Tab Tab Tab Tab Tab; xdotool type --delay 60 "Topic: antennas"; xdotool key Tab; sleep 1
   xdotool type --delay 60 "W1AW,G4ABC"; xdotool key Return; sleep 5; xdotool type --delay 60 "VE3RAC"; xdotool key Tab space Tab; xdotool type --delay 60 "has traffic"; xdotool key Return; sleep 5; shot 24-net
-  eval "$(xdotool getwindowgeometry --shell "$n")"; click $((X+690)) $((Y+313)) .1; xdotool click 1; sleep 1; xdotool type --delay 60 "first in"; shot 24-net-cell; xdotool key Return; sleep 1
-  click $((X+490)) $((Y+313)) .1; xdotool click 1; sleep 1; xdotool type 3; xdotool key Return; sleep 1   # three messages
-  click $((X+1018)) $((Y+264)) 2; shot 24-net-out
+  eval "$(xdotool getwindowgeometry --shell "$n")"; click $((X+690)) $((Y+323)) .1; xdotool click 1; sleep 1; xdotool type --delay 60 "first in"; shot 24-net-cell; xdotool key Return; sleep 1
+  click $((X+490)) $((Y+323)) .1; xdotool click 1; sleep 1; xdotool type 3; xdotool key Return; sleep 1   # three messages
+  click $((X+1018)) $((Y+274)) 2; shot 24-net-out
   xdotool key ctrl+t; sleep 3; shot 24-net-text; xdotool key Escape; sleep 1
   xdotool key ctrl+p; sleep 4; xdotool key ctrl+a; xdotool type --delay 60 "Z:$(echo "$PWD/out/net.pdf" | tr / '\\')"; sleep 1; shot 24-net-save; xdotool key Return; sleep 3; shot 24-net-pdf; xdotool key n; sleep 2; ls -la out/net.pdf
   xdotool key ctrl+o; sleep 3; shot 24-net-sessions; wins; xdotool key Escape; sleep 1

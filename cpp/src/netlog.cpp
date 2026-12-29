@@ -172,8 +172,8 @@ Str winlink_text(const Report& p) {
     head("Freq/Mode", p.rig);
     head("Stations", std::to_string(p.stations));
     head("Traffic", count_of(p.traffic, "station", "stations"));
-    if (!p.weather.empty()) { o.insert(o.end(), {"", "WEATHER AT START (NET CONTROL)"}); lines(u::replace_all(p.weather, " / ", "/"), ""); }
-    if (!p.solar.empty()) { o.insert(o.end(), {"", "SOLAR CONDITIONS AT START"}); lines(p.solar, ""); }
+    head("Weather", u::replace_all(p.weather, " / ", "/"));
+    head("Solar", p.solar);
     if (!u::trim(p.notes).empty()) {
         o.insert(o.end(), {"", "NOTES"});
         for (auto& l : u::split(u::trim(u::replace_all(p.notes, "\r", "")), '\n')) { if (u::trim(l).empty()) o.push_back(""); else lines(l, ""); }
@@ -224,8 +224,8 @@ Str net_pdf(const Report& in) {
     kv("Time", r.time);
     kv("Frequency and mode", r.rig);
     kv("Stations", std::to_string(r.stations) + ", of which " + std::to_string(r.traffic) + " with traffic");
-    kv("Weather at start", r.weather);
-    kv("Solar at start", r.solar);
+    kv("Weather", r.weather);
+    kv("Solar", r.solar);
     auto title = [&](const Str& s) { p.need(50); p.y += 10; p.text(L, p.y + 12, s, 12, HB); p.y += 18; };
     if (!u::trim(r.notes).empty()) {
         title("Notes");
@@ -426,31 +426,41 @@ public:
         s->hgap = S(8);
         s->vgap = S(2);
         s->col_weight(0, 1);
-        s->add(label("Name of Net"), 0, 0, text_w("Name of Net"), line_h());
+        Grid* w = s->add_grid(0, 0, EW, 5);   // the conditions: only shown, never typed
+        w->hgap = S(8);
+        w->vgap = S(2);
+        w->col_weight(1, 1);
+        w->add(label("Weather", f_bold), 0, 0, text_w("Weather", f_bold), line_h(f_bold));
+        weather_ = label("", nullptr, SS_ENDELLIPSIS | SS_NOPREFIX);
+        w->add(weather_, 0, 1, S(300), line_h(), EW);
+        w->add(label("Solar", f_bold), 1, 0, text_w("Weather", f_bold), line_h(f_bold));
+        solar_ = label("", nullptr, SS_ENDELLIPSIS | SS_NOPREFIX);
+        w->add(solar_, 1, 1, S(300), line_h(), EW);
+        s->add(label("Name of Net"), 1, 0, text_w("Name of Net"), line_h());
         freq_lbl_ = label("Freq (" + freq_unit() + ")");
-        s->add(freq_lbl_, 0, 1, text_w("Freq (MHz) "), line_h());
-        s->add(label("Mode"), 0, 2, text_w("Mode"), line_h());
-        s->add(label("Date"), 0, 3, text_w("Date"), line_h());
+        s->add(freq_lbl_, 1, 1, text_w("Freq (MHz) "), line_h());
+        s->add(label("Mode"), 1, 2, text_w("Mode"), line_h());
+        s->add(label("Date"), 1, 3, text_w("Date"), line_h());
         time_lbl_ = label("Time (local)");
-        s->add(time_lbl_, 0, 4, text_w("Time (local)  "), line_h());
+        s->add(time_lbl_, 1, 4, text_w("Time (local)  "), line_h());
         name_ = combo({}, true, "", [this]() { later(); });
-        s->add(name_, 1, 0, S(320), edit_h(), EW);
+        s->add(name_, 2, 0, S(320), edit_h(), EW);
         freq_box_ = edit();
-        s->add(freq_box_, 1, 1, edit_w(13), edit_h());
+        s->add(freq_box_, 2, 1, edit_w(13), edit_h());
         on_command(freq_box_, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_freq(); });
         mode_ = combo(MODES(), true, "", [this]() { if (!filling_) { own_rig_ = true; later(); } });
-        s->add(mode_, 1, 2, S(96), edit_h());
+        s->add(mode_, 2, 2, S(96), edit_h());
         date_ = edit();
-        s->add(date_, 1, 3, edit_w(12), edit_h());
+        s->add(date_, 2, 3, edit_w(12), edit_h());
         time_ = edit();
-        s->add(time_, 1, 4, edit_w(9), edit_h());
+        s->add(time_, 2, 4, edit_w(9), edit_h());
         state_ = label("", f_bold, SS_ENDELLIPSIS);
-        s->add(state_, 2, 1, S(330), line_h(f_bold), EW, 4, 1, {0, S(3), 0, 0});
+        s->add(state_, 3, 1, S(330), line_h(f_bold), EW, 4, 1, {0, S(3), 0, 0});
         for (HWND h : {date_, time_}) on_command(h, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_start(); });
-        s->add(label("Notes"), 2, 0, S(60), line_h(), W_, 1, 1, {0, S(3), 0, 0});
+        s->add(label("Notes"), 3, 0, S(60), line_h(), W_, 1, 1, {0, S(3), 0, 0});
         notes_ = memo();
         SendMessageW(notes_, EM_SETLIMITTEXT, 0, 0);
-        s->add(notes_, 3, 0, S(500), 8 * line_h() + S(6), EW, 5);
+        s->add(notes_, 4, 0, S(500), 8 * line_h() + S(6), EW, 5);
         on_command(notes_, [this](int code) { if (code == EN_CHANGE && !filling_) later(); });
 
         Grid* c = root.add_grid(1, 0, EW, 2);
@@ -468,19 +478,6 @@ public:
         b("Check In (Enter)", [this]() { check_in(); }, true, 5);
         b("Check Out", [this]() { check_out(); }, false, 6);
         b("Close Net", [this]() { close_net(); }, false, 7);
-
-        // made after the check-in line, so that Tab goes from the notes straight to Callsign
-        Grid* w = s->add_grid(4, 0, EW, 5);
-        w->hgap = S(6);
-        w->col_weight(1, 1);
-        w->col_weight(3, 1);
-        w->add(label("Weather at start"), 0, 0, text_w("Weather at start"), line_h());
-        weather_ = edit();
-        w->add(weather_, 0, 1, S(200), edit_h(), EW);
-        w->add(label("Solar at start"), 0, 2, text_w("Solar at start"), line_h());
-        solar_ = edit();
-        w->add(solar_, 0, 3, S(200), edit_h(), EW);
-        for (HWND h : {weather_, solar_}) on_command(h, [this](int code) { if (code == EN_CHANGE && !filling_) { own_conditions_ = true; later(); } });
 
         list_.attach(this, listview());
         SetWindowLongPtrW(list_.hwnd, GWL_STYLE, GetWindowLongPtrW(list_.hwnd, GWL_STYLE) | WS_CLIPSIBLINGS);
@@ -506,6 +503,7 @@ public:
         // the net still open, if there is one from the last day; else an empty form
         auto last = db().one("SELECT id, started FROM net_session WHERE COALESCE(ended,'')='' ORDER BY started DESC, id DESC LIMIT 1");
         auto t = last ? at(u::get(*last, "started")) : std::nullopt;
+        opened_ = u::mono_seconds();
         load(t && std::llabs(now_utc() - *t) < 86400 ? u::to_int((*last)["id"]).value_or(0) : 0);
         show();
         SetFocus(id_ ? call_ : name_);
@@ -592,8 +590,10 @@ private:
     int64_t start_ = 0;
     Str ended_;
     bool local_ = true, filling_ = false, editing_ = false, own_time_ = false;
-    bool own_conditions_ = false, solar_busy_ = false;   // weather and solar conditions: typed, being fetched
-    double conditions_until_ = 0, solar_next_ = 0;
+    Str now_weather_, now_solar_;   // the conditions, collected once when the window was opened
+    Str wx_, sun_;                  // those of the session shown
+    bool new_ = false, solar_busy_ = false;   // new_: the session was begun in this window, so it gets the ones collected
+    double opened_ = 0, solar_next_ = 0;
     HWND weather_, solar_, focus_was_ = nullptr;
     bool own_rig_ = false;        // Freq and Mode follow New Contact until they are typed or the first station checks in
     Str freq_;                    // MHz
@@ -685,29 +685,36 @@ private:
         start_ = utc_of(day_time(d, t), local_);
         own_time_ = true;
         show_start();
+        show_conditions();
         if (id_) save();
     }
-    // The conditions when the net began, once the first station is in. If they are not known yet they are tried for ten minutes.
+    // The weather and solar conditions are collected once, when the window opens. What is not known yet is tried for two minutes.
+    bool collecting() const { return u::mono_seconds() - opened_ < 120; }
     void conditions() {
-        const double now = u::mono_seconds();
-        if (!id_ || own_conditions_ || now > conditions_until_) return;
-        auto fill_in = [this](HWND h, const Str& s) {
-            if (s.empty() || own_conditions_ || !text(h).empty()) return;
-            filling_ = true;
-            set_text(h, s);
-            filling_ = false;
-            save();
-        };
-        if (text(weather_).empty()) fill_in(weather_, app_->weather_now());
-        if (text(solar_).empty() && !solar_busy_ && now >= solar_next_) {
+        if (now_weather_.empty() && collecting()) now_weather_ = app_->weather_now();
+        if (now_solar_.empty() && !solar_busy_ && collecting() && u::mono_seconds() >= solar_next_) {
             solar_busy_ = true;
-            solar_next_ = now + 60;
-            solar_now([me = hwnd, id = id_, fill_in](const Str& s) {
+            solar_next_ = u::mono_seconds() + 30;
+            solar_now([me = hwnd](const Str& s) {
                 if (!g_net || g_net->hwnd != me) return;
                 g_net->solar_busy_ = false;
-                try { if (g_net->id_ == id) fill_in(g_net->solar_, s); } catch (std::exception&) {}
+                if (g_net->now_solar_.empty()) g_net->now_solar_ = s;
             });
         }
+        show_conditions();
+    }
+    void show_conditions() {
+        const bool today = !own_time_ || std::llabs(now_utc() - start_) < 43200;   // a net of another day had other weather
+        if (new_) {
+            const Str a = today ? now_weather_ : "", b = today ? now_solar_ : "";
+            if (a != wx_ || b != sun_) { wx_ = a; sun_ = b; if (id_) save(); }
+        }
+        auto put = [&](HWND h, const Str& v, bool waiting) {
+            const Str t = !v.empty() ? v : !new_ || !today ? "not recorded" : waiting ? "collecting..." : "not available";
+            if (text(h) != t) set_text(h, t);
+        };
+        put(weather_, wx_, collecting());
+        put(solar_, sun_, collecting() || solar_busy_);
     }
     void calm_combos() {   // Wine leaves the text of a combo box highlighted when the cursor has left it
         HWND f = GetFocus();
@@ -765,12 +772,12 @@ private:
     }
     Str notes() { return u::replace_all(text(notes_), "\r\n", "\n"); }
     void save(bool must = false) {
-        const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_))), wx = u::trim(text(weather_)), sun = u::trim(text(solar_));
+        const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_)));
         if (!id_) {
             if (!must && name.empty() && u::trim(n).empty()) return;   // nothing to keep yet
-            db().run("INSERT INTO net_session (name, started, ended, notes, freq, mode, weather, solar) VALUES (?,?,'',?,?,?,?,?)", {name, stamp(start_), n, freq_, mode, wx, sun});
+            db().run("INSERT INTO net_session (name, started, ended, notes, freq, mode, weather, solar) VALUES (?,?,'',?,?,?,?,?)", {name, stamp(start_), n, freq_, mode, wx_, sun_});
             id_ = db().last_id();
-        } else db().run("UPDATE net_session SET name=?, started=?, notes=?, freq=?, mode=?, weather=?, solar=? WHERE id=?", {name, stamp(start_), n, freq_, mode, wx, sun, id_});
+        } else db().run("UPDATE net_session SET name=?, started=?, notes=?, freq=?, mode=?, weather=?, solar=? WHERE id=?", {name, stamp(start_), n, freq_, mode, wx_, sun_, id_});
         set_title("Net Logs" + (name.empty() ? Str() : " - " + name));
     }
     void load(long long id) {
@@ -787,16 +794,16 @@ private:
         set_combo_values(name_, names);
         set_combo(name_, r ? (*r)["name"] : "");
         set_text(notes_, r ? u::replace_all((*r)["notes"], "\n", "\r\n") : "");
-        set_text(weather_, r ? (*r)["weather"] : "");
-        set_text(solar_, r ? (*r)["solar"] : "");
-        own_conditions_ = false;
-        conditions_until_ = 0;
+        new_ = !r;
+        wx_ = r ? (*r)["weather"] : "";
+        sun_ = r ? (*r)["solar"] : "";
         clear_line();
         set_text(hint_, "Type a callsign and press Enter to check it in; several can be typed with commas. Double-click a cell to change it.");
         filling_ = false;
         set_title("Net Logs" + (r && !(*r)["name"].empty() ? " - " + (*r)["name"] : Str()));
         show_start();
         show_freq();
+        conditions();
         fill();
     }
     void fresh() {
@@ -920,8 +927,7 @@ private:
         show_marked(mark);
         set_text(hint_, here.empty() ? added.empty() ? Str() : "Looking up " + added[0].second + "..." : u::join(here, ".  "));
         if (!added.empty()) clear_line();
-        if (!added.empty() && std::llabs(now_utc() - start_) <= 1800) { conditions_until_ = u::mono_seconds() + 600; solar_next_ = 0; }
-        else SendMessageW(call_, EM_SETSEL, 0, -1);
+        if (added.empty()) SendMessageW(call_, EM_SETSEL, 0, -1);
         SetFocus(call_);
         look_up(added);
     }

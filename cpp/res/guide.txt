@@ -1187,7 +1187,7 @@ The dates come from each module: where a sponsor has not published them yet, the
 
 Everything is saved as you type.
 
-**Weather at start** and **Solar at start** are filled in when the first station checks in: the weather at your grid square, and the solar flux (SFI), sunspot number (SN), A and K index, X-ray level and geomagnetic field. They are saved with the session and do not change afterwards. You can type over them, for example for a net of another day.
+**Weather** and **Solar** at the top are collected once, when you open the window: the weather at your grid square, and the solar flux (SFI), sunspot number (SN), A and K index, X-ray level and geomagnetic field. They are saved with each session you begin in that window, and an earlier session shows its own. Close the window and open it again for fresh ones. A net you date to another day gets none.
 
 ## Check stations in
 Type a callsign, a note if you like, and press **Enter**. The station gets a row with the present time as **Time In**. OpenLogBook looks the callsign up in the same places as in New Contact, and fills in the name and location. Several callsigns can be typed at once, with commas between them.
