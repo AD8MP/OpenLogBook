@@ -26,13 +26,39 @@ Winter Field Day, ARRL Field Day, RAC Winter Contest, North American QSO Party a
 Close OpenLogBook and run the new installer, or replace the program files with the new ones. Your log and settings are in the `data` folder and are not touched.
 
 ## Features
-- Callsign lookup: offline FCC, Canadian and country lists, QRZ.com, HamQTH
-- Radio control: Icom, Kenwood, Yaesu, Elecraft and others, flrig, rigctld; the Rig Control window shows and sets all the radio allows; Voice Key plays recorded messages over the radio, or your voice from the computer's microphone
-- CW: a keyer with messages, typed text and Farnsworth spacing, and a decoder that listens to the radio
-- DX spots, POTA, SOTA, WWFF and Tiles on the Air, WSJT-X and JTDX
-- Maps, awards, statistics, QSL cards, eQSL.cc and QRZ Logbook
-- Net logs: check-ins with lookups, times and notes, kept for every session
-- ADIF import and export, automatic backups, one log shared on a local network
+OpenLogBook has 24 major functions.
+
+### Logging and your log
+1. **Logging contacts**: with New Contact layouts you can design yourself
+2. **Callsign lookup**: offline FCC, Canadian and country lists, QRZ.com and HamQTH
+3. **The log**: search, edit, bulk changes and undo
+4. **Calculator, awards and statistics**
+5. **Maps**: your contacts on a world map
+6. **Import and export**: ADIF and other formats
+7. **QSL cards**: make them, print them or save them as pictures
+8. **Online logs**: QRZ Logbook and eQSL.cc, with the eQSL Viewer
+
+### On the air
+9. **Rig Control**: shows and sets what your radio allows: Icom, Kenwood, Yaesu, Elecraft and others, flrig and rigctld
+10. **Voice Key**: recorded messages over the radio, or your voice from the computer's microphone
+11. **CW Keyer**: messages and typed text
+12. **CW Decoder**: listens to the radio and shows the text
+13. **WSJT-X and JTDX**: logs their contacts
+14. **DX spots**: stations on the air now, and spotting a station yourself
+15. **Parks and summits**: POTA, SOTA, WWFF, IOTA and Tiles on the Air
+16. **Who hears me**: where your signal is received
+17. **Weather, solar and band conditions**
+18. **Band plan**
+19. **RF exposure**: the evaluation for your station
+
+### Events and teamwork
+20. **Contests**: 47 separate modules, 43 of them for state QSO parties
+21. **Net Logs**: check-ins with lookups, times and notes, kept for every session
+22. **One shared log**: for several computers on a local network
+
+### Keeping it safe and up to date
+23. **Backups**: by hand or automatic
+24. **Offline data**: updated on a schedule you choose
 
 ## Building
 Install MinGW-w64 (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), run `cpp\build.bat`, then `cpp\contest\build.bat` for the contests and `cpp\installer\build.bat` for the installer. [Notes on the source](cpp/README.md) · [Version history](Version%20history.md)
