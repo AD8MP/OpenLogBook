@@ -349,8 +349,9 @@ std::optional<CountryHit> CountryResolver::resolve(const Str& call) const {
     StrVec raw = u::split(c, '/', true), parts;
     for (size_t i = 0; i < raw.size(); i++) if (i == 0 || !PORTABLE_SUFFIXES.count(raw[i])) parts.push_back(raw[i]);
     if (parts.empty()) return std::nullopt;
-    Str key;
+    Str key, prefix, home;
     if (parts.size() == 1) key = parts[0];
+    else if (split_prefix(c, prefix, home)) key = prefix;   // before the list of single calls: that has the home call
     else {
         Str a = parts[0], b = parts[1];
         if (b.size() == 1 && isdigit((unsigned char)b[0])) {

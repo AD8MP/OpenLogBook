@@ -254,6 +254,16 @@ Enter your QRZ username and password. Full details need a paid QRZ XML subscript
 
 Each method fills only the boxes still empty after the ones above it. Of QRZ, HamQTH and the offline callbook, only the first that knows the station is asked. The map and the distance use the exact place from QRZ or HamQTH, else the grid, else the middle of the state, else the middle of the country.
 
+## Portable and mobile
+**/P** (portable) and **/M** (mobile) after a callsign are left out of the lookup: for W1ABC/P, W1ABC is looked up. The contact is logged with the callsign as you typed it. The grid and state are then those of the home address, so type over them if you know where the station is.
+
+## Country prefix before the callsign
+For a callsign such as J6/W1ABC, QRZ and HamQTH are first asked for the whole callsign, because some stations have a page for it. If there is none, W1ABC is looked up.
+
+- Name, address and email come from W1ABC.
+- Country, DXCC number, zones and continent come from the prefix, J6.
+- **Grid** is the middle of that country, 4 characters. City, state and county stay empty, because the station is not at home. Type over them if you know better.
+
 ## QRZ Logbook
 Enter your **Logbook API key**. On QRZ.com you find it under Logbook > Settings > API.
 

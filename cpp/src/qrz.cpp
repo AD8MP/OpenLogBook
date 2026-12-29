@@ -392,12 +392,17 @@ bool lookup_on(const std::map<Str, Str>& settings, const Str& key) {
 }
 
 Row Lookup::lookup(const Str& call0, const Str& my_grid, StrVec& errors) {
-    Str call = u::upper(u::trim(call0));
+    const Str call = u::upper(u::trim(call0)), who_call = without_portable(call);   // the contact keeps the /P
     Row res;
     res["call"] = call;
     StrVec sources;
     std::optional<CountryHit> cty;
     bool named = false, exact = false;   // a name source answered; it gave a position
+    // J6/W1ABC: the country is the prefix's, the person W1ABC. Where W1ABC lives is not where the station is
+    Str prefix, home;
+    const bool away = split_prefix(who_call, prefix, home);
+    static const std::set<Str> PERSON = {"name", "fullname", "address", "street", "zip", "email", "license_class", "expires", "lotw", "eqsl", "image"};
+    std::set<Str> failed;
     auto fill = [&](const Row& d, const Str& src) {
         bool any = false;
         for (auto& [k, v] : d) {
@@ -407,33 +412,63 @@ Row Lookup::lookup(const Str& call0, const Str& my_grid, StrVec& errors) {
         }
         if (any || src != "cty") sources.push_back(src);
     };
+    auto from_cty = [&]() {
+        if (resolver_ && (cty = resolver_->resolve(call)))
+            fill({{"country", cty->country}, {"dxcc", cty->dxcc}, {"cont", cty->cont}, {"cqz", cty->cqz}, {"ituz", cty->ituz},
+                  {"gmt", num_text(cty->gmt, 2)}}, "cty");
+    };
+    auto ask = [&](const Str& key, const Str& c) {
+        std::optional<Row> d;
+        if (failed.count(key)) return d;
+        try {
+            if (key == "qrz" && qrz_) d = qrz_->lookup(c);
+            else if (key == "hamqth" && hamqth_) d = hamqth_->lookup(c);
+            else if (key == "callbook") d = offline(c);
+        } catch (std::exception& e) { failed.insert(key); errors.push_back(lookup_method_title(key) + ": " + e.what()); }
+        return d;
+    };
+    auto use = [&](Row& d, const Str& key) {
+        exact = u::to_double(u::get(d, "lat")) && u::to_double(u::get(d, "lon"));
+        if (!exact) { d.erase("lat"); d.erase("lon"); }
+        fill(d, u::get(d, "source", lookup_method_title(key)));
+        named = true;
+    };
+    if (away) {
+        from_cty();
+        for (auto& m : methods_) {   // some have a page of their own for the whole call, with where they are
+            if (!m.on || named || (m.key != "qrz" && m.key != "hamqth")) continue;
+            auto d = ask(m.key, who_call);
+            if (!d || u::upper(u::get(*d, "call")) != who_call) continue;   // nothing, or the home call's page
+            if (cty && !u::get(*d, "dxcc").empty() && u::get(*d, "dxcc") != cty->dxcc) continue;   // a page with the home address
+            use(*d, m.key);
+        }
+    }
     for (auto& m : methods_) {
         if (!m.on) continue;
         if (m.key == "cty") {
-            if (resolver_ && (cty = resolver_->resolve(call)))
-                fill({{"country", cty->country}, {"dxcc", cty->dxcc}, {"cont", cty->cont}, {"cqz", cty->cqz}, {"ituz", cty->ituz},
-                      {"gmt", num_text(cty->gmt, 2)}}, "cty");
+            if (!away) from_cty();
             continue;
         }
         if (m.key == "log") {
             if (!from_log_) continue;
             try {
-                if (auto d = from_log_(call)) fill(*d, "your log");
+                if (auto d = from_log_(who_call)) {
+                    if (away) for (auto it = d->begin(); it != d->end();) it = PERSON.count(it->first) ? std::next(it) : d->erase(it);
+                    if (!away || !d->empty()) fill(*d, "your log");
+                }
             } catch (std::exception&) {}
             continue;
         }
         if (named) continue;
-        std::optional<Row> d;
-        try {
-            if (m.key == "qrz" && qrz_) d = qrz_->lookup(call);
-            else if (m.key == "hamqth" && hamqth_) d = hamqth_->lookup(call);
-            else if (m.key == "callbook") d = offline(call);
-        } catch (std::exception& e) { errors.push_back(lookup_method_title(m.key) + ": " + e.what()); }
+        auto d = ask(m.key, away ? home : who_call);
         if (!d) continue;
-        exact = u::to_double(u::get(*d, "lat")) && u::to_double(u::get(*d, "lon"));
-        if (!exact) { d->erase("lat"); d->erase("lon"); }
-        fill(*d, u::get(*d, "source", lookup_method_title(m.key)));
-        named = true;
+        if (away) {
+            Row who;
+            for (auto& [k, v] : *d) if (PERSON.count(k)) who[k] = v;
+            who["source"] = u::get(*d, "source", lookup_method_title(m.key)) + " (" + home + ")";
+            *d = who;
+        }
+        use(*d, m.key);
     }
     // Best location: lat/lon from QRZ or HamQTH, then the grid, then the state's centre, then the country's
     static const std::set<Str> NA = {"United States", "Canada", "Alaska", "Hawaii", "Puerto Rico"};
@@ -453,6 +488,7 @@ Row Lookup::lookup(const Str& call0, const Str& my_grid, StrVec& errors) {
     auto lat = u::to_double(u::get(res, "lat")), lon = u::to_double(u::get(res, "lon"));
     if (!lat || !lon) { res.erase("lat"); res.erase("lon"); }
     else if (grid.empty() && exact) res["gridsquare"] = latlon_to_grid(*lat, *lon);
+    else if (grid.empty() && away) res["gridsquare"] = latlon_to_grid(*lat, *lon).substr(0, 4);   // the middle of the country
     for (auto it = res.begin(); it != res.end();) it = it->second.empty() ? res.erase(it) : std::next(it);
     res["sources"] = u::join(sources, ",");
     add_path(res, my_grid);

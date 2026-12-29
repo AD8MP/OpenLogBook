@@ -242,6 +242,20 @@ Str base_call(const Str& call) {
         if (!PORTABLE_SUFFIXES.count(p) && has_digit(p) && has_alpha(p) && p.size() > best.size()) best = p;
     return best.empty() ? parts[0] : best;
 }
+Str without_portable(const Str& call) {   // /P portable and /M mobile say nothing about who it is. M/W1ABC is in England
+    StrVec p = u::split(u::upper(u::trim(call)), '/', true), out;
+    for (size_t i = 0; i < p.size(); i++) if (i == 0 || (p[i] != "P" && p[i] != "M")) out.push_back(p[i]);
+    return u::join(out, "/");
+}
+bool split_prefix(const Str& call, Str& prefix, Str& home) {
+    static const std::regex full(R"(^[A-Z0-9]+\d[A-Z]+$)"), island("^VP2[EMV]$");
+    StrVec p = u::split(u::upper(u::trim(call)), '/', true);
+    if (p.size() < 2 || p[0].size() > 4 || p[0].size() >= p[1].size() || p[0] == "QRP" || !has_alpha(p[0])) return false;
+    if (!std::regex_match(p[1], full) || std::regex_match(p[1], island)) return false;   // W1A/VP2V: the prefix is behind
+    prefix = p[0];
+    home = p[1];
+    return true;
+}
 bool call_valid(const Str& call) {
     static const std::regex re(R"(^[A-Z0-9]{1,4}/?[A-Z0-9]*\d[A-Z0-9]*[A-Z](/[A-Z0-9]+)*$|^[A-Z0-9]+(/[A-Z0-9]+)+$)");
     return std::regex_match(call, re);

@@ -132,3 +132,5 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.93.0 | 2026-12-28 | Feature | File > Open for another log; a dark version of every color scheme; DX spots, reports, solar data, band plan, Who hears me and Advanced moved from View to Tools; Settings: QRZ / HamQTH is now Online Data, Tab order lists all fields, Carry forward lists only fields that lookups do not fill |
 | 1.93.1 | 2026-12-28 | Fix | Linux: dark lists and drop-down boxes; messages that still named Settings > QRZ say Online Data |
 | 1.93.2 | 2026-12-28 | Fix | Closing OpenLogBook while DX spots were being fetched could leave it running, using more and more memory |
+| 1.94.0 | 2026-12-29 | Feature | A callsign with a country prefix, such as J6/W1ABC: W1ABC is looked up for the name and address when the whole callsign has no page, the country and zones come from the prefix, and the grid is the middle of the country |
+| 1.94.1 | 2026-12-29 | Fix | /P (portable) and /M (mobile) after a callsign are left out when it is looked up |

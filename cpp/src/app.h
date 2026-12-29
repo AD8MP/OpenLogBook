@@ -330,6 +330,7 @@ private:
     // lookup state
     std::optional<Row> lookup_result_;
     std::map<Str, Str> autofill_;
+    Str autofill_call_;   // whose details they are
     int lookup_timer_ = 0, lookup_seq_ = 0, refresh_timer_ = 0;
     Str pending_save_;
     bool busy_ = false;

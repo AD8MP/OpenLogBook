@@ -38,6 +38,8 @@ Str parse_adif_latlon(const Str& text);    // "" if not parseable, else decimal 
 
 // ---------- callsigns, dates and times ----------
 Str base_call(const Str& call);   // VE3/W1ABC/P -> W1ABC
+Str without_portable(const Str& call);   // W1ABC/P, W1ABC/M -> W1ABC
+bool split_prefix(const Str& call, Str& prefix, Str& home);   // a country prefix in front: J6/W1ABC -> J6 and W1ABC
 extern const std::set<Str> PORTABLE_SUFFIXES;
 bool call_valid(const Str& call);
 Str fmt_date(const Str& d);       // 20261222 -> 2026-12-22, 12/22/2026 or 22/12/2026 (View > Date pattern)

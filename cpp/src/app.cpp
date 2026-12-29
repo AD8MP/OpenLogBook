@@ -2091,10 +2091,14 @@ void App::do_lookup(bool force) {
 void App::apply_lookup(const Row& res) {
     StrVec keys = LOOKUP_FILL;
     for (const char* k : {"email", "address"}) if (extra_.count(k) && form_shows(k)) keys.push_back(k);
+    const bool other = autofill_call_ != u::get(res, "call");
+    autofill_call_ = u::get(res, "call");
     for (auto& k : keys) {
-        Str val = u::get(res, k);
-        if (val.empty()) continue;
-        Str cur = get(k);
+        Str val = u::get(res, k), cur = get(k);
+        if (val.empty()) {   // what was looked up for another call (W1ABC before J6/W1ABC) goes
+            if (other && !cur.empty() && cur == u::get(autofill_, k)) { set(k, ""); autofill_.erase(k); }
+            continue;
+        }
         if (cur.empty() || cur == u::get(autofill_, k)) {
             set(k, val);
             autofill_[k] = val;
@@ -2177,7 +2181,7 @@ void App::station_text(HWND t, const Row& res_in, const Str& call, bool one) {
     Str q;
     bool have = false;
     if (one) have = current_location(la, lo, q);
-    else if (auto g = grid_to_latlon(u::get(res, "gridsquare"))) { la = g->lat; lo = g->lon; q = "grid"; have = true; }
+    else if (auto g = grid_to_latlon(u::get(res, "gridsquare")); g && u::get(res, "loc_quality") == "grid") { la = g->lat; lo = g->lon; q = "grid"; have = true; }
     else if (auto a = u::to_double(u::get(res, "lat")), o = u::to_double(u::get(res, "lon")); a && o) {
         la = *a; lo = *o; q = u::get(res, "loc_quality"); have = true;
     }
@@ -2608,7 +2612,8 @@ void App::fill_from_lookup(Row& q, const Row& res) {
     if (auto g = grid_to_latlon(u::get(q, "gridsquare"))) at = g;
     else if (auto la = u::to_double(u::get(res, "lat")), lo = u::to_double(u::get(res, "lon")); la && lo) at = LatLon{*la, *lo};
     if (at) {
-        if (u::get(res, "loc_quality") == "grid" || grid_to_latlon(u::get(q, "gridsquare"))) {
+        const bool middle = u::get(res, "loc_quality") != "grid" && u::get(q, "gridsquare") == u::get(res, "gridsquare");   // of the country
+        if (!middle && (u::get(res, "loc_quality") == "grid" || grid_to_latlon(u::get(q, "gridsquare")))) {
             q["lat"] = u::fmt("%.5f", at->lat);
             q["lon"] = u::fmt("%.5f", at->lon);
         }

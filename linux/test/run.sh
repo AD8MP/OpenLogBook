@@ -44,7 +44,7 @@ xdotool key F1; sleep 4; shot 10-guide
 xdotool key shift+Tab; xdotool type 'yellow line'; sleep 3; shot 10-guide-map   # a topic with a picture
 xdotool key Escape; sleep 1
 # View > New Contact layout > Design layouts: IOTA dragged off the picture, saved and used
-xdotool windowactivate --sync "$main"; xdotool key F10 Right Right Down Right Down Return; sleep 3; l=$(xdotool search --onlyvisible --name '^New Contact layout' | tail -1)
+xdotool windowactivate --sync "$main"; xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Right Right Down Right Down Return; sleep 3; l=$(xdotool search --onlyvisible --name '^New Contact layout' | tail -1)
 if [ -n "$l" ]; then
   xdotool mousemove --window "$l" 760 170; sleep .3; xdotool mousedown 1; for x in 800 900 1000 1050; do xdotool mousemove --window "$l" $x 200; sleep .2; done; xdotool mouseup 1; sleep 1; shot 17-layout
   xdotool mousemove --window "$l" 1000 616 click 1; sleep 2; xdotool type Parks; xdotool key Return; sleep 3; shot 17-layout-used; sql config.db "select value from settings where key='form_layout'"
@@ -65,12 +65,12 @@ noq() { q=$(xdotool search --onlyvisible --name '^OpenLogBook$' 2>/dev/null | ta
 # File > Open with a copy of the log, then the dark version of the colors
 stop; mkdir -p "$P/other"; sql log.db ".backup '$P/other/Club log.db'"; sql log.db "delete from qso where id=(select max(id) from qso)"; sql config.db "INSERT OR REPLACE INTO settings VALUES('color_dark','1');"
 WINEDEBUG=err+all,fixme-all "$P/openlogbook.sh" > out/wine3.log 2>&1 &
-sleep 16; noq; shot 21-dark; main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; click 160 105; xdotool type --delay 80 W1AW; xdotool key Tab; sleep 4; shot 21-dark-lookup; xdotool key Escape; sleep 1
+sleep 16; noq; shot 21-dark; main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; click 160 105; xdotool type --delay 80 W1AW; xdotool key Tab; sleep 4; shot 21-dark-lookup; xdotool key Escape; sleep 1; click 160 105; xdotool type --delay 80 J6/W1AW/P; xdotool key Tab; sleep 4; shot 21-prefix; xdotool key Escape; sleep 1
 click 437 41 1; shot 21-dark-menu; xdotool key Down Return; sleep 3; shot 21-dark-settings; for t in 345 447 577 657; do click $t 186 2; shot 21-dark-settings$t; done; xdotool key Escape; sleep 2
 xdotool windowactivate --sync "$main"; xdotool key F1; sleep 4; shot 21-dark-guide; xdotool key Escape; sleep 1; xdotool windowactivate --sync "$main"; click 608 587 9; shot 21-dark-rig
 r=$(xdotool search --onlyvisible --name '^Rig Control - ' | tail -1); [ -n "$r" ] && xdotool windowactivate --sync "$r" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; sleep 1
-xdotool key F10 Down Return; sleep 4; shot 22-open; xdotool type --delay 60 "Z:$(echo "$P/other/Club log.db" | tr / '\\')"; sleep 1; xdotool key Return; sleep 16; noq; shot 22-opened; wins
-main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key F10 Down Down Return; sleep 16; noq; shot 22-usual; wins
+xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Down Return; sleep 4; shot 22-open; xdotool type --delay 60 "Z:$(echo "$P/other/Club log.db" | tr / '\\')"; sleep 1; xdotool key Return; sleep 16; noq; shot 22-opened; wins
+main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Down Down Return; sleep 16; noq; shot 22-usual; wins
 main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key F10 Right Right; for k in 1 2 3 4 5; do xdotool key Down; done; xdotool key Right Up Return; sleep 3; shot 23-light; echo "dark now: $(sql config.db "select value from settings where key='color_dark'")"
 xdotool key alt+F4; sleep 6; pgrep -a openlogbook
 cat out/rig.log | head -20; sort out/wine2.log | uniq -c | sort -rn | head -30
