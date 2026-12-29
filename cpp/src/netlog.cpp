@@ -13,18 +13,29 @@ namespace {
 // what a lookup finds, kept with each check-in; name and location are the columns the user can change
 const StrVec FOUND = {"fullname", "address", "street", "qth", "state", "zip", "cnty", "country", "dxcc", "cqz", "ituz", "cont", "gridsquare", "iota",
                       "qsl_via", "email", "license_class", "expires", "lat", "lon", "loc_quality", "sources"};
+void upgrade(Db& d) {   // also after an older backup was restored
+    d.exec("CREATE TABLE IF NOT EXISTS net_session (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, started TEXT, ended TEXT, notes TEXT);"
+           "CREATE TABLE IF NOT EXISTS net_checkin (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER, call TEXT, name TEXT, location TEXT,"
+           " time_in TEXT, time_out TEXT, note TEXT, freq TEXT, band TEXT, mode TEXT, logged TEXT);"
+           "CREATE INDEX IF NOT EXISTS net_checkin_session ON net_checkin(session_id);");
+    auto columns = [&](const Str& table) {
+        std::set<Str> have;
+        for (auto& r : d.query("PRAGMA table_info(" + table + ")")) have.insert(r["name"]);
+        return have;
+    };
+    const auto in = columns("net_checkin"), of = columns("net_session");
+    for (auto& k : FOUND) if (!in.count(k)) d.exec("ALTER TABLE net_checkin ADD COLUMN " + sql_quote_ident(k) + " TEXT");
+    if (!in.count("traffic")) d.exec("ALTER TABLE net_checkin ADD COLUMN traffic TEXT");
+    for (const Str k : {"freq", "mode"}) if (!of.count(k))   // 1.95.0 had them only with each check-in
+        d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT; UPDATE net_session SET " + k + "=(SELECT c." + k +
+               " FROM net_checkin c WHERE c.session_id=net_session.id AND c." + k + "<>'' ORDER BY c.id LIMIT 1);");
+}
 Db& db() {   // throws
     static Db d;
     if (d.is_open()) return d;
     try {
         d.open(net_logs_path(), 5000);
-        d.exec("CREATE TABLE IF NOT EXISTS net_session (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, started TEXT, ended TEXT, notes TEXT);"
-               "CREATE TABLE IF NOT EXISTS net_checkin (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER, call TEXT, name TEXT, location TEXT,"
-               " time_in TEXT, time_out TEXT, note TEXT, freq TEXT, band TEXT, mode TEXT, logged TEXT);"
-               "CREATE INDEX IF NOT EXISTS net_checkin_session ON net_checkin(session_id);");
-        std::set<Str> have;
-        for (auto& r : d.query("PRAGMA table_info(net_checkin)")) have.insert(r["name"]);
-        for (auto& k : FOUND) if (!have.count(k)) d.exec("ALTER TABLE net_checkin ADD COLUMN " + sql_quote_ident(k) + " TEXT");
+        upgrade(d);
     } catch (...) { d.close(); throw; }
     return d;
 }
@@ -158,7 +169,7 @@ class NetLog : public Window {
 public:
     explicit NetLog(App* app) : app_(app) {
         local_ = u::get(app->settings, "netlog_time", "local") != "utc";
-        create("Net Logs", 1120, 700, nullptr, true, false, 820, 480);
+        create("Net Logs", 1160, 760, nullptr, true, false, 860, 560);
         root.margin = S(8);
         root.vgap = S(6);
         root.hgap = S(8);
@@ -170,45 +181,55 @@ public:
         s->vgap = S(2);
         s->col_weight(0, 1);
         s->add(label("Name of Net"), 0, 0, text_w("Name of Net"), line_h());
-        s->add(label("Date"), 0, 1, text_w("Date"), line_h());
+        freq_lbl_ = label("Freq (" + freq_unit() + ")");
+        s->add(freq_lbl_, 0, 1, text_w("Freq (MHz) "), line_h());
+        s->add(label("Mode"), 0, 2, text_w("Mode"), line_h());
+        s->add(label("Date"), 0, 3, text_w("Date"), line_h());
         time_lbl_ = label("Time (local)");
-        s->add(time_lbl_, 0, 2, text_w("Time (local)  "), line_h());
+        s->add(time_lbl_, 0, 4, text_w("Time (local)  "), line_h());
         name_ = combo({}, true, "", [this]() { later(); });
         s->add(name_, 1, 0, S(320), edit_h(), EW);
+        freq_box_ = edit();
+        s->add(freq_box_, 1, 1, edit_w(13), edit_h());
+        on_command(freq_box_, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_freq(); });
+        mode_ = combo(MODES(), true, "", [this]() { if (!filling_) { own_rig_ = true; later(); } });
+        s->add(mode_, 1, 2, S(96), edit_h());
         date_ = edit();
-        s->add(date_, 1, 1, edit_w(12), edit_h());
+        s->add(date_, 1, 3, edit_w(12), edit_h());
         time_ = edit();
-        s->add(time_, 1, 2, edit_w(9), edit_h());
+        s->add(time_, 1, 4, edit_w(9), edit_h());
         state_ = label("", f_bold, SS_ENDELLIPSIS);
-        s->add(state_, 1, 3, S(330), line_h(f_bold), W_);
+        s->add(state_, 2, 1, S(330), line_h(f_bold), EW, 4, 1, {0, S(3), 0, 0});
         for (HWND h : {date_, time_}) on_command(h, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_start(); });
         s->add(label("Notes"), 2, 0, S(60), line_h(), W_, 1, 1, {0, S(3), 0, 0});
         notes_ = memo();
         SendMessageW(notes_, EM_SETLIMITTEXT, 0, 0);
-        s->add(notes_, 3, 0, S(500), 4 * line_h() + S(6), EW, 4);
+        s->add(notes_, 3, 0, S(500), 8 * line_h() + S(6), EW, 5);
         on_command(notes_, [this](int code) { if (code == EN_CHANGE && !filling_) later(); });
 
         Grid* c = root.add_grid(1, 0, EW, 2);
         c->hgap = S(6);
-        c->col_weight(3, 1);
+        c->col_weight(4, 1);
         c->add(label("Callsign", f_bold), 0, 0, text_w("Callsign", f_bold), line_h(f_bold));
         call_ = edit("", ES_UPPERCASE, f_bold);
         c->add(call_, 0, 1, edit_w(18, f_bold), edit_h(f_bold));
-        c->add(label("Note"), 0, 2, text_w("Note"), line_h());
+        traffic_ = check("Traffic");
+        c->add(traffic_, 0, 2, text_w("Traffic") + S(26), line_h() + S(4));
+        c->add(label("Note"), 0, 3, text_w("Note"), line_h());
         note_ = edit();
-        c->add(note_, 0, 3, S(200), edit_h(), EW);
+        c->add(note_, 0, 4, S(200), edit_h(), EW);
         auto b = [&](const Str& t, std::function<void()> fn, bool big, int col) { c->add(button(t, fn, big), 0, col, button_w(t), button_h()); };
-        b("Check In (Enter)", [this]() { check_in(); }, true, 4);
-        b("Check Out", [this]() { check_out(); }, false, 5);
-        b("Close Net", [this]() { close_net(); }, false, 6);
+        b("Check In (Enter)", [this]() { check_in(); }, true, 5);
+        b("Check Out", [this]() { check_out(); }, false, 6);
+        b("Close Net", [this]() { close_net(); }, false, 7);
 
         list_.attach(this, listview());
         SetWindowLongPtrW(list_.hwnd, GWL_STYLE, GetWindowLongPtrW(list_.hwnd, GWL_STYLE) | WS_CLIPSIBLINGS);
-        list_.columns({"#", "Callsign", "Name", "Location", "Time In", "Time Out", "Note"}, {36, 100, 150, 170, 64, 68, 250});
+        list_.columns({"#", "Callsign", "Name", "Location", "Traffic", "Time In", "Time Out", "Note"}, {36, 100, 150, 170, 60, 64, 68, 250});
         list_.on_dblclick = [this]() { edit_at(list_.click_pt); };
         list_.on_rclick = [this](int x, int y) { TrackPopupMenu(rows_menu_, TPM_RIGHTBUTTON, x, y, 0, hwnd, nullptr); };
         list_.on_key = [this](int vk) { if (vk == VK_DELETE) remove(); else if (vk == VK_F2) edit_note(); };
-        list_.row_color = [this](int r) { return list_.row(r)[5].empty() ? CLR_DEFAULT : RGB(0x70, 0x70, 0x70); };
+        list_.row_color = [this](int r) { return list_.row(r)[6].empty() ? CLR_DEFAULT : RGB(0x70, 0x70, 0x70); };
         root.add(list_.hwnd, 2, 0, S(500), S(110), NSEW);
         details_ = memo("", true);
         root.add(details_, 2, 1, S(230), S(110), NSEW);
@@ -221,7 +242,7 @@ public:
         menus();
         on_close = [this]() { flush(); return true; };
         on_destroy = [this]() { flush(); g_net = nullptr; };
-        set_timer(300, [this]() { show_details(); });
+        set_timer(300, [this]() { show_details(); if (GetFocus() != freq_box_) show_freq(); });
         destroy_later();
         // the net still open, if there is one from the last day; else an empty form
         auto last = db().one("SELECT id, started FROM net_session WHERE COALESCE(ended,'')='' ORDER BY started DESC, id DESC LIMIT 1");
@@ -235,6 +256,7 @@ public:
         end_edit(true);
         if (save_timer_) { kill_timer(save_timer_); save_timer_ = 0; }
         take_start(true);
+        take_freq(true);
         save();
     }
     void found(long long id, const Row& res, const StrVec& errors) {   // a lookup's answer, also after another session was opened
@@ -265,7 +287,7 @@ public:
                 if (m.wParam == VK_TAB) {
                     const long long id = edit_id_;
                     const int col = edit_col_ + (GetKeyState(VK_SHIFT) < 0 ? -1 : 1);
-                    if (end_edit(true) && col >= 1 && col <= 6) begin_edit(id, col);
+                    if (end_edit(true) && col >= 1 && col <= NOTE) begin_edit(id, col);
                     return true;
                 }
                 return false;
@@ -282,11 +304,11 @@ public:
         if (ctrl && m.wParam == 'A' && m.hwnd == list_.hwnd) { ListView_SetItemState(list_.hwnd, -1, LVIS_SELECTED, LVIS_SELECTED); return true; }
         if (m.wParam == VK_F5) { again(); return true; }
         if (m.wParam == VK_RETURN) {
-            if (m.hwnd == call_ || m.hwnd == note_) { check_in(); return true; }
+            if (m.hwnd == call_ || m.hwnd == note_ || m.hwnd == traffic_) { check_in(); return true; }
             if (m.hwnd == list_.hwnd) { edit_note(); return true; }
         }
         if (m.wParam == VK_ESCAPE) {   // clears the check-in line; never closes the window
-            if (m.hwnd == call_ || m.hwnd == note_) { set_text(call_, ""); set_text(note_, ""); SetFocus(call_); }
+            if (m.hwnd == call_ || m.hwnd == note_ || m.hwnd == traffic_) { clear_line(); SetFocus(call_); }
             return true;
         }
         return false;
@@ -300,14 +322,17 @@ public:
 
 private:
     enum { NEW = 101, OPEN, RESTORE, FOLDER, CLOSE, LEAVE, AGAIN, EDIT, DEL, SHUT, REOPEN, ALL, HIGH, LOCAL, UTC };
+    enum { CALL = 1, NAME, LOCATION, TRAFFIC, TIME_IN, TIME_OUT, NOTE };   // the columns
     App* app_;
-    HWND name_, date_, time_, time_lbl_, state_, notes_, call_, note_, details_, hint_, cell_;
+    HWND name_, freq_lbl_, freq_box_, mode_, traffic_, date_, time_, time_lbl_, state_, notes_, call_, note_, details_, hint_, cell_;
     ListView list_;
     HMENU bar_ = nullptr, rows_menu_ = nullptr;
     long long id_ = 0;            // the session, 0 while nothing of it is kept yet
     int64_t start_ = 0;
     Str ended_;
     bool local_ = true, filling_ = false, editing_ = false, own_time_ = false;
+    bool own_rig_ = false;        // Freq and Mode follow New Contact until they are typed or the first station checks in
+    Str freq_;                    // MHz
     int save_timer_ = 0, edit_col_ = 0;
     long long edit_id_ = 0;
     Str edit_was_, details_for_;
@@ -393,6 +418,33 @@ private:
         show_start();
         if (id_) save();
     }
+    void clear_line() { set_text(call_, ""); set_text(note_, ""); SendMessageW(traffic_, BM_SETCHECK, BST_UNCHECKED, 0); }
+    void show_freq() {
+        const Str unit = "Freq (" + freq_unit() + ")";
+        if (text(freq_lbl_) != unit) set_text(freq_lbl_, unit);
+        filling_ = true;
+        if (!own_rig_) {
+            freq_ = app_->form("freq");
+            const Str m = app_->form("mode");
+            if (combo_text(mode_) != m && !SendMessageW(mode_, CB_GETDROPPEDSTATE, 0, 0)) set_combo(mode_, m);
+        }
+        const Str t = fmt_freq(freq_);
+        if (text(freq_box_) != t) set_text(freq_box_, t);
+        filling_ = false;
+    }
+    void take_freq(bool quiet = false) {   // the Freq box was left
+        if (text(freq_box_) == fmt_freq(freq_)) return;
+        const Str f = freq_typed(text(freq_box_), freq_);
+        if (!f.empty() && u::to_double(f).value_or(0) <= 0) {
+            show_freq();
+            if (!quiet) post([]() { if (g_net) info((Window*)g_net, "The frequency must be a number in " + freq_unit() + "."); });
+            return;
+        }
+        freq_ = f;
+        own_rig_ = true;
+        show_freq();
+        if (id_) save();
+    }
     void later() {   // the name or the notes changed: kept once typing pauses
         if (filling_) return;
         if (save_timer_) kill_timer(save_timer_);
@@ -400,12 +452,12 @@ private:
     }
     Str notes() { return u::replace_all(text(notes_), "\r\n", "\n"); }
     void save(bool must = false) {
-        const Str name = u::trim(combo_text(name_)), n = notes();
+        const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_)));
         if (!id_) {
             if (!must && name.empty() && u::trim(n).empty()) return;   // nothing to keep yet
-            db().run("INSERT INTO net_session (name, started, ended, notes) VALUES (?,?,'',?)", {name, stamp(start_), n});
+            db().run("INSERT INTO net_session (name, started, ended, notes, freq, mode) VALUES (?,?,'',?,?,?)", {name, stamp(start_), n, freq_, mode});
             id_ = db().last_id();
-        } else db().run("UPDATE net_session SET name=?, started=?, notes=? WHERE id=?", {name, stamp(start_), n, id_});
+        } else db().run("UPDATE net_session SET name=?, started=?, notes=?, freq=?, mode=? WHERE id=?", {name, stamp(start_), n, freq_, mode, id_});
         set_title("Net Logs" + (name.empty() ? Str() : " - " + name));
     }
     void load(long long id) {
@@ -413,19 +465,21 @@ private:
         filling_ = true;
         id_ = r ? id : 0;
         start_ = r ? at((*r)["started"]).value_or(now_utc()) : now_utc();
-        own_time_ = (bool)r;
+        own_time_ = own_rig_ = (bool)r;
+        freq_ = r ? (*r)["freq"] : "";
+        set_combo(mode_, r ? (*r)["mode"] : "");
         ended_ = r ? (*r)["ended"] : "";
         StrVec names;
         for (auto& x : db().query("SELECT name FROM net_session WHERE COALESCE(name,'')<>'' GROUP BY name ORDER BY MAX(started) DESC LIMIT 40")) names.push_back(x["name"]);
         set_combo_values(name_, names);
         set_combo(name_, r ? (*r)["name"] : "");
         set_text(notes_, r ? u::replace_all((*r)["notes"], "\n", "\r\n") : "");
-        set_text(call_, "");
-        set_text(note_, "");
+        clear_line();
         set_text(hint_, "Type a callsign and press Enter to check it in; several can be typed with commas. Double-click a cell to change it.");
         filling_ = false;
         set_title("Net Logs" + (r && !(*r)["name"].empty() ? " - " + (*r)["name"] : Str()));
         show_start();
+        show_freq();
         fill();
     }
     void fresh() {
@@ -447,7 +501,7 @@ private:
         auto sel = list_.selected_ids();
         int n = 0;
         if (id_) for (auto& r : db().query("SELECT * FROM net_checkin WHERE session_id=? ORDER BY id", {id_})) {
-            rows.push_back({std::to_string(++n), r["call"], r["name"], r["location"], hhmm(r["time_in"], local_), hhmm(r["time_out"], local_), r["note"]});
+            rows.push_back({std::to_string(++n), r["call"], r["name"], r["location"], r["traffic"], hhmm(r["time_in"], local_), hhmm(r["time_out"], local_), r["note"]});
             ids.push_back(u::to_int(r["id"]).value_or(0));
             all.insert(r["call"]);
             if (r["time_out"].empty()) in.insert(r["call"]);
@@ -467,10 +521,10 @@ private:
         RECT r;
         GetClientRect(list_.hwnd, &r);
         int used = 0;
-        for (int i = 0; i < 6; i++) used += ListView_GetColumnWidth(list_.hwnd, i);
+        for (int i = 0; i < NOTE; i++) used += ListView_GetColumnWidth(list_.hwnd, i);
         const int bar = GetWindowLongW(list_.hwnd, GWL_STYLE) & WS_VSCROLL ? 0 : GetSystemMetrics(SM_CXVSCROLL);
         const int w = std::max<int>(S(120), r.right - used - bar);
-        if (w != ListView_GetColumnWidth(list_.hwnd, 6)) ListView_SetColumnWidth(list_.hwnd, 6, w);
+        if (w != ListView_GetColumnWidth(list_.hwnd, NOTE)) ListView_SetColumnWidth(list_.hwnd, NOTE, w);
     }
     static Str source_text(const Row& r) {
         StrVec v;
@@ -500,7 +554,6 @@ private:
             line("Email", x["email"]);
             line("QSL via", x["qsl_via"]);
             line("Source", source_text(x));
-            if (!x["freq"].empty()) v.push_back("Checked in on " + freq_text(u::to_double(x["freq"]).value_or(0)) + " " + freq_unit() + " " + x["mode"]);
             if (!x["logged"].empty()) v.push_back("In your main log");
         } else v.push_back(s.empty() ? "Highlight a station to see everything found about it." : key + " highlighted");
         set_text(details_, u::join(v, "\r\n"));
@@ -524,11 +577,11 @@ private:
             reopen();
         }
         take_start(true);
+        take_freq(true);
         if (!id_ && !own_time_) { start_ = now_utc(); show_start(); }   // the net starts with its first station, unless a time was typed
         save(true);
         const Str note = u::trim(text(note_));
-        const bool today = std::llabs(now_utc() - start_) <= 86400;
-        const Str freq = today ? app_->form("freq") : "", band = today ? app_->form("band") : "", mode = today ? app_->form("mode") : "";
+        const Str traffic = checked(traffic_) ? "Y" : "N";
         std::vector<std::pair<long long, Str>> added;
         std::set<long long> mark;
         StrVec here;
@@ -540,15 +593,16 @@ private:
                 continue;
             }
             if (old && !ask(this, c + " checked out at " + hhmm((*old)["time_out"], local_) + ". Check in again?")) continue;
-            db().run("INSERT INTO net_checkin (session_id, call, name, location, time_in, time_out, note, freq, band, mode, logged) VALUES (?,?,'','',?,'',?,?,?,?,'')",
-                     {id_, c, stamp(moment()), note, freq, band, mode});
+            db().run("INSERT INTO net_checkin (session_id, call, name, location, time_in, time_out, note, traffic, logged) VALUES (?,?,'','',?,'',?,?,'')",
+                     {id_, c, stamp(moment()), note, traffic});
             added.push_back({db().last_id(), c});
             mark.insert(added.back().first);
+            own_rig_ = true;   // the net has begun: tuning the radio changes nothing here any more
         }
         fill();
         show_marked(mark);
         set_text(hint_, here.empty() ? added.empty() ? Str() : "Looking up " + added[0].second + "..." : u::join(here, ".  "));
-        if (!added.empty()) { set_text(call_, ""); set_text(note_, ""); }
+        if (!added.empty()) clear_line();
         else SendMessageW(call_, EM_SETSEL, 0, -1);
         SetFocus(call_);
         look_up(added);
@@ -638,11 +692,11 @@ private:
         LVHITTESTINFO h{};
         h.pt = p;
         ListView_SubItemHitTest(list_.hwnd, &h);
-        if (h.iItem >= 0 && h.iItem < list_.count()) begin_edit(list_.id(h.iItem), h.iSubItem < 1 ? 6 : h.iSubItem);
+        if (h.iItem >= 0 && h.iItem < list_.count()) begin_edit(list_.id(h.iItem), h.iSubItem < 1 ? NOTE : h.iSubItem);
     }
     void edit_note() {
         auto s = list_.selected_ids();
-        if (s.size() == 1) begin_edit(s[0], 6);
+        if (s.size() == 1) begin_edit(s[0], NOTE);
         else info(this, "Highlight one station first.");
     }
     void begin_edit(long long id, int col) {
@@ -677,7 +731,7 @@ private:
         if (!r) return true;
         auto complain = [](const Str& m) { post([m]() { if (g_net) info((Window*)g_net, m); }); return false; };   // after the click that ended it
         auto set = [&](const Str& k, const Str& x) { db().run("UPDATE net_checkin SET " + k + "=? WHERE id=?", {x, edit_id_}); };
-        if (edit_col_ == 1) {
+        if (edit_col_ == CALL) {
             const Str c = u::upper(u::replace_all(v, " ", ""));
             if (c.empty() || !call_valid(c)) return complain((c.empty() ? Str("The callsign cannot be empty.") : c + " does not look like a valid callsign.") + " It was not changed.");
             if (c == (*r)["call"]) return true;
@@ -687,11 +741,17 @@ private:
             p.push_back(edit_id_);
             db().run(q + " WHERE id=?", p);
             look_up({{edit_id_, c}});
-        } else if (edit_col_ == 2) set("name", v);
-        else if (edit_col_ == 3) set("location", v);
-        else if (edit_col_ == 6) set("note", v);
+        } else if (edit_col_ == NAME) set("name", v);
+        else if (edit_col_ == LOCATION) set("location", v);
+        else if (edit_col_ == TRAFFIC) {   // Y, N, or how many messages
+            const Str t = u::upper(v);
+            const bool number = !t.empty() && t.size() <= 4 && t.find_first_not_of("0123456789") == Str::npos;
+            if (!number && !t.empty() && t != "Y" && t != "N" && t != "YES" && t != "NO") return complain("Traffic is Y, N or the number of messages. It was not changed.");
+            set("traffic", number ? (atoi(t.c_str()) ? std::to_string(atoi(t.c_str())) : Str("N")) : t.empty() ? Str("N") : t.substr(0, 1));
+        }
+        else if (edit_col_ == NOTE) set("note", v);
         else {
-            const bool in = edit_col_ == 4;
+            const bool in = edit_col_ == TIME_IN;
             if (v.empty() && in) return complain("Time In cannot be empty. It was not changed.");
             Str x;
             if (!v.empty()) {
@@ -727,9 +787,12 @@ private:
             auto t = at(x["time_in"]);
             if (!t) continue;
             Row q = x;
-            for (auto k : {"id", "session_id", "location", "time_in", "time_out", "note", "logged", "zip", "street", "fullname", "license_class", "expires", "loc_quality", "sources"}) q.erase(k);
+            for (auto k : {"id", "session_id", "location", "time_in", "time_out", "note", "traffic", "logged", "zip", "street", "fullname", "license_class", "expires", "loc_quality", "sources"}) q.erase(k);
             if (x["loc_quality"] != "grid") { q.erase("lat"); q.erase("lon"); }
             q["net_id"] = x["id"];
+            const Str m = u::upper(u::trim(combo_text(mode_)));   // the net's own; a 1.95.0 check-in may have one where it has none
+            if (!freq_.empty()) { q["freq"] = freq_; q["band"] = freq_to_band(freq_); }
+            if (!m.empty()) q["mode"] = m;
             q["qso_date"] = q["qso_date_off"] = u::strftime_dt(u::from_epoch(*t), "%Y%m%d");
             q["time_on"] = q["time_off"] = u::strftime_dt(u::from_epoch(*t), "%H%M%S");
             const Str net = u::trim(combo_text(name_));
@@ -749,7 +812,7 @@ private:
         if (!ask(this, "Replace all your net logs with this backup?\n\n" + u::basename(path) +
                            "\n\nThe present ones are saved first in the data folder (NetLogs_before_restore_...db).")) return;
         Str safety;
-        try { safety = restore_net_logs(db(), path); } catch (std::exception& e) { error(this, Str("Restore failed: ") + e.what()); return; }
+        try { safety = restore_net_logs(db(), path); upgrade(db()); } catch (std::exception& e) { error(this, Str("Restore failed: ") + e.what()); return; }
         const Str n = db().scalar("SELECT COUNT(*) FROM net_session", {}, "0");
         load(0);
         info(this, "Net logs restored (" + n + (n == "1" ? " session" : " sessions") + ").\nThe ones before are saved as " + u::basename(safety));

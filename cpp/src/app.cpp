@@ -2958,14 +2958,15 @@ std::vector<Str> App::add_net_contacts(ui::Window* over, std::vector<Row>& qsos,
     StrVec lines;
     int dupes = 0;
     for (auto& q : qsos) {
-        for (auto k : {"freq", "band", "mode"}) if (u::get(q, k).empty()) q[k] = get(k);
+        if (u::get(q, "freq").empty()) for (auto k : {"freq", "band"}) if (u::get(q, k).empty()) q[k] = get(k);
+        if (u::get(q, "mode").empty()) q["mode"] = get("mode");
         if (!u::get(q, "freq").empty()) { q["freq"] = freq_kept(q["freq"]); const Str b = freq_to_band(q["freq"]); if (!b.empty()) q["band"] = b; }
         const Str shown = u::get(q, "mode");
         const ModePair mp = mode_to_adif(shown);
         q["mode"] = mp.mode;
         q["submode"] = mp.submode;
         if (q["band"].empty() || mp.mode.empty()) {
-            ui::warn(over, "The frequency or band and the mode are not known. Enter them in New Contact, then try again.");
+            ui::warn(over, "Enter a frequency in an amateur band and a mode at the top of Net Logs, then try again.");
             return done;
         }
         q["rst_sent"] = q["rst_rcvd"] = default_rst(shown);

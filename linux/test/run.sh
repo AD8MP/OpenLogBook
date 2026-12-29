@@ -75,12 +75,13 @@ main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool 
 # Tools > Net Logs: a net with check-ins, a note typed into its cell, check-out, and closing the net
 xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Right Right Right Right Right Down Down Down Return; sleep 4; n=$(xdotool search --onlyvisible --name '^Net Logs' | tail -1)
 if [ -n "$n" ]; then
-  xdotool type --delay 60 "Tuesday Night Net"; xdotool key Tab Tab Tab; xdotool type --delay 60 "Topic: antennas"; xdotool key Tab; sleep 1
-  xdotool type --delay 60 "W1AW,G4ABC"; xdotool key Return; sleep 5; xdotool type --delay 60 "VE3RAC"; xdotool key Tab; xdotool type --delay 60 "has traffic"; xdotool key Return; sleep 5; shot 24-net
-  eval "$(xdotool getwindowgeometry --shell "$n")"; click $((X+650)) $((Y+230)) .1; xdotool click 1; sleep 1; xdotool type --delay 60 "first in"; shot 24-net-cell; xdotool key Return; sleep 1
-  click $((X+978)) $((Y+181)) 2; shot 24-net-out
+  xdotool type --delay 60 "Tuesday Night Net"; xdotool key Tab Tab Tab Tab Tab; xdotool type --delay 60 "Topic: antennas"; xdotool key Tab; sleep 1
+  xdotool type --delay 60 "W1AW,G4ABC"; xdotool key Return; sleep 5; xdotool type --delay 60 "VE3RAC"; xdotool key Tab space Tab; xdotool type --delay 60 "has traffic"; xdotool key Return; sleep 5; shot 24-net
+  eval "$(xdotool getwindowgeometry --shell "$n")"; click $((X+690)) $((Y+288)) .1; xdotool click 1; sleep 1; xdotool type --delay 60 "first in"; shot 24-net-cell; xdotool key Return; sleep 1
+  click $((X+490)) $((Y+288)) .1; xdotool click 1; sleep 1; xdotool type 3; xdotool key Return; sleep 1   # three messages
+  click $((X+1018)) $((Y+239)) 2; shot 24-net-out
   xdotool key ctrl+o; sleep 3; shot 24-net-sessions; wins; xdotool key Escape; sleep 1
-  sql NetLogs.db "select name,started,ended,notes from net_session"; sql NetLogs.db "select call,name,location,time_in,time_out,note,sources from net_checkin"
+  sql NetLogs.db "select name,freq,mode,started,ended,notes from net_session"; sql NetLogs.db "select call,name,location,traffic,time_in,time_out,note,sources from net_checkin"
   xdotool windowactivate --sync "$n" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"
 else echo "net logs window: NONE"; fi
 xdotool key alt+F4; sleep 6; pgrep -a openlogbook

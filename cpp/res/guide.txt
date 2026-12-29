@@ -1181,8 +1181,9 @@ The dates come from each module: where a sponsor has not published them yet, the
 
 ## Start a net
 1. Type or choose the **Name of Net**. The names you used before are in the list.
-2. The date and time are the present ones. Change them for a net you write up later.
-3. Type anything about the session in **Notes**.
+2. **Freq** and **Mode** follow New Contact, and so your radio, until the first station checks in or you type them yourself.
+3. The date and time are the present ones. Change them for a net you write up later.
+4. Type anything about the session in **Notes**.
 
 Everything is saved as you type.
 
@@ -1190,6 +1191,8 @@ Everything is saved as you type.
 Type a callsign, a note if you like, and press **Enter**. The station gets a row with the present time as **Time In**. OpenLogBook looks the callsign up in the same places as in New Contact, and fills in the name and location. Several callsigns can be typed at once, with commas between them.
 
 Highlight one station to see everything found about it at the right: address, county, country, zones, grid and more. It is all saved with the session.
+
+Tick **Traffic** before you press **Enter** when the station has messages to pass. The **Traffic** column then shows **Y**, else **N**. Double-click it to type the number of messages instead. It is kept in the net log only, never in your main log.
 
 A station that is checked in already is not added twice. One that has checked out can check in again, and gets a new row.
 
@@ -1208,7 +1211,7 @@ The **Time** menu shows all times as local time or UTC.
 **File > Open session** lists them all, the newest first. Type part of a name, a note, a date or a callsign in **Find** to shorten the list. **Delete** there removes a session for good.
 
 ## Add stations to your main log
-Check-ins do not go into your main log by themselves. Highlight the stations you worked and choose **Stations > Add to main log**. OpenLogBook uses the check-in time, and the frequency and mode that New Contact showed at that moment, and lists the contacts before it adds them. The name of the net goes in Comment, and the note in Notes.
+Check-ins do not go into your main log by themselves. Highlight the stations you worked and choose **Stations > Add to main log**. OpenLogBook uses the check-in time, and the **Freq** and **Mode** of the session, and lists the contacts before it adds them. The name of the net goes in Comment, and the note in Notes.
 
 ## Backups of the net logs
 The sessions are in **NetLogs.db** in the data folder. Each backup of your log also saves them, as a .netlogs file. **File > Restore net logs from backup** in the Net Logs window brings them back. They stay on this computer when the log is shared on a network.
