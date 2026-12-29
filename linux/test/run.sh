@@ -72,6 +72,17 @@ r=$(xdotool search --onlyvisible --name '^Rig Control - ' | tail -1); [ -n "$r" 
 xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Down Return; sleep 4; shot 22-open; xdotool type --delay 60 "Z:$(echo "$P/other/Club log.db" | tr / '\\')"; sleep 1; xdotool key Return; sleep 16; noq; shot 22-opened; wins
 main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Down Down Return; sleep 16; noq; shot 22-usual; wins
 main=$(xdotool search --onlyvisible --name '^OpenLogBook 1' | tail -1); xdotool windowactivate --sync "$main"; xdotool key F10 Right Right; for k in 1 2 3 4 5; do xdotool key Down; done; xdotool key Right Up Return; sleep 3; shot 23-light; echo "dark now: $(sql config.db "select value from settings where key='color_dark'")"
+# Tools > Net Logs: a net with check-ins, a note typed into its cell, check-out, and closing the net
+xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Right Right Right Right Right Down Down Down Return; sleep 4; n=$(xdotool search --onlyvisible --name '^Net Logs' | tail -1)
+if [ -n "$n" ]; then
+  xdotool type --delay 60 "Tuesday Night Net"; xdotool key Tab Tab Tab; xdotool type --delay 60 "Topic: antennas"; xdotool key Tab; sleep 1
+  xdotool type --delay 60 "W1AW,G4ABC"; xdotool key Return; sleep 5; xdotool type --delay 60 "VE3RAC"; xdotool key Tab; xdotool type --delay 60 "has traffic"; xdotool key Return; sleep 5; shot 24-net
+  eval "$(xdotool getwindowgeometry --shell "$n")"; click $((X+650)) $((Y+230)) .1; xdotool click 1; sleep 1; xdotool type --delay 60 "first in"; shot 24-net-cell; xdotool key Return; sleep 1
+  click $((X+978)) $((Y+181)) 2; shot 24-net-out
+  xdotool key ctrl+o; sleep 3; shot 24-net-sessions; wins; xdotool key Escape; sleep 1
+  sql NetLogs.db "select name,started,ended,notes from net_session"; sql NetLogs.db "select call,name,location,time_in,time_out,note,sources from net_checkin"
+  xdotool windowactivate --sync "$n" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"
+else echo "net logs window: NONE"; fi
 xdotool key alt+F4; sleep 6; pgrep -a openlogbook
 cat out/rig.log | head -20; sort out/wine2.log | uniq -c | sort -rn | head -30
 stop; exit 0

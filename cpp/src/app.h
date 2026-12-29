@@ -127,6 +127,7 @@ public:
     void set_log_columns(const Str& v);   // View > Log columns: chosen keys, comma separated, in order
     StrVec log_columns();                 // the keys shown in the log list, in order
     std::vector<long long> selected_ids();   // highlighted in the log list
+    std::vector<Str> add_net_contacts(ui::Window* over, std::vector<Row>& qsos, const StrVec& had);   // Net Logs: asks first; the net_id of each one logged
     // Contest menu: the modules in the contest folder (contests.cpp)
     enum { M_CONTEST = 500, M_CONTEST_WEB = 600, M_CONTEST_FOLDER };   // one menu item per module (500 + n)
     enum { M_CALENDAR_NEW = 610, M_CALENDAR_SHOW };
@@ -379,6 +380,9 @@ const std::vector<LogColumn>& log_column_catalog();         // every column the 
 extern const char* DEFAULT_LOG_COLUMNS;
 void open_solar(App* app);                                  // propwin.cpp: solar flux and band conditions
 void open_time_stats(App* app);                             // timestats.cpp: contacts by time of day
+void open_net_logs(App* app);                               // netlog.cpp: Tools > Net Logs
+void flush_net_logs();                                      // what is typed there, into its database
+void close_net_logs();
 void open_bandplan(App* app);                               // propwin.cpp: graphical band plan
 void open_hears(App* app);
 void open_card_viewer(App* app);                             // cardview.cpp: QSL > eQSL Viewer (My QSL Cards)

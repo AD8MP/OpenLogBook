@@ -7,6 +7,10 @@ StrVec make_backup(LogDB& logdb, const Str& folder, const Str& reason = "manual"
                    bool with_adif = true, const Str& station_call = "");
 StrVec list_backups(const Str& folder);   // newest first
 void prune_backups(const Str& folder, int keep);
+Str net_logs_path();                                      // data\NetLogs.db (netlog.cpp has the window)
+Str backup_net_logs(const Str& base);                     // base + ".netlogs"; "" if there are no net logs
+void prune_net_logs(const Str& folder, int keep);
+Str restore_net_logs(Db& to, const Str& backup_path);     // returns the safety copy path
 Str restore_backup(LogDB& logdb, const Str& backup_path);   // returns the safety copy path
 
 // ---------- POTA / SOTA ----------

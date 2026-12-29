@@ -19,6 +19,8 @@ StrVec make_backup(LogDB& logdb, const Str& folder, const Str& reason, int keep,
         if (!logdb.cfg->conn().backup_to(base + ".cfg")) throw BackupError("Could not write " + base + ".cfg");
         written.push_back(base + ".cfg");
     }
+    const Str nets = backup_net_logs(base);
+    if (!nets.empty()) written.push_back(nets);
     if (with_adif) {
         auto conn = logdb.new_connection();
         auto qsos = conn->query("SELECT * FROM qso ORDER BY qso_date, time_on");
@@ -41,8 +43,37 @@ void prune_backups(const Str& folder, int keep) {
     auto all = list_backups(folder);
     for (size_t i = keep; i < all.size(); i++) {
         Str base = all[i].substr(0, all[i].size() - 3);
-        for (auto ext : {".db", ".adi", ".cfg"}) u::remove_file(base + ext);
+        for (auto ext : {".db", ".adi", ".cfg", ".netlogs"}) u::remove_file(base + ext);
     }
+}
+Str net_logs_path() { return u::path_join(u::data_dir(), "NetLogs.db"); }
+Str backup_net_logs(const Str& base) {
+    if (!u::file_exists(net_logs_path())) return "";
+    Db d(net_logs_path());
+    if (!d.backup_to(base + ".netlogs")) throw BackupError("Could not write " + base + ".netlogs");
+    return base + ".netlogs";
+}
+void prune_net_logs(const Str& folder, int keep) {   // on a computer that uses the log of another one: there is no .db beside them
+    StrVec v;
+    for (auto& n : u::list_dir(folder, "openlogbook_*.netlogs"))
+        if (!u::file_exists(u::path_join(folder, n.substr(0, n.size() - 8) + ".db"))) v.push_back(u::path_join(folder, n));
+    std::sort(v.begin(), v.end(), [](const Str& a, const Str& b) { return u::file_mtime(a) > u::file_mtime(b); });
+    for (size_t i = std::max(1, keep); i < v.size(); i++) u::remove_file(v[i]);
+}
+Str restore_net_logs(Db& to, const Str& path) {
+    Db src(path);
+    try {
+        src.scalar("SELECT COUNT(name || started || notes) FROM net_session");
+        src.scalar("SELECT COUNT(session_id || call || time_in) FROM net_checkin");
+    } catch (std::exception&) { throw BackupError(u::basename(path) + " is not a backup of net logs."); }
+    const Str safety = u::path_join(u::data_dir(), "NetLogs_before_restore_" + u::utc_str("%Y%m%d_%H%M%S") + ".db");
+    if (!to.backup_to(safety)) throw BackupError("Could not save the present net logs first");
+    std::lock_guard<std::recursive_mutex> g(to.mtx());
+    sqlite3_backup* b = sqlite3_backup_init(to.handle(), "main", src.handle(), "main");
+    if (!b) throw BackupError(to.err());
+    sqlite3_backup_step(b, -1);
+    if (sqlite3_backup_finish(b) != SQLITE_OK) throw BackupError(to.err());
+    return safety;
 }
 Str restore_backup(LogDB& logdb, const Str& path) {
     if (!u::file_exists(path)) throw BackupError("Backup file not found");

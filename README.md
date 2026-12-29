@@ -31,6 +31,7 @@ Close OpenLogBook and run the new installer, or replace the program files with t
 - CW: a keyer with messages, typed text and Farnsworth spacing, and a decoder that listens to the radio
 - DX spots, POTA, SOTA, WWFF and Tiles on the Air, WSJT-X and JTDX
 - Maps, awards, statistics, QSL cards, eQSL.cc and QRZ Logbook
+- Net logs: check-ins with lookups, times and notes, kept for every session
 - ADIF import and export, automatic backups, one log shared on a local network
 
 ## Building

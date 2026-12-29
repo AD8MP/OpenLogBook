@@ -122,7 +122,7 @@ enum MenuId {
     M_SMALL, M_KEYS, M_ABOUT, M_GUIDE, M_NET_OFF, M_NET_SERVER, M_NET_CLIENT, M_NET_STATUS, M_CONTACT, M_SPOT_MAP,
     M_UNDO, M_BULK, M_DEL_SEL, M_EDIT_SEL, M_LOOKUPS, M_WSJTX, M_UNUSED2, M_SOLAR, M_BANDPLAN, M_HEARS, M_LOG_COLS, M_TIME_STATS, M_RF_EXPOSURE, M_DATA_PARKS, M_FILL,
     M_CARDS, M_CARDS_DIR, M_EQSL_DL, M_EQSL_UP_SEL, M_EQSL_UP_PENDING,
-    M_OPEN_LOG, M_OPEN_USUAL, M_DARK,
+    M_OPEN_LOG, M_OPEN_USUAL, M_DARK, M_NET_LOGS,
     M_SET_TAB = 200,     // Settings menu: one item per tab (200 + tab)
     M_SCHEME = 220,      // View > Color scheme (220 + n)
     M_LIMIT = 240,       // View > Contacts in log list (240 + n)
@@ -318,6 +318,7 @@ void App::build_menu() {
     add(t, M_CALC, "Distance / bearing calculator...");
     add(t, M_RF_EXPOSURE, "RF Exposure...");
     sep(t);
+    add(t, M_NET_LOGS, "Net Logs...");
     add(t, M_WSJTX, "WSJT-X / JTDX link (log their contacts)");
     sep(t);
     HMENU sp = CreatePopupMenu();
@@ -529,6 +530,7 @@ void App::build_menu() {
     contest_menu_actions();
     on_menu(M_SOLAR, [this]() { open_solar(this); });
     on_menu(M_BANDPLAN, [this]() { open_bandplan(this); });
+    on_menu(M_NET_LOGS, [this]() { open_net_logs(this); });
     on_menu(M_TIME_STATS, [this]() { open_time_stats(this); });
     on_menu(M_RF_EXPOSURE, [this]() { open_rf_exposure(this); });
     on_menu(M_HEARS, [this]() { open_hears(this); });
@@ -2950,6 +2952,52 @@ void App::wsjtx_add_spots(Row& q, const std::vector<SpotFound>& found) {
         add("notes", "Spot: " + f.ref.type + " " + f.ref.refs + ", " + u::strftime_dt(u::from_epoch(f.time), "%H:%M") + "Z" + (f.de.empty() ? "" : " by " + f.de), "\n");
     }
 }
+// Stations of a net into the log. They were heard at their check-in, on the frequency the radio had then.
+std::vector<Str> App::add_net_contacts(ui::Window* over, std::vector<Row>& qsos, const StrVec& had) {
+    std::vector<Str> done;
+    StrVec lines;
+    int dupes = 0;
+    for (auto& q : qsos) {
+        for (auto k : {"freq", "band", "mode"}) if (u::get(q, k).empty()) q[k] = get(k);
+        if (!u::get(q, "freq").empty()) { q["freq"] = freq_kept(q["freq"]); const Str b = freq_to_band(q["freq"]); if (!b.empty()) q["band"] = b; }
+        const Str shown = u::get(q, "mode");
+        const ModePair mp = mode_to_adif(shown);
+        q["mode"] = mp.mode;
+        q["submode"] = mp.submode;
+        if (q["band"].empty() || mp.mode.empty()) {
+            ui::warn(over, "The frequency or band and the mode are not known. Enter them in New Contact, then try again.");
+            return done;
+        }
+        q["rst_sent"] = q["rst_rcvd"] = default_rst(shown);
+        const bool dupe = log->conn.scalar("SELECT COUNT(*) FROM qso WHERE call=? AND band=? AND mode=? AND qso_date=?", {q["call"], q["band"], q["mode"], q["qso_date"]}, "0") != "0";
+        dupes += dupe;
+        if (lines.size() < 12) lines.push_back(q["call"] + "   " + fmt_date(q["qso_date"]) + " " + fmt_time(q["time_on"]) + "Z   " +
+                                               (q["freq"].empty() ? q["band"] : freq_text(u::to_double(q["freq"]).value_or(0)) + " " + freq_unit()) + " " + shown + (dupe ? "   DUPE" : ""));
+    }
+    if (qsos.size() > lines.size()) lines.push_back("and " + std::to_string(qsos.size() - lines.size()) + " more");
+    const bool sends = !log->remote() && ui::checked(qrz_live_) && !u::get(settings, "qrz_logbook_key").empty();
+    if (!ui::ask(over, "Add " + (qsos.size() == 1 ? Str("this contact") : "these " + std::to_string(qsos.size()) + " contacts") + " to your main log?\n\n" + u::join(lines, "\n") +
+                           (dupes ? "\n\nDUPE: worked that day on that band and mode already." : "") +
+                           (had.empty() ? "" : "\n\nLeft out, in the log already: " + u::join(had, ", ")) + (sends ? "\n\nAlso send to QRZ is ticked, so they go to QRZ too." : "")))
+        return done;
+    for (auto& q : qsos) {
+        const Str id = u::get(q, "net_id");
+        q.erase("net_id");
+        for (auto k : {"station_callsign", "operator", "my_gridsquare", "my_state", "my_cnty", "my_rig", "my_antenna"})
+            if (!u::get(settings, k).empty()) q[k] = settings[k];
+        if (!get("tx_pwr").empty()) q["tx_pwr"] = get("tx_pwr");
+        q["qrzcom_qso_upload_status"] = "N";
+        if (auto a = grid_to_latlon(u::get(q, "gridsquare")), m = grid_to_latlon(u::get(q, "my_gridsquare")); a && m)
+            q["distance"] = u::fmt("%.0f", path_info(m->lat, m->lon, a->lat, a->lon).dist_km);
+        try { add_contact(q, false); }
+        catch (std::exception& e) { ui::warn(over, q["call"] + " could not be logged: " + e.what()); break; }
+        done.push_back(id);
+    }
+    refresh_log();
+    update_activation();
+    status(std::to_string(done.size()) + (done.size() == 1 ? " contact" : " contacts") + " added from Net Logs");
+    return done;
+}
 void App::wsjtx_logged(Row q, const Str& app) {
     Str call = u::upper(u::get(q, "call"));
     Str from = app.empty() ? "WSJT-X" : app;
@@ -3949,8 +3997,20 @@ void App::data_check() {
         });
 }
 bool App::auto_backup(const Str& reason, bool notify) {
-    if (log->remote()) {
-        if (notify) ui::info(this, "Backups of the shared log are made on the server computer.");
+    flush_net_logs();
+    if (log->remote()) {   // the net logs are on this computer all the same
+        const Str dir = backup_folder(), call = u::replace_all(u::get(settings, "station_callsign", "log"), "/", "-");
+        Str nets;
+        if (!u::get(settings, "backup_dir").empty()) try {
+            u::make_dirs(dir);
+            nets = backup_net_logs(u::path_join(dir, "openlogbook_" + call + "_" + u::utc_str("%Y%m%d_%H%M%S") + "_" + reason));
+            prune_net_logs(dir, (int)u::to_int(u::get(settings, "backup_keep", "20")).value_or(20));
+        } catch (std::exception& e) {
+            status(Str("Backup of the net logs FAILED: ") + e.what());
+            if (notify) ui::error(this, Str("The net logs could not be backed up:\n") + e.what());
+            return false;
+        }
+        if (notify) ui::info(this, "Backups of the shared log are made on the server computer." + (nets.empty() ? Str() : "\n\nThe net logs of this computer are saved as " + u::basename(nets)));
         return true;
     }
     auto& s = settings;
@@ -4043,6 +4103,7 @@ void App::open_log(Str path) {
     open_next_.clear();
 }
 void App::on_exit() {
+    flush_net_logs();
     while (!waiting_.empty()) log_several(waiting_[0].token, {});   // still being looked up: log them now
     if (u::get(settings, "backup_shutdown") == "1" && !u::get(settings, "backup_dir").empty()) {
         status("Backing up before exit...");
@@ -4060,6 +4121,7 @@ void App::on_exit() {
     if (spot_map && spot_map->hwnd) DestroyWindow(spot_map->hwnd);
     if (spot_win) { spot_win->close_view(); spot_win = nullptr; }   // the choice stays for the next start
     if (spot_dock) { delete spot_dock; spot_dock = nullptr; }
+    close_net_logs();
     bool again = restart_;
     DestroyWindow(hwnd);
     if (again) spawn_again();

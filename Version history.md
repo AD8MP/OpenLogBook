@@ -134,3 +134,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.93.2 | 2026-12-28 | Fix | Closing OpenLogBook while DX spots were being fetched could leave it running, using more and more memory |
 | 1.94.0 | 2026-12-29 | Feature | A callsign with a country prefix, such as J6/W1ABC: W1ABC is looked up for the name and address when the whole callsign has no page, the country and zones come from the prefix, and the grid is the middle of the country |
 | 1.94.1 | 2026-12-29 | Fix | /P (portable) and /M (mobile) after a callsign are left out when it is looked up |
+| 1.95.0 | 2026-12-29 | Feature | Tools > Net Logs: a window for the stations checking in to a net, with lookups, check-in and check-out times and notes. The sessions are kept in NetLogs.db, can be opened again, and are in every backup |

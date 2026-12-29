@@ -1176,6 +1176,43 @@ The list has the start and end of each event in UTC and in your local time, the 
 
 The dates come from each module: where a sponsor has not published them yet, they follow the rule of the last ones. Check with the sponsor before the event.
 
+# Net Logs
+**Tools > Net Logs** keeps a log of the stations that check in to a net. It has its own window, and every session is kept, so you can open an earlier one again.
+
+## Start a net
+1. Type or choose the **Name of Net**. The names you used before are in the list.
+2. The date and time are the present ones. Change them for a net you write up later.
+3. Type anything about the session in **Notes**.
+
+Everything is saved as you type.
+
+## Check stations in
+Type a callsign, a note if you like, and press **Enter**. The station gets a row with the present time as **Time In**. OpenLogBook looks the callsign up in the same places as in New Contact, and fills in the name and location. Several callsigns can be typed at once, with commas between them.
+
+Highlight one station to see everything found about it at the right: address, county, country, zones, grid and more. It is all saved with the session.
+
+A station that is checked in already is not added twice. One that has checked out can check in again, and gets a new row.
+
+## Check stations out
+@Check Out | Gives the highlighted stations the present time as **Time Out**. Their rows turn grey.
+@Close Net | Does the same for everyone still checked in, and closes the session. **File > Reopen net** opens it again.
+
+## Change something
+Double-click a cell and type. **Enter** keeps the change, **Esc** drops it, and **Tab** goes to the next cell. **F2** changes the note of the highlighted station. A new callsign in a row is looked up again. **F5** looks the highlighted stations up again.
+
+For a net of another day, the button and the check-ins use the start time of the session, so type the times yourself.
+
+The **Time** menu shows all times as local time or UTC.
+
+## Open an earlier session
+**File > Open session** lists them all, the newest first. Type part of a name, a note, a date or a callsign in **Find** to shorten the list. **Delete** there removes a session for good.
+
+## Add stations to your main log
+Check-ins do not go into your main log by themselves. Highlight the stations you worked and choose **Stations > Add to main log**. OpenLogBook uses the check-in time, and the frequency and mode that New Contact showed at that moment, and lists the contacts before it adds them. The name of the net goes in Comment, and the note in Notes.
+
+## Backups of the net logs
+The sessions are in **NetLogs.db** in the data folder. Each backup of your log also saves them, as a .netlogs file. **File > Restore net logs from backup** in the Net Logs window brings them back. They stay on this computer when the log is shared on a network.
+
 # Sharing the log on a network
 Several computers on the same home or club network can use one log at the same time. One computer is the **server**: it keeps the log. The others are **clients**: they read and write the server's log. Use the **Network** menu.
 
@@ -1215,7 +1252,7 @@ The status bar turns red: **Server not reachable**. You can keep logging: new co
 ## Automatic backups
 Choose a folder as described in **Getting started**. OpenLogBook then backs up when it starts and when it closes, and keeps the newest 20. While one of those backups is being written, a box over the main window says **Backup In Progress! Please Stand By!**; it goes away when the backup is done. You can change all of this on the same page.
 
-Each backup has up to three files: the log (.db), your settings (.cfg), and an ADIF copy (.adi) that any logging program can read.
+Each backup has up to four files: the log (.db), your settings (.cfg), your net logs (.netlogs) if you have any, and an ADIF copy (.adi) that any logging program can read.
 
 !warning | The .cfg file contains your QRZ password and API key, and they are **not encrypted**. Do not share it, and keep that in mind if you choose a cloud folder.
 
@@ -1240,6 +1277,7 @@ Everything is in the **data** folder beside openlogbook.exe. **File > Backup > O
 
 @log.db | Your contacts
 @config.db | Your settings, including the QRZ password and API key. These are **not encrypted**.
+@NetLogs.db | The sessions of **Tools > Net Logs**
 @callbook.db | The offline callsign and park lists, which can be downloaded again
 
 ## Opening another log
