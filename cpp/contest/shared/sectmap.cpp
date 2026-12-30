@@ -292,7 +292,9 @@ void use_areas(const std::vector<std::pair<Str, StrVec>>& areas, bool north) {
     own_north = north;
     own_areas.clear();
     for (auto& [code, names] : areas)
-        own_areas.push_back({code, names, !north && cut.count(code) ? std::vector<Box>{{-180, 0, 0, 63}} : std::vector<Box>{}});
+        if (code == "NF") own_areas.push_back({code, {"Newfoundland and Labrador"}, {{-60, 46, -50, 51.36}, {-56.4, 51.36, -50, 51.7}}});   // the island
+        else if (code == "LB") own_areas.push_back({code, {"Newfoundland and Labrador"}, {{-70, 51.7, -50, 63}, {-70, 51.36, -56.4, 51.7}}});
+        else own_areas.push_back({code, names, !north && cut.count(code) ? std::vector<Box>{{-180, 0, 0, 63}} : std::vector<Box>{}});
 }
 const std::vector<std::pair<Str, StrVec>>& groups() {
     static const std::vector<std::pair<Str, StrVec>> v = {

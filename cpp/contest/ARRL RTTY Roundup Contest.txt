@@ -1,0 +1,50 @@
+# ARRL RTTY Roundup
+Choose **Contest > ARRL RTTY Roundup Contest** for a logging window made for the ARRL RTTY Roundup. It works for stations in the US and Canada and for those outside. Each year has its own log, separate from your main log.
+
+@When | **January 2 to 3, 2027**, 1800Z Saturday to 2359Z Sunday. It is the first full weekend of January, but never on January 1.
+@Bands | 80, 40, 20, 15 and 10 m, on RTTY only. FT8 and other digital modes do not count.
+@Who | Everyone works everyone.
+
+This help is a summary in our own words of the rules, version 3.1 (contests.arrl.org). The sponsor's rules decide.
+
+OpenLogBook logs the contacts. It does not send or decode RTTY: use your radio's own RTTY keyer and decoder, or an RTTY program.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Callsign used | The call you use for the event, yours or the club's.
+@Your QTH | Your state or province. Alaska and Hawaii are under **outside the US or Canada**, because they send a number here.
+@ARRL/RAC section | For the log file. In a state with one section it is filled in.
+@Category | Choose **unlimited** if you use spots, the DX spotter of this program included.
+@Power | QRP is for single operators. Two transmitters and multi-transmitter count as high power.
+
+You send a report and your state or province, for example "599 OH". Alaska, Hawaii and all other countries send a report and a number that starts at 1.
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the QTH box.
+2. QTH is their state or province. For stations in other countries **DX**, **AK** or **HI** is filled in from the callsign: press Tab and type their number in **Nr rcvd**. You can also type the number in the QTH box.
+3. Band and frequency follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once on each band. The bar says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- A US callsign does not always tell the state. If a station with an Alaska or Hawaii callsign sends a state, type that state.
+- Newfoundland is **NF** and Labrador is **LB**. NL is taken as NF, or as LB for VO2 callsigns.
+- Contacts outside the event period are **practice**: they are kept but not scored or exported.
+- With two transmitters, the **TX** box says which one this computer logs for, 0 or 1. The log file needs it.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this event's log.
+
+## Score
+One point for each contact, times the multipliers. The multipliers are the 48 states and the District of Columbia, 14 Canadian provinces and territories (Labrador counts separately), and each DXCC entity other than the US and Canada; Alaska and Hawaii are entities. Each counts **once**, not once per band. Maritime mobile stations bring only the point.
+
+**Single operators may operate 24 of the 30 hours.** The time runs from your first contact to your last, without your two longest breaks of 30 minutes or more. Other breaks count as operating time. **File > Score details** shows your time and breaks. Contacts after the 24 hours show **late 0** in the list and bring no points; leave them in the log, because they count for the other stations.
+
+With one transmitter a multi-operator station may change bands 10 times in a clock hour; with two, each may change 6 times.
+
+## Map and checklist
+A state or province is red until a contact with it is logged, then green. The line below the map also counts the DX countries. Before the event, practice contacts color the map so you can try it.
+
+## After the event
+@File > Export Cabrillo | Writes CALLSIGN.log with the contest name ARRL-RTTY.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the event contacts to your main log, skipping any already there.
+
+Upload the log at contest-log-submission.arrl.org **within 5 days**: by January 8, 2027. The window shows the date. The Limited Antennas overlay (single-element antennas, a dipole no higher than 50 feet) is not named in the log file, so choose it when you upload.

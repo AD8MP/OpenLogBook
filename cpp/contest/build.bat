@@ -45,5 +45,5 @@ exit /b 0
 :one
 windres "%~1.rc" -O coff -o ..\build\contest\this%m%.res.o || exit /b 1
 g++ %CXXFLAGS% -c "%~1.cpp" -o ..\build\contest\this%m%.o || exit /b 1
-g++ -B..\build\nomanifest\ -shared -static -s -Wl,--gc-sections,--exclude-all-symbols -o "..\..\contest\%~1.dll" ..\build\contest\this%m%.o ..\build\contest\this%m%.res.o ..\build\contest\libshared.a ..\build\util.o ..\build\ui.o ..\build\bands.o -lgdiplus -lcomctl32 -lshlwapi -luxtheme -lole32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -ladvapi32
+g++ -B..\build\nomanifest\ -shared -static -s -Wl,--gc-sections,--exclude-all-symbols -o "..\..\contest\%~1.dll" ..\build\contest\this%m%.o ..\build\contest\this%m%.res.o ..\build\contest\libshared.a ..\build\util.o ..\build\ui.o ..\build\night.o ..\build\bands.o -lgdiplus -lcomctl32 -lshlwapi -luxtheme -lole32 -luuid -lcomdlg32 -lshell32 -lgdi32 -luser32 -ladvapi32
 exit /b

@@ -21,6 +21,7 @@ struct Contact {                               // one that counts, for the funct
 };
 struct Station { bool inside = false, moving = false; Str category, at; char power = 0; Str bands = "ALL"; };   // bands: for the header, such as 20M
 struct Extra { Str text; double points; };
+struct Limit { int64_t last = INT64_MAX; Str note; };   // the last second that counts
 using Contacts = std::vector<Contact>;
 using Extras = std::vector<Extra>;
 
@@ -80,6 +81,11 @@ struct QsoPartyRules {
     std::function<Str(const Str& call)> from_call;   // the place, where the callsign tells it for certain; otherwise ""
     Str qth_text;                              // what QTH is, for the messages
     std::map<int, int> dates;                  // year -> 1227: no fixed weekend, only the dates announced (periods count from 0000Z)
+    bool never_first = false;                  // not on the 1st of the month: a week later
+    std::map<Str, Str> also;                   // other ways a place is sent: PEI is PE
+    std::function<StrVec(const Str& place)> sections;   // the ARRL/RAC sections of a place, for LOCATION
+    StrVec two_radios;                         // categories whose log says which transmitter made each contact
+    std::function<Limit(const std::vector<int64_t>& times, const Station&)> limit;   // of the operating time; times in order
     std::vector<Meeting> meetings;             // each has its own log and sets month, week, id, groups, modes and bands
     std::function<Str(const Contacts&)> note;  // more lines for Score details
     // Cabrillo
