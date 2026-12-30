@@ -856,6 +856,7 @@ Look at the boxes before you log, as you would with any spot: they say what othe
 - Tick or untick **DX**, **POTA**, **SOTA** and **Tiles**.
 - Choose a **Band** or a kind of **Mode**: Phone, CW or Digital.
 - **Max age** hides spots older than 5, 10, 15, 30 or 60 minutes. It starts at 10 minutes.
+- **Use US band plan for mode** (below the list when the spots are in the main window) helps when the mode is wrong. Many cluster spots name no mode, so it is guessed from the frequency. With the box ticked, the guess follows the US band plan: phone only where US stations may use it, FT8 and FT4 on their usual frequencies, **DATA** in the usual data range and CW elsewhere. A mode the spotter named is kept, and frequencies outside the plan keep the first guess. A spot shown as DATA leaves the Mode box for you to choose.
 - Type in **Find** to search by callsign, park, country, spotter or comment. % stands for any text and ? for one character: VE?% lists VE1, VE3 and so on.
 - Click a column heading to sort.
 

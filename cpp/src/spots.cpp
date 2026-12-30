@@ -45,6 +45,28 @@ double spot_dial_freq(double mhz, const Str& mode) {
     if (mode == "FT4") return snap(ft4, sizeof ft4 / sizeof *ft4);
     return mhz;
 }
+// Phone starts where the US rules allow it; CW and data, which share the rest, are split by custom (ARRL's band plan).
+Str us_plan_mode(double mhz) {
+    const double f = mhz + 1e-6;   // the dial frequency itself counts
+    if (f < 7.0486 || f > 7.0510)   // up to 7.0506 could be FT4, but 7.050 is mostly CW
+        for (auto m : {"FT8", "FT4"}) if (spot_dial_freq(f, m) != f) return m;
+    struct Part { double lo, hi; const char* mode; };
+    static const Part parts[] = {
+        {1.800, 1.838, "CW"}, {1.838, 1.843, "DATA"}, {1.843, 2.000, "SSB"},
+        {3.500, 3.570, "CW"}, {3.570, 3.600, "DATA"}, {3.600, 4.000, "SSB"},
+        {5.330, 5.410, "SSB"},
+        {7.000, 7.070, "CW"}, {7.070, 7.125, "DATA"}, {7.125, 7.300, "SSB"},
+        {10.100, 10.130, "CW"}, {10.130, 10.150, "DATA"},
+        {14.000, 14.070, "CW"}, {14.070, 14.112, "DATA"}, {14.112, 14.150, "CW"}, {14.150, 14.350, "SSB"},
+        {18.068, 18.095, "CW"}, {18.095, 18.110, "DATA"}, {18.110, 18.168, "SSB"},
+        {21.000, 21.070, "CW"}, {21.070, 21.110, "DATA"}, {21.110, 21.200, "CW"}, {21.200, 21.450, "SSB"},
+        {24.890, 24.915, "CW"}, {24.915, 24.930, "DATA"}, {24.930, 24.990, "SSB"},
+        {28.000, 28.070, "CW"}, {28.070, 28.189, "DATA"}, {28.189, 28.300, "CW"}, {28.300, 29.500, "SSB"}, {29.500, 29.700, "FM"},
+        {50.000, 50.100, "CW"}, {50.100, 51.000, "SSB"}, {51.000, 54.000, "FM"},
+        {144.000, 144.100, "CW"}, {144.100, 144.300, "SSB"}, {144.300, 148.000, "FM"}};
+    for (auto& p : parts) if (f >= p.lo && f < p.hi) return p.mode;
+    return "";
+}
 Str spot_freq_text(double mhz) {
     return mhz_text(mhz);
 }
@@ -76,7 +98,9 @@ bool parse_spots(const Str& text, std::vector<Spot>& out) {
         s.qrt = x["qrt"].t == Json::Bool && x["qrt"].b;
         s.raw_mode = u::upper(one_line(x["mode"].str()));
         // a mode only guessed from the band plan gives way to one named in the comment
-        if (x["mode_source"].str() == "BANDPLAN") s.mode = spot_mode("", s.comment);
+        const bool named = !s.raw_mode.empty() && x["mode_source"].str() != "BANDPLAN";
+        if (!named) s.mode = spot_mode("", s.comment);
+        s.guessed = !named && s.mode.empty();
         if (s.mode.empty()) s.mode = spot_mode(s.raw_mode, s.comment);
         s.mhz = x["freq"].num() / 1e6;
         if (x["dx_latitude"].t == Json::Num && x["dx_longitude"].t == Json::Num) {
@@ -315,6 +339,11 @@ public:
         bot->col_weight(0, 1);
         status_ = own(host->label("Getting spots...", compact ? f_small : nullptr, SS_ENDELLIPSIS | SS_NOPREFIX));
         bot->add(status_, 0, 0, S(compact ? 120 : 400), line_h(), EW);
+        // The mode of spots that name none. In the main window the lines above are full, so it goes under the list.
+        const Str plan = compact ? "US band plan for mode" : "Use US band plan for mode";
+        plan_ = own(host->check(plan, u::get(st, "spot_us_plan") == "1", [this]() { remember(); fill(); }));
+        if (compact) bot->add(plan_, 0, 1, text_w(plan) + S(24), line_h(), W_, 1, 1, {S(6), 0, 0, 0});
+        else line2->add(plan_, 0, c, text_w(plan) + S(24), edit_h(), W_, 1, 1, {S(8), 0, 0, 0});
         g_live = this;
         clusters_run(true, app->settings);   // the clusters turned on in Settings > Spotting
         timer_ = host->set_timer(1000, [this]() { tick(); });
@@ -423,7 +452,7 @@ private:
     HWND own(HWND h) { ctl_.push_back(h); return h; }
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     std::map<Str, HWND> type_;
-    HWND band_ = nullptr, mode_ = nullptr, age_ = nullptr, find_ = nullptr, status_;
+    HWND band_ = nullptr, mode_ = nullptr, age_ = nullptr, find_ = nullptr, plan_ = nullptr, status_;
 public:
     HWND refresh_ = nullptr;
 private:
@@ -476,6 +505,7 @@ private:
                 e.qrt = s.qrt;
                 if (!s.comment.empty()) e.comment = s.comment;
             }
+            if (e.guessed && !s.guessed) { e.mode = s.mode; e.raw_mode = s.raw_mode; e.guessed = false; }   // now somebody named it
             if (e.type == "DX" && s.type != "DX") { e.type = s.type; e.ref = s.ref; e.refs = s.refs; }
             return false;
         });
@@ -495,6 +525,7 @@ private:
             if (u::contains(e.via, "Spothole")) return false;
             s.via += ", " + e.via;
             if (e.time > s.time) { s.time = e.time; s.qrt = e.qrt; }
+            if (s.guessed && !e.guessed) { s.mode = e.mode; s.raw_mode = e.raw_mode; s.guessed = false; }
             return true;
         });
         Spot& e = spots_[key_of(s)];
@@ -586,7 +617,13 @@ private:
             sel_call = s.call;
         }
         shown_.clear();
-        for (auto& kv : spots_) if (wanted(kv.second)) shown_.push_back(kv.second);
+        const bool plan = checked(plan_);
+        for (auto& kv : spots_) {
+            Spot s = kv.second;
+            if (plan && s.guessed)
+                if (Str m = us_plan_mode(s.mhz); !m.empty()) { s.raw_mode = m; s.mode = m == "DATA" ? Str() : m; }
+            if (wanted(s)) shown_.push_back(std::move(s));
+        }
         std::stable_sort(shown_.begin(), shown_.end(), [](const Spot& a, const Spot& b) { return a.time > b.time; });
         {   // each callsign once: its newest spot, whatever kind it is (POTA, SOTA, Tiles or DX)
             std::set<Str> seen;
@@ -643,8 +680,9 @@ private:
     void remember() {
         StrVec hide;
         for (auto& [k, h] : type_) if (!checked(h)) hide.push_back(k);
-        if (!age_) return;
-        Settings v = {{"spot_hide", u::join(hide, ",")}, {"spot_band", combo_text(band_)}, {"spot_mode", combo_text(mode_)}, {"spot_max_age", combo_text(age_)}};
+        if (!age_ || !plan_) return;
+        Settings v = {{"spot_hide", u::join(hide, ",")}, {"spot_band", combo_text(band_)}, {"spot_mode", combo_text(mode_)}, {"spot_max_age", combo_text(age_)},
+                      {"spot_us_plan", checked(plan_) ? "1" : "0"}};
         for (auto& [k, x] : v) app_->settings[k] = x;
         app_->log->set_settings(v);
     }

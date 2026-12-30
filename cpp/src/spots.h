@@ -10,6 +10,7 @@ struct Spot {
     Str ref, place;                  // park(s) / summit / tile, and its name
     std::vector<SpotRef> refs;       // every POTA, SOTA and Tiles reference the report names, not only the type it is listed under
     Str raw_mode, mode;              // as reported / as on the New contact form ("" = not known)
+    bool guessed = false;            // nobody named the mode: it was worked out from the frequency
     double mhz = 0;                  // 0 = not reported
     double lat = 0, lon = 0;
     bool has_pos = false, qrt = false;
@@ -20,6 +21,7 @@ struct Spot {
 // Reads the feed's JSON. Returns false if it is not a list of spots.
 bool parse_spots(const Str& json, std::vector<Spot>& out);
 Str spot_mode(const Str& mode, const Str& comment);
+Str us_plan_mode(double mhz);   // what US stations use there: CW, DATA, SSB, FM, FT8 or FT4; "" = not in the table
 double spot_dial_freq(double mhz, const Str& mode);   // FT8/FT4 reports -> the band's usual dial frequency
 Str spot_freq_text(double mhz);                       // MHz for the Freq box: 14.06 -> 14.060, 14.0605 -> 14.0605
 

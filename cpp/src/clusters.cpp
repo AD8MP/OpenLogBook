@@ -153,6 +153,7 @@ bool parse_cluster_line(const Str& raw, Spot& s, bool& skimmer) {
     s.de = u::replace_all(u::replace_all(s.de, "-#", ""), "#", "");
     s.mode = spot_mode("", s.comment);
     if (s.mode.empty()) {
+        s.guessed = true;
         s.raw_mode = mode_by_freq(s.mhz);
         if (s.raw_mode != "DATA") s.mode = s.raw_mode;
     } else s.raw_mode = s.mode;
