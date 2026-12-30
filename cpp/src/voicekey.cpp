@@ -101,7 +101,7 @@ const int BANDS = 7, MOST = 12;                                // dB up or down
 const int BAND_HZ[BANDS] = {100, 200, 400, 800, 1500, 2200, 3000};   // what a radio sends of a voice
 const double BAND_Q[BANDS] = {1.4, 1.4, 1.4, 1.4, 1.9, 2.7, 2.9};    // the upper ones are closer together
 typedef std::array<int, BANDS> Curve;                          // dB for each band
-std::atomic<int> g_curve[BANDS];                               // as the sliders stand; all 0 when it is off
+std::atomic<int> g_curve[BANDS];                               // as the dials stand; all 0 when it is off
 Curve curve_now() { Curve c; for (int i = 0; i < BANDS; i++) c[i] = g_curve[i]; return c; }
 class Equalizer {   // one filter for each band, one after the other. Keeps its state, so the sound may come in pieces
 public:
@@ -134,8 +134,68 @@ private:
     Curve c_;
     Band f_[BANDS];
 };
-// A message as it is heard: through the equalizer, and as loud as the others whatever its sliders do.
-Samples shaped(const Samples& raw, int rate, const Curve& c, double volume = 1) {
+// ---------------------------------------------------------------- the compressor
+// Soft words become louder and the loudest are held back, so more of the voice comes through noise. The peaks stay as high as
+// they were without it, so the radio is not driven harder. 3 to 1 with a quick grip and a slow release, then a limiter that
+// looks 5 ms ahead and therefore never clips. What is much softer than a voice, such as the noise of the room, is not raised.
+const int SQUEEZE_MOST = 15;                                   // dB
+std::atomic<int> g_squeeze{0};                                 // as the dial stands
+class Compressor {   // for a voice that even_out() or Even has made 2600 loud. Keeps its state, so the sound may come in pieces
+public:
+    explicit Compressor(int rate) : rate_(rate), step_(std::max(1, rate / 1000)), ahead_(std::max(2, rate / 200)), late_(ahead_, 0.0), part_(ahead_, 1.0), sum_(ahead_) {}
+    int delay() const { return ahead_ - 1; }                   // samples by which the sound comes out later
+    void set(int db) { db_ = db; }
+    void run(std::vector<double>& s, double ceiling = 0) {     // ceiling 0: the peaks this voice had lately
+        for (auto& x : s) {
+            power_ += x * x;
+            if (++n_ == step_) { next(std::sqrt(power_ / step_)); n_ = 0; power_ = 0; }
+            peak_ = std::max(std::fabs(x), smooth_ > 1e6 ? peak_ * fade_ : peak_);   // not forgotten in a pause
+            const double top = ceiling > 0 ? ceiling : peak_;
+            gain_ += slope_;
+            const double y = x * gain_, need = std::fabs(y) > top ? top / std::fabs(y) : 1;
+            while (!low_.empty() && low_.back().second >= need) low_.pop_back();   // the smallest of the last 5 ms
+            low_.push_back({at_, need});
+            if (low_.front().first <= at_ - ahead_) low_.pop_front();
+            const double low = low_.front().second;
+            held_ = low < held_ ? low : held_ + (low - held_) * back_;
+            const size_t i = (size_t)(at_ % ahead_);
+            sum_ += held_ - part_[i];
+            part_[i] = held_;
+            late_[i] = y;
+            at_++;
+            x = late_[(size_t)(at_ % ahead_)] * std::min(1.0, sum_ / ahead_);
+        }
+    }
+private:
+    static double toward(double from, double to, double ms) { return from + (to - from) * (1 - std::exp(-1 / ms)); }   // one step is 1 ms
+    void next(double level) {
+        smooth_ = toward(smooth_, level * level, 5);
+        const double db = 10 * std::log10(smooth_ + 1) - 73;   // 73: a loud syllable, 4500
+        const double over = std::max(0.0, db + 1.5 * db_) * 2 / 3;               // 3 to 1: db_ less at a loud syllable
+        const double lift = db_ * 4 / 3.0;                                       // up to a third of it goes into the limiter
+        const double hush = std::clamp(2 * (-27 - db), 0.0, lift);               // softer than 200: less and less of it
+        less_ = toward(less_, over, over > less_ ? 10 : 250);
+        hush_ = toward(hush_, hush, hush < hush_ ? 20 : 300);
+        lift_ = toward(lift_, lift, 20);
+        slope_ = (std::pow(10, (lift_ - less_ - std::min(hush_, lift_)) / 20) - gain_) / step_;
+    }
+    int rate_, step_, ahead_, db_ = 0, n_ = 0;
+    double power_ = 0, smooth_ = 0, less_ = 0, hush_ = 0, lift_ = 0, gain_ = 1, slope_ = 0;
+    double peak_ = 8000, fade_ = std::exp(-1.0 / (3.0 * rate_)), held_ = 1, back_ = 1 - std::exp(-1.0 / (0.06 * rate_));
+    long long at_ = 0;
+    std::deque<std::pair<long long, double>> low_;
+    std::vector<double> late_, part_;
+    double sum_;
+};
+struct Tone {   // what the equalizer and the dial are set to
+    Curve curve{};
+    int squeeze = 0;
+    bool operator!=(const Tone& o) const { return curve != o.curve || squeeze != o.squeeze; }
+};
+Tone tone_now() { return {curve_now(), g_squeeze}; }
+// A message as it is heard: through the equalizer and the compressor, and as loud as the others whatever the dials do.
+Samples shaped(const Samples& raw, int rate, const Tone& t, double volume = 1) {
+    const Curve& c = t.curve;
     Samples s = raw;
     if (c != Curve{}) {
         std::vector<double> d(raw.begin(), raw.end());
@@ -148,6 +208,14 @@ Samples shaped(const Samples& raw, int rate, const Curve& c, double volume = 1) 
         for (size_t i = 0; i < s.size(); i++) s[i] = (int16_t)std::lround(d[i] * fit);
     }
     even_out(s, rate);
+    if (t.squeeze && !s.empty()) {
+        Compressor press(rate);
+        press.set(t.squeeze);
+        std::vector<double> d(s.begin(), s.end());
+        d.resize(s.size() + press.delay());
+        press.run(d, std::max(1, loudest(s.data(), s.size())));
+        for (size_t i = 0; i < s.size(); i++) s[i] = (int16_t)std::lround(d[i + press.delay()]);
+    }
     if (volume != 1) for (auto& x : s) x = (int16_t)std::lround(x * volume);
     return s;
 }
@@ -321,7 +389,7 @@ private:
 void send_message(const std::shared_ptr<Job>& j, const Send& s) {
     const RigCommands* c = s.cmds.get();
     Samples sound;
-    Curve curve{};
+    Tone tone;
     OnAir radio(j, s);
     try {
         radio.check();
@@ -332,7 +400,7 @@ void send_message(const std::shared_ptr<Job>& j, const Send& s) {
             j->act = SEND;
             j->at = 0;
             Str why;
-            if (const Curve c = curve_now(); sound.empty() || c != curve) { curve = c; sound = shaped(s.raw, s.rate, c, s.volume); }   // moved in the pause
+            if (const Tone t = tone_now(); sound.empty() || t != tone) { tone = t; sound = shaped(s.raw, s.rate, t, s.volume); }   // moved in the pause
             {
                 Player p(s.out, sound, s.rate);   // first, so that nothing transmits when the sound does not work
                 if (j->stop) break;
@@ -394,12 +462,12 @@ void send_message(const std::shared_ptr<Job>& j, const Send& s) {
 }
 
 std::atomic<double> g_ear{1};                                  // Volume to Speaker
-// Listening on this computer. The sliders of the equalizer are heard at once: the message is worked out again meanwhile,
+// Listening on this computer. The dials are heard at once: the message is worked out again meanwhile,
 // and goes on from where it is.
 void listen_here(const std::shared_ptr<Job>& j, const Samples& raw, int rate, const Device& d) {
     j->act = LISTEN;
-    Curve curve = curve_now();
-    Samples s = shaped(raw, rate, curve);
+    Tone tone = tone_now();
+    Samples s = shaped(raw, rate, tone);
     std::future<Samples> next;
     const size_t step = rate / 50;                             // 20 ms
     Stream out(d, rate);
@@ -408,7 +476,7 @@ void listen_here(const std::shared_ptr<Job>& j, const Samples& raw, int rate, co
     long long heard = -1;
     double loud = g_ear;
     while (!j->stop) {
-        if (!next.valid() && curve_now() != curve) { curve = curve_now(); next = std::async(std::launch::async, [&raw, rate, curve]() { return shaped(raw, rate, curve); }); }
+        if (!next.valid() && tone_now() != tone) { tone = tone_now(); next = std::async(std::launch::async, [&raw, rate, tone]() { return shaped(raw, rate, tone); }); }
         const bool ready = next.valid() && next.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
         Samples was;
         if (ready) { was = std::move(s); s = next.get(); }
@@ -472,6 +540,7 @@ void send_live(const std::shared_ptr<Job>& j, const Send& s, const Talk& t) {
     std::deque<Samples> before;                                // what was heard just before the voice was sure
     Even even;
     Equalizer eq(RATE);
+    Compressor press(RATE);
     std::vector<double> d;
     Samples in;
     double since = 0, heard = 0;
@@ -479,9 +548,11 @@ void send_live(const std::shared_ptr<Job>& j, const Send& s, const Talk& t) {
     bool slow = false;
     auto send = [&](Samples& b) {
         d.assign(b.begin(), b.end());
-        eq.set(curve_now());                                   // its sliders work while you speak
+        eq.set(curve_now());                                   // its dials work while you speak
         eq.run(d);
         even.run(d);
+        press.set(g_squeeze);
+        press.run(d);
         const double v = j->volume;
         for (size_t i = 0; i < b.size(); i++) b[i] = (int16_t)std::lround(d[i] * v);
         j->peak = (int)(loudest(b.data(), b.size()) / std::max(v, 0.05));
@@ -553,6 +624,91 @@ void send_live(const std::shared_ptr<Job>& j, const Send& s, const Talk& t) {
     radio.restore();
 }
 
+// ---------------------------------------------------------------- the dials
+// Hold the left button and turn, or use the wheel over it; the arrow keys work too. It turns three quarters of a circle.
+class Dial {
+public:
+    PaintBox box;
+    int value = 0;
+    void create(Window* w, const Str& name, int low, int high, int at, std::function<void()> moved) {
+        low_ = low; high_ = high; value = at; moved_ = moved;
+        box.create(w, WS_TABSTOP);
+        SetWindowTextW(box.hwnd, u::W(name).c_str());
+        box.cursor = LoadCursor(nullptr, IDC_HAND);
+        box.paint = [this](Graphics& g, int w, int h) { draw(g, w, h); };
+        box.click = [this](int x, int y) { SetCapture(box.hwnd); angle_ = degrees(value); grip_ = mouse(x, y).value_or(angle_); };
+        box.move = [this](int x, int y) {
+            if (GetCapture() != box.hwnd) return;
+            const auto a = mouse(x, y);
+            if (!a) return;
+            angle_ = std::clamp(angle_ + std::remainder(*a - grip_, 360.0), -135.0, 135.0);
+            grip_ = *a;
+            turn(low_ + (int)std::lround((angle_ + 135) * (high_ - low_) / 270));
+        };
+        box.up = []() {};
+        box.wheel = [this](int delta, bool) {
+            wheel_ += delta;
+            const int n = wheel_ / WHEEL_DELTA;
+            wheel_ -= n * WHEEL_DELTA;
+            if (n) turn(value + n);
+        };
+        box.key = [this](int vk) {
+            if (vk == VK_UP || vk == VK_RIGHT) turn(value + 1);
+            else if (vk == VK_DOWN || vk == VK_LEFT) turn(value - 1);
+            else if (vk == VK_HOME) turn(low_);
+            else if (vk == VK_END) turn(high_);
+        };
+    }
+    bool wheel_over(const MSG& m) {                            // whichever box has the focus
+        RECT r;
+        if (!box.hwnd || !IsWindowEnabled(box.hwnd) || !GetWindowRect(box.hwnd, &r) || !PtInRect(&r, POINT{(short)LOWORD(m.lParam), (short)HIWORD(m.lParam)})) return false;
+        box.wheel(GET_WHEEL_DELTA_WPARAM(m.wParam), false);
+        return true;
+    }
+    void set(int v) { value = std::clamp(v, low_, high_); box.redraw(); }
+    void enable(bool on) { if (!!IsWindowEnabled(box.hwnd) != on) { EnableWindow(box.hwnd, on); box.redraw(); } }
+private:
+    int low_ = 0, high_ = 1, wheel_ = 0;
+    double angle_ = 0, grip_ = 0;                              // degrees from straight up: the dial, and the mouse that turns it
+    std::function<void()> moved_;
+    double degrees(double v) const { return (v - low_) * 270 / (high_ - low_) - 135; }
+    void turn(int v) {
+        v = std::clamp(v, low_, high_);
+        if (v == value) return;
+        set(v);
+        moved_();
+    }
+    std::optional<double> mouse(int x, int y) const {
+        RECT r;
+        GetClientRect(box.hwnd, &r);
+        const double dx = x - r.right / 2.0, dy = r.bottom / 2.0 - y;
+        if (std::hypot(dx, dy) < S(4)) return std::nullopt;   // on the axis there is no direction
+        return std::atan2(dx, dy) * 57.29578;
+    }
+    void draw(Graphics& g, int w, int h) {
+        auto col = [](COLORREF c) { return Color(255, GetRValue(c), GetGValue(c), GetBValue(c)); };
+        g.Clear(col(theme.bg));
+        const bool on = IsWindowEnabled(box.hwnd), focus = GetFocus() == box.hwnd;
+        const REAL s = (REAL)S(100) / 100, r = std::min(w, h) / 2.0f - 2 * s;
+        const PointF mid(w / 2.0f, h / 2.0f);
+        const double now = degrees(value), zero = degrees(0);
+        auto at = [&](REAL rad) { const double a = now / 57.29578; return PointF(mid.X + rad * (REAL)std::sin(a), mid.Y - rad * (REAL)std::cos(a)); };
+        const Color rest = col(mix(theme.bg, theme.text, on ? 0.35 : 0.2)), used(255, 0x00, 0x78, 0xd4);
+        const RectF ring(mid.X - r + 2 * s, mid.Y - r + 2 * s, 2 * r - 4 * s, 2 * r - 4 * s);
+        Pen dim(rest, 3 * s), lit(on ? used : col(mix(theme.bg, theme.text, 0.45)), 3 * s);
+        g.DrawArc(&dim, ring, 135, 270);
+        if (value) g.DrawArc(&lit, ring, (REAL)(std::min(now, zero) - 90), (REAL)std::fabs(now - zero));   // from 0 to where it stands
+        const REAL k = r - 6 * s;
+        LinearGradientBrush body(PointF(0, mid.Y - k - 1), PointF(0, mid.Y + k + 1), on ? Color(255, 0x6a, 0x72, 0x7c) : col(mix(theme.bg, theme.text, 0.3)), on ? Color(255, 0x30, 0x36, 0x3e) : col(mix(theme.bg, theme.text, 0.4)));
+        g.FillEllipse(&body, RectF(mid.X - k, mid.Y - k, 2 * k, 2 * k));
+        Pen edge(focus ? used : on ? Color(255, 0x20, 0x24, 0x2a) : rest, (focus ? 2 : 1) * s), mark(on ? Color(255, 255, 255, 255) : col(theme.bg), 2.5f * s);
+        g.DrawEllipse(&edge, RectF(mid.X - k, mid.Y - k, 2 * k, 2 * k));
+        mark.SetStartCap(LineCapRound);
+        mark.SetEndCap(LineCapRound);
+        g.DrawLine(&mark, at(k * 0.35f), at(k - 3 * s));
+    }
+};
+
 // ---------------------------------------------------------------- the window
 class VoiceKey;
 VoiceKey* g_win = nullptr;
@@ -562,6 +718,9 @@ public:
     explicit VoiceKey(App* app) : app_(app) {
         g_win = this;
         create("Voice Key", 760, 680, nullptr, true, false, 700, 712);
+        // Always in front of the main window, and minimized with it. It keeps its own button on the taskbar.
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_APPWINDOW);
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, (LONG_PTR)app->hwnd);
         root.margin = S(8);
         root.vgap = S(4);
         root.col_weight(0, 1);
@@ -574,14 +733,12 @@ public:
         auto pick = [&](const Str& t, HWND& h, const char* key) {
             d->add(label(t), row, 0, text_w("Volume to Speaker") + S(6), line_h(), W_);
             h = combo({}, false, "", [this, &h, key]() { chosen(h, key); });
-            d->add(h, row, 1, S(400), edit_h(), EW, row > 4 ? 2 : 1);   // below the meter there is more room
-            row++;
+            d->add(h, row++, 1, S(400), edit_h(), EW);
         };
         pick("Microphone", mic_, "voicekey_mic");
         auto slide = [&](const Str& t, HWND& h, HWND& l, int at) {
             d->add(label(t), row, 0, text_w("Volume to Speaker") + S(6), line_h(), W_);
-            Grid* g = d->add_grid(row, 1, EW, row > 4 ? 2 : 1);
-            row++;
+            Grid* g = d->add_grid(row++, 1, EW);
             g->col_weight(0, 1);
             h = make(TRACKBAR_CLASSW, "", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS);
             SendMessageW(h, TBM_SETRANGE, FALSE, MAKELPARAM(0, 100));
@@ -605,7 +762,7 @@ public:
         line(d, row++, 2, 1);
         pick("To Radio", radio_, "voicekey_radio");
         slide("Volume to Radio", vol_, vol_lbl_, (int)std::clamp<long long>(u::to_int(setting("voicekey_volume")).value_or(50), 0, 100));
-        line(d, row++, 3, 1);
+        line(d, row++, 2, 1);
         pick("To Speaker", ear_, "voicekey_listen");
         slide("Volume to Speaker", ear_vol_, ear_vol_lbl_, (int)std::clamp<long long>(u::to_int(setting("voicekey_listen_volume")).value_or(100), 0, 100));
         line(d, row++, 3, 1);
@@ -613,7 +770,7 @@ public:
         line(d, row++, 3, 4);
         meter_.create(this);
         meter_.paint = [this](Graphics& gr, int w, int h) { draw_meter(gr, w, h); };
-        d->add(meter_.hwnd, 0, 2, S(236), S(116), NSEW, 1, 5, {S(6), 0, 0, 0});
+        d->add(meter_.hwnd, 0, 2, S(236), S(116), NSEW, 1, 8, {S(6), 0, 0, 0});
 
         Grid* o = root.add_grid(1, 0, EW);
         o->hgap = S(8);
@@ -632,6 +789,7 @@ public:
         volume_moved(false);
         ear_volume_moved(false);
         eq_moved(false);
+        squeeze_moved(false);
 
         Grid* g = root.add_grid(2, 0, NSEW);
         g->hgap = S(8);
@@ -677,6 +835,14 @@ public:
         on_menu(422, [this]() { PostMessageW(hwnd, WM_CLOSE, 0, 0); });
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)m, L"Recordings");
         vox_menu_ = CreatePopupMenu();
+        for (int i = 0; i < 3; i++) { AppendMenuW(vox_menu_, MF_STRING, 480 + i, PRESETS[i].text); on_menu(480 + i, [this, i]() { preset(i); }); }
+        HMENU own = CreatePopupMenu();
+        AppendMenuW(own, MF_STRING, 484, L"Set");
+        AppendMenuW(own, MF_STRING, 485, L"Recall");
+        on_menu(484, [this]() { own_set(); });
+        on_menu(485, [this]() { own_recall(); });
+        AppendMenuW(vox_menu_, MF_POPUP, (UINT_PTR)own, L"User Defined");
+        AppendMenuW(vox_menu_, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(vox_menu_, MF_STRING, 430, L"VOX off: hold F11 to talk");
         AppendMenuW(vox_menu_, MF_STRING, 431, L"VOX by OpenLogBook: your voice turns the transmitter on");
         AppendMenuW(vox_menu_, MF_STRING, 432, L"VOX of the radio: the microphone is always sent to it");
@@ -692,6 +858,7 @@ public:
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)vox_menu_, L"Microphone");
         SetMenu(hwnd, bar);
         vox_checks();
+        preset_checks();
 
         fill();
         for (int i = 1; i <= MESSAGES; i++) show_time(i);
@@ -758,6 +925,10 @@ public:
         else say("Nothing is playing.");
     }
     bool pre_translate(MSG& m) override {
+        if (m.message == WM_MOUSEWHEEL) {
+            if (dial_.wheel_over(m)) return true;
+            for (auto& d : eq_) if (d.wheel_over(m)) return true;
+        }
         if (m.message == WM_KEYDOWN && m.wParam == VK_ESCAPE && (m.hwnd == hwnd || IsChild(hwnd, m.hwnd))) {
             for (HWND c : {mic_, radio_, ear_, pause_}) if (SendMessageW(c, CB_GETDROPPEDSTATE, 0, 0)) return false;
             stop_now();
@@ -769,7 +940,6 @@ public:
         if (msg == WM_HSCROLL && lev_ && (HWND)lp == lev_) { mic_level_.set((int)SendMessageW(lev_, TBM_GETPOS, 0, 0)); show_level(); return 0; }
         if (msg == WM_HSCROLL && vol_ && (HWND)lp == vol_) { volume_moved(LOWORD(wp) != TB_THUMBTRACK); return 0; }
         if (msg == WM_HSCROLL && ear_vol_ && (HWND)lp == ear_vol_) { ear_volume_moved(LOWORD(wp) != TB_THUMBTRACK); return 0; }
-        if (msg == WM_VSCROLL && lp) for (HWND h : eq_) if ((HWND)lp == h) { eq_moved(LOWORD(wp) != TB_THUMBTRACK); return 0; }
         if ((msg == WM_DEVICECHANGE || (msg == WM_POWERBROADCAST && wp == PBT_APMRESUMEAUTOMATIC)) && !busy() && mic_) { if (refill_) kill_timer(refill_); refill_ = after(800, [this]() { refill_ = 0; if (!busy()) fill(); }); }
         return Window::handle(msg, wp, lp);
     }
@@ -779,9 +949,11 @@ private:
     HWND mic_ = nullptr, radio_ = nullptr, ear_ = nullptr, repeat_ = nullptr, pause_ = nullptr, digital_ = nullptr, vol_ = nullptr, vol_lbl_ = nullptr, ear_vol_ = nullptr, ear_vol_lbl_ = nullptr, lev_ = nullptr, lev_lbl_ = nullptr, stop_ = nullptr;
     int eq_wait_ = 0;
     Str eq_text_;
-    HWND eq_[BANDS]{}, eq_db_[BANDS]{}, eq_hz_[BANDS]{}, eq_on_ = nullptr, eq_flat_ = nullptr;
+    Dial eq_[BANDS], dial_;
+    HWND eq_db_[BANDS]{}, eq_hz_[BANDS]{}, eq_on_ = nullptr, eq_flat_ = nullptr;
     HWND play_[MESSAGES + 1]{}, name_[MESSAGES + 1]{}, time_[MESSAGES + 1]{}, rec_[MESSAGES + 1]{}, hear_[MESSAGES + 1]{};
     PaintBox state_, meter_, line_box_[4];
+    HWND dial_lbl_ = nullptr;
     MicLevel mic_level_;
     Awake awake_;
     double over_ = 0, level_read_ = 0;
@@ -800,6 +972,60 @@ private:
     struct Level { const wchar_t* text; double v; };
     static constexpr Level VOICES[3] = {{L"Sensitivity: low, for a noisy room", 4000}, {L"Sensitivity: medium", 1500}, {L"Sensitivity: high, for a soft voice", 500}};
     static constexpr Level HANGS[3] = {{L"Back to receive after 0.4 seconds of silence", 0.4}, {L"Back to receive after 0.7 seconds", 0.7}, {L"Back to receive after 1.5 seconds", 1.5}};
+    // The presets: the equalizer and the compression, nothing else. The numbers are also in the guide, "Sounding good on the air"
+    struct Preset { const wchar_t* text; Curve curve; int squeeze; const char* filter; };
+    static constexpr Preset PRESETS[3] = {{L"SSB, every day", {-12, -6, -2, 0, 3, 4, 0}, 7, "300 to 2,700 Hz"}, {L"SSB, weak signal or contest", {-12, -12, -4, 0, 4, 6, 0}, 9, "500 to 2,500 Hz"}, {L"SSB, fuller sound", {-3, 0, -2, 0, 2, 2, 1}, 5, "100 to 2,900 Hz"}};
+    Str sound_text() const {                        // as User Defined keeps it: on, compression, the seven dials
+        Str t = Str(checked(eq_on_) ? "1" : "0") + "," + std::to_string(dial_.value);
+        for (auto& d : eq_) t += "," + std::to_string(d.value);
+        return t;
+    }
+    void apply(bool on, int squeeze, const Curve& c) {
+        SendMessageW(eq_on_, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
+        save("voicekey_eq_on", on ? "1" : "0");
+        for (int i = 0; i < BANDS; i++) eq_[i].set(c[i]);
+        dial_.set(squeeze);
+        squeeze_moved(true);
+        eq_moved(true);
+    }
+    void preset(int i) {
+        const Preset& p = PRESETS[i];
+        apply(true, p.squeeze, p.curve);
+        say(u::N(p.text) + ": set. The radio's transmit filter for it: " + p.filter + ".");
+    }
+    void own_set() {
+        const Str now = sound_text(), was = setting("voicekey_own_sound");
+        if (now != was && !was.empty()) {
+            asking_++;                              // no VOX meanwhile
+            const bool yes = ask(this, "User Defined holds other settings already.\n\nReplace them with the present equalizer and compression?");
+            if (g_win != this) return;
+            asking_--;
+            if (!yes) return;
+        }
+        save("voicekey_own_sound", now);
+        preset_checks();
+        say("The present equalizer and compression are kept as User Defined.");
+    }
+    void own_recall() {
+        const StrVec v = u::split(setting("voicekey_own_sound"), ',');
+        if ((int)v.size() != BANDS + 2) { say("Nothing is kept yet. Choose Microphone > User Defined > Set first."); return; }
+        auto num = [&](int i) { return (int)u::to_int(v[i]).value_or(0); };
+        Curve c;
+        for (int i = 0; i < BANDS; i++) c[i] = num(i + 2);
+        apply(num(0) != 0, num(1), c);
+        say("User Defined: set.");
+    }
+    void preset_checks() {                          // a mark at the one that is set now
+        if (!vox_menu_ || !IsMenu(vox_menu_)) return;
+        const Str now = sound_text(), own = setting("voicekey_own_sound");
+        for (int i = 0; i < 3; i++) {
+            Str t = "1," + std::to_string(PRESETS[i].squeeze);
+            for (int x : PRESETS[i].curve) t += "," + std::to_string(x);
+            CheckMenuItem(vox_menu_, 480 + i, MF_BYCOMMAND | (t == now ? MF_CHECKED : MF_UNCHECKED));
+        }
+        CheckMenuItem(vox_menu_, 485, MF_BYCOMMAND | (own == now ? MF_CHECKED : MF_UNCHECKED));
+        EnableMenuItem(vox_menu_, 485, MF_BYCOMMAND | (own.empty() ? MF_GRAYED : MF_ENABLED));
+    }
     int choice(const char* k) const { return (int)std::clamp<long long>(u::to_int(setting(k)).value_or(1), 0, 2); }
     void vox_checks() {
         if (!vox_menu_ || !IsMenu(vox_menu_)) return;
@@ -895,7 +1121,7 @@ private:
         g.FillRectangle(&paper, face);
         g.SetClip(face);
         const REAL half = 0.80f, r = std::min((w - 44 * s) / (2 * std::sin(half)), h * 1.15f);   // the scale is an arc of 2 * half
-        const PointF hub(w / 2.0f, 30 * s + r);
+        const PointF hub(w / 2.0f, std::max(30 * s + r, h - 18 * s));   // a high face shows where the needle turns
         auto at = [&](double part, REAL rad) { double a = (part * 2 - 1) * half; return PointF(hub.X + rad * (REAL)std::sin(a), hub.Y - rad * (REAL)std::cos(a)); };
         auto arc = [&](double a, double b, Color c, REAL wide) {
             Pen p(c, wide);
@@ -925,6 +1151,10 @@ private:
         PointF tip = at(needle_, r + 3 * s), foot = at(needle_, 10 * s);
         g.DrawLine(&shade, PointF(foot.X + 2 * s, foot.Y + 2 * s), PointF(tip.X + 2 * s, tip.Y + 2 * s));
         g.DrawLine(&hand, foot, tip);
+        if (hub.Y < h) {
+            SolidBrush cap(Color(255, 0x18, 0x18, 0x18));
+            g.FillEllipse(&cap, RectF(hub.X - 9 * s, hub.Y - 9 * s, 18 * s, 18 * s));
+        }
         const bool over = u::mono_seconds() < over_;
         SolidBrush lamp(over ? Color(255, 0xff, 0x20, 0x10) : Color(255, 0x8a, 0x50, 0x48));
         g.FillEllipse(&lamp, RectF(w - 24 * s, h - 24 * s, 11 * s, 11 * s));
@@ -944,45 +1174,68 @@ private:
         if (job_) job_->volume = v / 100.0;
         if (keep) save("voicekey_volume", std::to_string(v));
     }
-    void equalizer(Grid* d, int row) {   // seven sliders side by side, the low notes on the left
-        Grid* left = d->add_grid(row, 0, W_);
+    void equalizer(Grid* d, int row) {   // seven dials side by side, the low notes on the left
+        Grid* all = d->add_grid(row, 0, EW, 3);
+        all->hgap = S(8);
+        all->col_weight(2, 1);
+        compression(all->add_grid(0, 0, W_));
+        Grid* left = all->add_grid(0, 1, W_);
         left->vgap = S(6);
         eq_on_ = check("Equalizer", setting("voicekey_eq_on") != "0", [this]() { save("voicekey_eq_on", checked(eq_on_) ? "1" : "0"); eq_moved(false); });
         left->add(eq_on_, 0, 0, text_w("Equalizer") + S(26), edit_h(), W_);
-        eq_flat_ = button("Flat", [this]() { for (HWND h : eq_) SendMessageW(h, TBM_SETPOS, TRUE, 0); eq_moved(true); });
+        eq_flat_ = button("Flat", [this]() { for (auto& d : eq_) d.set(0); eq_moved(true); });
         left->add(eq_flat_, 1, 0, button_w("Flat"), button_h(), W_);
-        Grid* g = d->add_grid(row, 1, EW, 2);
+        Grid* g = all->add_grid(0, 2, EW);
         const StrVec was = u::split(setting("voicekey_eq"), ',');
         for (int i = 0; i < BANDS; i++) {
-            g->col_weight(3 * i, 1);                           // the slider in the middle of its column
+            g->col_weight(3 * i, 1);                           // the dial in the middle of its column
             g->col_weight(3 * i + 2, 1);
             const Str hz = BAND_HZ[i] < 1000 ? u::fmt("%d Hz", BAND_HZ[i]) : u::fmt("%.1f kHz", BAND_HZ[i] / 1000.0);
             eq_db_[i] = label("", f_small, SS_CENTER);
             g->add(eq_db_[i], 0, 3 * i, text_w("3.0 kHz", f_small) + S(4), line_h(f_small), EW, 3);
-            eq_[i] = make(TRACKBAR_CLASSW, hz, WS_TABSTOP | TBS_VERT | TBS_BOTH | TBS_NOTICKS);
-            SendMessageW(eq_[i], TBM_SETRANGEMIN, FALSE, -MOST);   // up is the smaller number
-            SendMessageW(eq_[i], TBM_SETRANGEMAX, FALSE, MOST);
-            SendMessageW(eq_[i], TBM_SETPAGESIZE, 0, 3);
-            SendMessageW(eq_[i], TBM_SETPOS, TRUE, -std::clamp<long long>(i < (int)was.size() ? u::to_int(was[i]).value_or(0) : 0, -MOST, MOST));
-            g->add(eq_[i], 1, 3 * i + 1, S(24), S(46), 0);
+            eq_[i].create(this, hz, -MOST, MOST, (int)std::clamp<long long>(i < (int)was.size() ? u::to_int(was[i]).value_or(0) : 0, -MOST, MOST), [this]() { eq_moved(true); });
+            g->add(eq_[i].box.hwnd, 1, 3 * i + 1, S(48), S(48), 0);
             eq_hz_[i] = label(hz, f_small, SS_CENTER);
             g->add(eq_hz_[i], 2, 3 * i, text_w("3.0 kHz", f_small) + S(4), line_h(f_small), EW, 3);
         }
+    }
+    void compression(Grid* g) {
+        const Str name = "Compression";
+        const int wide = text_w(name, f_small) + S(8);
+        g->col_weight(0, 1);                                   // the dial in the middle
+        g->col_weight(2, 1);
+        g->add(label(name, f_small, SS_CENTER), 0, 0, wide, line_h(f_small), EW, 3);
+        dial_.create(this, name, 0, SQUEEZE_MOST, squeeze_now(), [this]() { squeeze_moved(true); });
+        g->add(dial_.box.hwnd, 1, 1, S(48), S(48), 0);
+        dial_lbl_ = label("", f_small, SS_CENTER);
+        g->add(dial_lbl_, 2, 0, wide, line_h(f_small), EW, 3);
+    }
+    int squeeze_now() const { return (int)std::clamp<long long>(u::to_int(setting("voicekey_compression")).value_or(0), 0, SQUEEZE_MOST); }
+    void squeeze_moved(bool keep) {
+        g_squeeze = dial_.value;                               // also for what plays now
+        set_text(dial_lbl_, dial_.value ? u::fmt("%d dB", dial_.value) : Str("Off"));
+        preset_checks();
+        if (keep) keep_soon();
     }
     void eq_moved(bool keep) {
         const bool on = checked(eq_on_);
         Str all;
         for (int i = 0; i < BANDS; i++) {
-            const int db = -(int)SendMessageW(eq_[i], TBM_GETPOS, 0, 0);
+            const int db = eq_[i].value;
             g_curve[i] = on ? db : 0;
             const Str t = db ? u::fmt("%+d dB", db) : Str("0 dB");
             if (text(eq_db_[i]) != t) set_text(eq_db_[i], t);
-            for (HWND h : {eq_[i], eq_db_[i], eq_hz_[i]}) ui::enable(h, on);
+            eq_[i].enable(on);
+            for (HWND h : {eq_db_[i], eq_hz_[i]}) ui::enable(h, on);
             all += (i ? "," : "") + std::to_string(db);
         }
         ui::enable(eq_flat_, on);
+        preset_checks();
         if (!keep) return;
-        eq_text_ = all;                                        // written once, when the sliders have come to rest
+        eq_text_ = all;
+        keep_soon();
+    }
+    void keep_soon() {                                         // written once, when the dials have come to rest
         if (eq_wait_) kill_timer(eq_wait_);
         eq_wait_ = after(500, [this]() { keep_eq(); });
     }
@@ -990,7 +1243,8 @@ private:
         if (!eq_wait_) return;
         kill_timer(eq_wait_);
         eq_wait_ = 0;
-        save("voicekey_eq", eq_text_);
+        if (!eq_text_.empty()) save("voicekey_eq", eq_text_);
+        save("voicekey_compression", std::to_string(dial_.value));
     }
     void show_time(int i) {
         if (!i) return;

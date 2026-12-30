@@ -145,3 +145,11 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 1.99.2 | 2026-12-29 | Change | Voice Key: a clearer window, with lines between its parts, the equalizer below Listen on, and F11 shown as PTT |
 | 1.100.0 | 2026-12-29 | Feature | Voice Key: Volume to Speaker sets how loud a message is heard on this computer; shorter names for the sound outputs |
 | 2.1.0 | 2026-12-29 | Change | New version number after 1.100.0. The User's Guide has a list of the major functions |
+| 2.1.1 | 2026-12-29 | Change | Voice Key: To Speaker and Volume to Speaker are as wide as To Radio, and the dB meter is higher |
+| 2.1.2 | 2026-12-29 | Change | Voice Key: a Compression dial, Off to 15 dB, for the messages, F11 and VOX; the window stays in front of the main window |
+| 2.1.3 | 2026-12-29 | Change | Voice Key: the equalizer has dials instead of sliders, turned like the Compression dial |
+| 2.1.4 | 2026-12-29 | Change | User's Guide: new topic "Sounding good on the air" with pictures of Voice Key and suggested settings |
+| 2.1.5 | 2026-12-29 | Change | Voice Key: three sound presets for SSB and a User Defined one (Set, Recall) in the Microphone menu |
+| 2.1.6 | 2026-12-29 | Change | Spot this station: F3 spots the last contact, and the note is filled in with the reports, thanks and references |
+| 2.1.7 | 2026-12-29 | Change | Spot this station: a single reference is added to the note as well |
+| 2.1.8 | 2026-12-29 | Change | Spot this station: a shorter note, S 59 / R 57, TNX 73 |

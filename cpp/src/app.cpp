@@ -1399,6 +1399,7 @@ bool App::pre_translate(MSG& m) {
     if (vk == VK_TAB && !k.empty() && !ctrl) { tab_move(k, shift ? -1 : 1); return true; }
     if (vk == VK_ESCAPE) { if (dropped) return false; if (keyer_stop()) return true; clear_form(); return true; }
     if (vk == VK_F12 || (ctrl && vk == 'S')) { save_qso(); return true; }
+    if (vk == VK_F3 && !(m.lParam & (1 << 30))) { spot_last_contact(this, last_logged_); return true; }
     if (vk == VK_F5) { do_lookup(true); return true; }
     if (vk == VK_F6) { map_current(); return true; }
     if (vk == VK_F1) { open_guide(); return true; }
@@ -2507,7 +2508,7 @@ long long App::add_contact(Row& q, bool warn) {
     const bool serial = serial_take(q);
     long long id = 0;
     try {
-        id = log->add_qso(q);
+        id = last_logged_ = log->add_qso(q);
     } catch (...) {
         if (serial) serial_set(serial_next() - 1);   // not logged: the number is still free
         throw;
@@ -3061,7 +3062,7 @@ void App::wsjtx_logged(Row q, const Str& app) {
             no_qsl_yet(q);
             try {
                 serial = serial_take(q);
-                id = log->add_qso(q);
+                id = last_logged_ = log->add_qso(q);
             } catch (std::exception& e) {
                 if (serial) serial_set(serial_next() - 1);
                 status(from + ": " + q["call"] + " could not be logged: " + e.what());

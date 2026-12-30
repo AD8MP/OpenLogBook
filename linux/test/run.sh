@@ -56,10 +56,15 @@ import array,math
 a=array.array('h',open('out/listen.raw','rb').read());on=[i for i,x in enumerate(a) if abs(x)>200]
 z=sum(1 for i in range(on[0],on[-1]) if a[i]<0<=a[i+1]) if on else 0
 print('voice key heard: %.2f s, %.0f Hz, top %d'%((on[-1]-on[0])/16000,z*16000/(on[-1]-on[0]),max(a)) if on else 'voice key heard: NOTHING')"
+  # the Compression dial: 8 up with the wheel, then the first equalizer dial turned with the button held
+  xdotool mousemove --window "$v" 47 247 click --repeat 8 --delay 80 4; sleep .5; xdotool mousemove --window "$v" 221 230 mousedown 1; for x in 215 209 205 204; do xdotool mousemove --window "$v" $x $((230+(221-x))); sleep .1; done; xdotool mouseup 1; sleep 1.5; shot 25-voice-dials
+  echo "dials: $(sql config.db "select group_concat(key||'='||value,' ') from settings where key in ('voicekey_compression','voicekey_eq')")"
   rm -f out/listen.raw; xdotool windowactivate --sync "$v" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"; sleep 1
 else echo "voice key window: NONE"; fi
-xdotool key F1; sleep 4; shot 10-guide
+xdotool key Escape; sleep 1; xdotool key F3; sleep 2; t=$(xdotool search --onlyvisible --name '^Spot ' | tail -1); echo "spot window: $([ -n "$t" ] && xdotool getwindowname "$t" || echo NONE)"; shot 26-spot; [ -n "$t" ] && xdotool windowactivate --sync "$t" key alt+F4; sleep 1; xdotool windowactivate --sync "$main"; sleep 1   # nothing is sent; Esc first, because Alt+F4 can leave the menu bar active in Wine
+xdotool key Escape; sleep 1; xdotool key F1; sleep 4; shot 10-guide
 xdotool key shift+Tab; xdotool type 'yellow line'; sleep 3; shot 10-guide-map   # a topic with a picture
+xdotool key ctrl+a; xdotool type 'Straight up is'; sleep 3; shot 10-guide-voice
 xdotool key Escape; sleep 1
 # View > New Contact layout > Design layouts: IOTA dragged off the picture, saved and used
 xdotool windowactivate --sync "$main"; xdotool key Escape; sleep 1; xdotool key F10; sleep .5; xdotool key --delay 150 Right Right Down Right Down Return; sleep 3; l=$(xdotool search --onlyvisible --name '^New Contact layout' | tail -1)

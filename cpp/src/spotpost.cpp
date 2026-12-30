@@ -1,4 +1,4 @@
-// Right-click a logged contact > Spot this station: post a spot to POTA (pota.app) and/or a DX cluster node.
+// Right-click a logged contact > Spot this station, or F3 for the last contact: post a spot to POTA (pota.app) and/or a DX cluster node.
 // SOTA is not posted directly (the SOTA API's terms require approval for programs like this one), and WWFF's
 // Spotline needs a key from its administrator; their references go into the DX cluster spot instead.
 #include "app.h"
@@ -8,6 +8,7 @@
 #include "datasources.h"
 #include <cmath>
 #include <algorithm>
+#include <regex>
 using namespace ui;
 
 namespace {
@@ -22,6 +23,35 @@ Str khz_text(double mhz) {   // 14.0625 -> "14062.5", 14.074 -> "14074"
     Str s = u::fmt("%.1f", mhz * 1000);
     if (u::ends(s, ".0")) s.resize(s.size() - 2);
     return s;
+}
+
+const int NOTE_MOST = 200;
+// "S 59 / R 57, TNX 73", short because most clusters show about 30 characters, and the references of the station, if it has any
+Str thanks_note(const Row& q, const StrVec& parks) {
+    StrVec rst;
+    for (auto& [k, t] : {std::pair<const char*, const char*>{"rst_sent", "S "}, {"rst_rcvd", "R "}}) {
+        const Str v = u::trim(u::get(q, k));
+        if (!v.empty()) rst.push_back(t + v);
+    }
+    Str note = rst.empty() ? Str("TNX 73") : u::join(rst, " / ") + ", TNX 73";
+    std::vector<std::pair<Str, StrVec>> all = {{"POTA", parks}};
+    for (auto& [name, k] : {std::pair<const char*, const char*>{"SOTA", "sota_ref"}, {"WWFF", "wwff_ref"}}) {
+        StrVec v;
+        for (auto& r : u::split(u::upper(u::replace_all(u::replace_all(u::get(q, k), ";", ","), " ", ",")), ',', true))
+            if (std::find(v.begin(), v.end(), r) == v.end()) v.push_back(r);
+        all.push_back({name, v});
+    }
+    static const std::regex tile("Tiles on the Air ([A-R]{2}[0-9]{2}[A-X]{2})", std::regex::icase);   // kept in the comment
+    StrVec tiles;
+    const Str comment = u::get(q, "comment");
+    for (std::sregex_iterator i(comment.begin(), comment.end(), tile), end; i != end; ++i) {
+        const Str r = u::upper((*i)[1].str());
+        if (std::find(tiles.begin(), tiles.end(), r) == tiles.end()) tiles.push_back(r);
+    }
+    all.push_back({"TOTA", tiles});
+    StrVec parts;
+    for (auto& [name, v] : all) if (!v.empty()) parts.push_back(name + " " + u::join(v, ", "));
+    return parts.empty() ? note : note + " " + u::join(parts, "; ");
 }
 
 // POTA: what the pota.app website itself sends
@@ -78,10 +108,10 @@ public:
         if (!sota_.empty()) info_row("Summit", sota_);
         if (!wwff_.empty()) info_row("WWFF", wwff_);
         lab("Note");
-        note_ = edit("");
-        SendMessageW(note_, EM_LIMITTEXT, 60, 0);
-        root.add(note_, r++, 1, S(300), edit_h(), EW, 1, 1, {0, S(3), 0, S(3)});
-        HWND nh = label("A short note, such as \"Good signal\" or \"QSY to 14.244\"", f_small);
+        note_ = edit(thanks_note(q, parks_));
+        SendMessageW(note_, EM_LIMITTEXT, NOTE_MOST, 0);
+        root.add(note_, r++, 1, S(440), edit_h(), EW, 1, 1, {0, S(3), 0, S(3)});
+        HWND nh = label("Change it as you like, for example \"QSY to 14.244\"", f_small);
         color(nh, RGB(0x66, 0x66, 0x66));
         root.add(nh, r++, 1, S(300), line_h(f_small), EW);
         lab("Send to");
@@ -106,7 +136,7 @@ public:
         node_ = combo(names, false, pick, [this]() { update(); });
         to->add(node_, 0, 2, edit_w(16) + S(18), edit_h(), W_);
         preview_ = label("", f_mono_small, SS_NOPREFIX);
-        root.add(preview_, r++, 0, S(500), line_h(f_mono_small) * 2 + S(4), EW, 2, 1, {0, S(8), 0, 0});
+        root.add(preview_, r++, 0, S(500), line_h(f_mono_small) * 6 + S(4), EW, 2, 1, {0, S(8), 0, 0});
         Str why = "SOTA and WWFF spots cannot be sent to those sites from here; use the DX cluster for them.";
         HWND sw = label(why, f_small);
         color(sw, RGB(0x66, 0x66, 0x66));
@@ -124,6 +154,7 @@ public:
         destroy_later();
         show();
         SetFocus(note_);
+        SendMessageW(note_, EM_SETSEL, 0, 0);                  // its beginning shows, and typing does not replace it
     }
 
 private:
@@ -238,4 +269,15 @@ void open_spot_dialog(App* app, const std::vector<long long>& ids) {
     auto q = app->log->get_qso(ids[0]);
     if (!q) return;
     new SpotDialog(app, *q);
+}
+// F3: the last contact. On a log shared with others it is the last one of this computer, once it has logged one.
+void spot_last_contact(App* app, long long mine) {
+    try {
+        const Str net = u::get(app->settings, "net_mode");
+        std::optional<Row> q;
+        if (mine && (net == "client" || net == "server")) q = app->log->get_qso(mine);
+        if (!q) q = app->log->conn.one("SELECT * FROM qso ORDER BY qso_date DESC, time_on DESC, id DESC LIMIT 1");
+        if (!q) { info(app, "There is no contact in the log to spot yet."); return; }
+        new SpotDialog(app, *q);
+    } catch (std::exception& e) { warn(app, Str("The last contact could not be read: ") + e.what()); }
 }

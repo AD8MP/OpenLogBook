@@ -896,13 +896,18 @@ For each cluster OpenLogBook keeps:
 **Test connection** logs in and out again and tells you whether it worked. Connecting shows your callsign to other users of that cluster.
 
 # Spotting a station
-A spot tells other operators that a station is on the air now. Right-click a contact in the log and choose **Spot this station**. It is most useful just after you worked the station.
+A spot tells other operators that a station is on the air now. It is most useful just after you worked the station.
+
+- **F3** in the main window spots the station you contacted last.
+- For another one, right-click it in the log and choose **Spot this station**.
+
+While **Voice Key** or the **CW Keyer** is open, F3 plays message 3. Use **Shift+F3** then. On a log shared over the network, F3 takes the last contact logged on this computer, once there is one.
 
 ## The Spot window
 @Frequency and mode | Taken from the contact. Correct them if the station has moved.
-@Note | A short message, up to 60 characters, such as "Good signal" or "QSY to 14.244".
+@Note | Filled in with the reports sent (S) and received (R) and a thank you: "S 59 / R 57, TNX 73". The POTA, SOTA, WWFF and Tiles on the Air (TOTA) references of the contact follow. You can change it, up to 200 characters.
 @POTA | Sends the spot to pota.app. Offered when the contact has their park in **Their POTA**. A note is required; no account is needed.
-@DX cluster | Sends the spot to the cluster you choose beside it, from your list in **Settings > Spotting** (see **DX spots > Your own DX clusters**). It does not have to be turned on. The line it will send is shown below. Most clusters show only about 30 characters, and some accept spots only from registered callsigns.
+@DX cluster | Sends the spot to the cluster you choose beside it, from your list in **Settings > Spotting** (see **DX spots > Your own DX clusters**). It does not have to be turned on. The line it will send is shown below. Most clusters show only about 30 characters, so the end of a long note is not seen there. Shorten it if a reference matters. Some accept spots only from registered callsigns.
 
 Spots go out under the callsign in **Settings > Spotting > Spot as**, or your station callsign if that is empty.
 
@@ -911,7 +916,7 @@ Press **Spot**. OpenLogBook asks once more before sending, as a last check. If t
 !warning | A spot is public and cannot be taken back.
 
 ## SOTA and WWFF
-These cannot be spotted directly from OpenLogBook. The SOTA site's rules require approval for programs that post to it, and WWFF spotting needs a key from its administrator. Spot these contacts on the DX cluster instead; you can type their reference in the note.
+These cannot be spotted directly from OpenLogBook. The SOTA site's rules require approval for programs that post to it, and WWFF spotting needs a key from its administrator. Spot these contacts on the DX cluster instead. The reference is at the end of the note. If there are several, some clusters do not show the last ones: shorten the note, or move the important one to the beginning.
 
 # WSJT-X and JTDX
 OpenLogBook can log the contacts you make in WSJT-X or JTDX, with the lookup details added.
@@ -1000,14 +1005,32 @@ The **Voice Key** button, next to **Rig Control**, opens a window with ten messa
 4. **Recording level:** press **Record** beside an empty message, speak normally and watch the meter. Move the slider until the needle mostly stays in the green part. It is the microphone's level in Windows, so other programs that use this microphone get it too.
 5. Try the first message at low power or into a dummy load, and watch the ALC meter of the radio. If it goes past its zone, move **Volume to Radio** to the left.
 ## Equalizer
-The seven sliders under **Volume to Speaker** change the tone of your voice. They work for both sound outputs: **To Radio** and **To Speaker**.
+The seven dials under **Volume to Speaker** change the tone of your voice. They work for both sound outputs: **To Radio** and **To Speaker**.
 
-- Each slider makes its part of the sound up to 12 dB stronger or weaker: 100, 200, 400 and 800 Hz, 1.5, 2.2 and 3.0 kHz. The low notes are on the left.
-- To set it, press **Listen** and move the sliders. You hear the change at once.
-- For a clearer voice, lower 100 and 200 Hz and raise 1.5 and 2.2 kHz a little. Small steps are usually enough.
+- Each dial makes its part of the sound up to 12 dB stronger or weaker: 100, 200, 400 and 800 Hz, 1.5, 2.2 and 3.0 kHz. The low notes are on the left.
+- To set it, press **Listen** and turn the dials: hold the left mouse button on one and move around it, or turn the mouse wheel while the pointer is over it. The arrow keys work too after a click on it. You hear the change at once.
+- For a clearer voice, lower 100 and 200 Hz and raise 1.5 and 2.2 kHz a little. Small steps are usually enough. The topic **Sounding good on the air** suggests settings.
 - It works for the ten messages, for **F11** and for VOX. While a message goes to the radio, a change counts from the next transmission. While you talk, it counts at once.
-- The loudness stays about the same whatever the sliders do. The recordings themselves are not changed.
-- **Flat** puts all sliders in the middle. Untick **Equalizer** to hear the sound without it; the sliders keep their places.
+- The loudness stays about the same whatever the dials do. The recordings themselves are not changed.
+- **Flat** puts all dials in the middle, at 0 dB. Untick **Equalizer** to hear the sound without it; the dials keep their places.
+## Compression
+The **Compression** dial, left of **Equalizer**, makes the soft parts of your voice louder and holds back the loudest. On SSB and AM, more of what you say then comes through noise. It goes from **Off** to 15 dB.
+
+- To turn it, hold the left mouse button on it and move around it, or turn the mouse wheel while the pointer is over it. The arrow keys work too after a click on it.
+- 6 to 10 dB suits most voices. More can help a weak signal, but sounds less natural and brings up the noise of the room.
+- It works for the ten messages, for **F11** and for VOX. The recordings themselves are not changed, so you can try it on old ones: press **Listen** and turn the dial. While a message goes to the radio, a change counts from the next transmission. While you talk, it counts at once.
+- The peaks of the sound stay about as high as without it, but the average power goes up. Watch the ALC meter and the temperature of the radio, above all on AM.
+- Do not compress twice: turn off the radio's own compressor, called **COMP** on an Icom. Never use compression for digital modes.
+## Presets
+The top of the **Microphone** menu sets the equalizer and the compression in one go. Nothing else changes.
+
+@SSB, every day | A clear voice for most contacts.
+@SSB, weak signal or contest | More punch: less bass, more consonants, more compression.
+@SSB, fuller sound | A more natural sound for strong signals.
+@User Defined > Set | Keeps the present equalizer and compression as your own preset. It asks before it replaces an older one.
+@User Defined > Recall | Brings your own preset back. It is grey until you have set one.
+
+A mark shows the preset that is set now. It goes away when you turn a dial. The topic **Sounding good on the air** lists the numbers.
 ## Recording
 1. Press **Record** beside a message and speak. Keep the needle of the meter in the green part. If the **PEAK** lamp lights, lower the **Recording level** and record again.
 2. Press **Stop**. After two minutes it stops by itself. If there is silence before or after your words, OpenLogBook asks whether to remove it. Untick an end that should stay, or choose **Keep all**.
@@ -1052,9 +1075,9 @@ While the Voice Key window is open, these keys work in every window of OpenLogBo
 @F11 | Talk through the computer's microphone while you hold it
 @F12 | Repeat on or off, also for the message that plays now
 @Esc | Stop
-@Shift with F1, F2, F5, F6 or F12 | What the key does without Voice Key, such as Shift+F1 for this guide
+@Shift with F1, F2, F3, F5, F6 or F12 | What the key does without Voice Key, such as Shift+F1 for this guide
 
-When you close the window, the F keys do their usual work again. Voice Key can stay open behind the main window or minimized.
+When you close the window, the F keys do their usual work again. Voice Key stays in front of the main window, and is minimized with it. You can also minimize it alone.
 ## The meter
 The needle shows the level of your voice while you record or talk and while VOX is on, and of the message while one plays. Otherwise it rests, and OpenLogBook does not use the microphone.
 
@@ -1074,6 +1097,99 @@ In any case it ends 10 minutes after you pressed **Play**.
 - **The connection to the radio breaks while sending:** OpenLogBook keeps trying to put the radio back to receive. If it says that the radio does not answer, stop it at the radio.
 ## With WSJT-X
 WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window closes, and the button is grey until you turn the link off.
+
+# Sounding good on the air
+How to set **Voice Key** so that other stations understand you easily: what to set, in which order, and why. The topic **Voice Key** explains the window itself.
+!note | The settings here are starting points. Every voice, microphone and radio is a little different, so trust your ears and the reports you get.
+
+## The controls, in the order to set them
+![voice|The upper part of the Voice Key window. The numbers show the order to set things in.]
+
+@1  Microphone and Recording level | How loud your voice comes in.
+@2  The meter | Shows whether that is right.
+@3  To Speaker and Volume to Speaker | Where you listen, and how loud. This never changes what goes to the radio.
+@4  Record and Listen | Record a message, then hear it as it will be sent.
+@5  Equalizer | The tone of your voice: less boom, clearer consonants.
+@6  Compression | Makes the soft parts louder.
+@7  To Radio and Volume to Radio | How loud it goes to the radio.
+
+Your voice goes through them like this: microphone, **Equalizer**, **Compression**, **Volume to Radio**, and last the transmit filter in the radio.
+## What part of your voice matters
+Speech is understood from a fairly small range, about **300 to 2,700 Hz**. Most radios send little outside it on SSB.
+
+@Below 300 Hz | Boom, hum and breath. It uses transmitter power and does not help anyone understand you.
+@300 to 1,500 Hz | The body of the voice, and most of its loudness.
+@1,500 to 2,700 Hz | The consonants, such as S, T and K. They matter most for being understood.
+
+The radio's **transmit filter** has the last word. On the IC-7300 it is called **TBW**, and as delivered it has three widths for SSB:
+
+@MID, 300 to 2,700 Hz | A good choice for every day.
+@NAR, 500 to 2,500 Hz | For weak signals and contests: the power goes where speech is easiest to understand.
+@WIDE, 100 to 2,900 Hz | A fuller sound for a strong signal.
+
+USB-D and LSB-D, which **Digital** uses, have a TBW setting of their own. For other radios, look in the manual under transmit bandwidth.
+## What compression does
+![squeeze|The same words without and with compression, drawn from Voice Key's own sound of a made-up voice. The soft words grow, the peaks do not.]
+
+Compression changes how **loud** the parts of your voice are. It does not change their pitch, and it does not fit your voice into the range of the radio: the equalizer and the radio's filter do that. Think of a hand on a volume knob that follows every word:
+
+1. Something loud comes: the volume goes down at once.
+2. Something soft follows: the volume comes back up, more slowly, so that it does not sound jumpy.
+3. The loud parts are held back now, so the whole voice can be made louder.
+4. A limiter catches the last sudden peaks, so nothing is cut off harshly.
+5. When you stop talking, very soft sound is hardly raised, so the noise of the room mostly stays down.
+
+A radio's power is limited by the highest peaks of the voice. Without compression only those reach full power, and soft sounds are lost in the noise. With it, the soft sounds are sent stronger while the peaks stay about the same.
+
+The equalizer comes before the compressor for a reason: boomy low notes would otherwise make it turn down the rest of your voice.
+## Step 1: Set the recording level
+![meter|The needle while recording. It should mostly stay in the green part.]
+
+1. Speak close to the microphone, about a hand's width away, in a quiet room. This does more for your sound than any setting.
+2. Press **Record** beside an empty message and speak as you do on the air.
+3. Move **Recording level** until the needle mostly stays in the green. The **PEAK** lamp must not light.
+4. Press **Stop**.
+## Step 2: Set the tone
+![tone|Suggested settings for everyday SSB. Straight up is 0 dB. The compression comes in step 3.]
+
+1. Turn **Compression** to **Off** for now.
+2. Press **Listen**. Use headphones if you can.
+3. Set the equalizer dials as in the picture, or choose **Microphone > SSB, every day**, which sets the compression too. To turn a dial, hold the left mouse button on it and move around it, or turn the mouse wheel over it.
+4. Untick and tick **Equalizer** to compare. The voice should become clearer, not sharp.
+
+- **Thin or high voice:** turn 200 Hz back toward 0 dB.
+- **Sharp or hissing:** lower 2.2 kHz.
+- **Still boomy:** lower 200 and 400 Hz a little more.
+## Step 3: Add compression
+1. Press **Listen** and turn **Compression** up slowly to 6 to 8 dB.
+2. Listen to the pauses. If the noise of the room comes up between words, turn it back a little.
+3. Turn off the radio's own compressor, called **COMP** on an Icom, so that your voice is not compressed twice.
+## Step 4: Set the level to the radio
+1. Put the radio on low power or into a dummy load, and choose your mode.
+2. Press **Play** and watch the radio's **ALC** meter.
+3. Move **Volume to Radio** until the ALC moves on the loudest words but stays in the lower half of its zone.
+4. Hold **F11** and speak, and check it again.
+!warning | With compression the radio sends more power on average. Let it cool between long transmissions, above all on AM.
+
+## Step 5: Ask, or listen to yourself
+- Ask a station that hears you well to compare compression **Off** and on. Ask whether you are easier to understand, not whether you are louder.
+- Or listen to yourself on a web receiver some distance away, preferably in headphones, so that F11 does not pick it up again.
+## Suggested settings
+The three for SSB are in the **Microphone** menu, with compression 7, 9 and 5 dB. When you have found your own best settings, keep them with **Microphone > User Defined > Set**. The equalizer numbers are in dB, from 100 Hz on the left to 3.0 kHz on the right.
+
+@SSB, every day | Equalizer -12, -6, -2, 0, +3, +4, 0. Compression 6 to 8 dB. Filter 300 to 2,700 Hz.
+@SSB, weak signal or contest | Equalizer -12, -12, -4, 0, +4, +6, 0. Compression 8 to 10 dB. Filter 500 to 2,500 Hz.
+@SSB, fuller sound | Equalizer -3, 0, -2, 0, +2, +2, +1. Compression 4 to 6 dB. Filter 100 to 2,900 Hz.
+@AM | As for the fuller sound, with compression 4 to 6 dB. Keep the modulation below 100%.
+@FM | **Flat**, and compression Off to 4 dB. Most FM radios limit the voice themselves.
+@Digital modes | FT8 and the like need clean sound: **COMP** must be off in the radio. Voice Key does not touch the sound of WSJT-X.
+
+## If it does not sound right
+@Muffled or boomy | Lower 100, 200 and 400 Hz. Move back from the microphone a little.
+@Thin or sharp | Raise 200 Hz, lower 2.2 kHz.
+@Noise between words | Less compression, and speak closer to the microphone.
+@Harsh or distorted | Look at the **PEAK** lamp, then at the ALC. Lower **Recording level** or **Volume to Radio**, and make sure COMP is off in the radio.
+@Weak, though the needle moves well | Raise **Volume to Radio** until the ALC just moves.
 
 # CW Keyer
 The **CW Keyer** button, next to **Voice Key**, sends ten messages and typed text in Morse code. It works with Icom, Kenwood and Elecraft radios and through rigctld. With other radios you can still practice.
@@ -1429,9 +1545,10 @@ In Voice Key, check **To Radio** and **Volume to Radio**. On an Icom, the radio'
 @Click Time On / Off | Set it to the time now
 @F1 | This guide
 @F2 | Go to the Callsign box
+@F3 | Spot the station you contacted last
 @F5 | Look up the callsign
 @F6 | Map the current station
-@With Voice Key or the CW Keyer open | F1 to F12 belong to it. Use Shift+F1, Shift+F2, Shift+F5, Shift+F6 and Shift+F12 for the above
+@With Voice Key or the CW Keyer open | F1 to F12 belong to it. Use Shift+F1, Shift+F2, Shift+F3, Shift+F5, Shift+F6 and Shift+F12 for the above
 @Double-click in log | Edit the contact
 @Delete in log | Delete the highlighted contacts
 @Right-click in log | More choices

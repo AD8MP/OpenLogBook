@@ -307,6 +307,7 @@ private:
     double data_retry_at_ = 0;
     void show_data_status();
     void map_current();
+    long long last_logged_ = 0;   // the last contact logged on this computer since the start
     void map_log(const Str& which, bool paths = false);
     void on_exit();
 
@@ -366,6 +367,7 @@ void open_sota_export(App* app);
 void open_stats(App* app);
 void open_qsl_card(App* app, std::vector<long long> ids);   // qsl.cpp
 void open_spot_dialog(App* app, const std::vector<long long>& ids);   // spotpost.cpp
+void spot_last_contact(App* app, long long mine);
 void open_guide(const Str& topic = "");                    // guide.cpp; at a topic, by its title
 void open_grid_update(App* app);
 void fit_window(ui::Window* w);     // grow it (never shrink) so that everything in its root grid fits, then centre it on its owner
