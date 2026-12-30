@@ -12,10 +12,12 @@ struct Period { double start, hours; };        // from Saturday 0000Z; Sunday 14
 struct Group { Str name; StrVec modes; int points; };                       // modes that count as one, and points per contact
 struct PlaceName { Str code, name; };
 
+// group and bands empty: those of the rules
 struct Meeting { const char* key; const char* name; int month, week; const char* id; Group group; StrVec bands; };   // one of several events a year
 
 struct Contact {                               // one that counts, for the functions below
     Str call, qth, mine, band, group, mode, country;
+    Str cls;                                   // the class they send, where there is one
     char kind = 0;                             // of qth: C county, S state, P province, R other, D DX, G grid square
     int64_t when = 0;
 };
@@ -36,7 +38,7 @@ struct QsoPartyRules {
     Str unit = "county", units = "counties";
     int month = 1, week = 1;   // the Saturday of the week-th weekend; -1 the last Saturday, -2 the last full weekend
     std::vector<Period> periods;
-    int days = 7;           // logs are due so many days after the end
+    int days = 7;           // logs are due so many days after the end; 0: no logs are sent in
     bool due_hour = false;  // at the hour of the end (otherwise only the day is shown)
     StrVec bands;
     StrVec modes;           // offered in the Mode box
@@ -81,6 +83,12 @@ struct QsoPartyRules {
     std::function<Str(const Str& call)> from_call;   // the place, where the callsign tells it for certain; otherwise ""
     Str qth_text;                              // what QTH is, for the messages
     std::map<int, int> dates;                  // year -> 1227: no fixed weekend, only the dates announced (periods count from 0000Z)
+    int weekday = 6;                           // the day month and week are about: Saturday; 1 is Monday
+    StrVec classes;                            // a class in the exchange, after the report: I, C, S. Yours is the first letter of the category
+    std::function<int(const Str& key)> weight; // a multiplier of mults(), such as "School:W1AW", counts so many times
+    int weekly = 0;                            // the date of one session, 20240105: again every 7 days, each with its own log (periods from 0000Z)
+    bool prefix_sent = false;                  // stations outside send the prefix of their country; kept as DX, shown and written as the prefix
+    Str special;                               // what the multipliers of mults() are, for Score details
     bool never_first = false;                  // not on the 1st of the month: a week later
     std::map<Str, Str> also;                   // other ways a place is sent: PEI is PE
     std::function<StrVec(const Str& place)> sections;   // the ARRL/RAC sections of a place, for LOCATION

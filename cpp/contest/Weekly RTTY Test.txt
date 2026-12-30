@@ -1,0 +1,47 @@
+# Weekly RTTY Test (WRT)
+Choose **Contest > Weekly RTTY Test** for a logging window made for WRT, a half-hour RTTY contest held every week. It works for stations in the US and Canada and for those outside. Each week has its own log, separate from your main log.
+
+@When | Every **Friday 0145Z to 0215Z**. In the US that is Thursday evening: 8:45 PM to 9:15 PM Eastern in winter, 9:45 PM to 10:15 PM in summer.
+@Bands | 80, 40, 20, 15 and 10 m, on RTTY only.
+@Who | Everyone works everyone.
+
+Look for activity at 3.585 to 3.590, 7.083 to 7.090, 14.083 to 14.090, 21.083 to 21.090 and 28.083 to 28.090 MHz.
+
+This help is a summary in our own words of the rules at radiosport.world/wrt.html. The organizers' rules decide.
+
+OpenLogBook logs the contacts. It does not send or decode RTTY: use your radio's own RTTY keyer and decoder, or an RTTY program.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Session | The next one is chosen for you, and stays for two days after it so that you can report your score. Choose an earlier date to look at its log.
+@Callsign used | The call you use for the event.
+@Your QTH | Your state or province, or DX.
+@Your name | The name you send.
+@Power | Low is up to 100 W and QRP up to 5 W.
+
+You send your name and state or province, for example "DAVE OH". Stations in other countries send their name and the prefix of their country. There is no signal report.
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the QTH box, then Tab to Name.
+2. QTH is their state or province. For other countries **DX** is filled in from the callsign; the list and the log file show the prefix, such as DL.
+3. Band and frequency follow your radio, through the main window. Change them if needed.
+4. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once on each band. The bar says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- A station worked before in the session has its QTH and name filled in.
+- Contacts outside the half hour are **practice**: they are kept but not scored or exported.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this session's log.
+
+## Score
+One point for each contact, times the multipliers. **Every different callsign is a multiplier, once in the session.** The same station on a second band brings only the point.
+
+The map and the checklist show the states and provinces worked. They do not count for the score.
+
+## After the event
+Report your score at **3830scores.com**; no log is sent in. **File > Score details** shows what the form asks for, with the contacts on each band.
+
+@File > Export Cabrillo | Writes CALLSIGN.log with the contest name WRT, if you want one.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the session's contacts to your main log, skipping any already there.
+
+The organizers also have live scores at Hamscore.com. OpenLogBook does not send contacts there.

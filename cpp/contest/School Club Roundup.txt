@@ -1,0 +1,53 @@
+# School Club Roundup
+Choose **Contest > School Club Roundup** for a logging window made for the ARRL School Club Roundup (SCR), held in February and October. School stations are the ones to look for, but everyone may take part. Each event has its own log, separate from your main log.
+
+@February | **February 8 to 12, 2027** (the second full school week)
+@October | **October 18 to 22, 2027** (the third full school week)
+@Hours | From 1300Z Monday to 2359Z Friday.
+@Bands | All except 60, 30, 17 and 12 m.
+@Modes | Phone, CW and digital modes that can send the whole exchange. FT8 and FT4 cannot.
+
+This help is a summary in our own words of the rules at arrl.org/school-club-roundup. The sponsor's rules decide.
+
+## Before the event
+Choose **File > Event settings** in the window:
+@Event | February or October. The next one is chosen for you until you pick another.
+@Callsign used | One callsign for the whole event.
+@Your QTH | Your state or province, or DX. Puerto Rico and the other US territories are DX here; Alaska and Hawaii are states.
+@Category | This is your class. **Individual** sends I, a **club** or group sends C, and a **school** sends S.
+
+You send a report, your class and your state or province, for example "59 I OH".
+
+## Logging
+1. Type the callsign. Press **Space** to jump to the Class box.
+2. Type **I**, **C** or **S** for the class they send, then Tab.
+3. QTH is their state or province. **DX** is filled in from the callsign.
+4. Band, frequency and mode follow your radio, through the main window. Change them if needed.
+5. Press **Enter** to log. **Esc** clears the box; with nothing typed, Esc closes the window.
+
+- A station counts once on each band with phone, once with CW and once with digital. The bar says whether it is new, where it was worked, or **DUPE** in red. A dupe cannot be logged.
+- A station worked before has its class and QTH filled in.
+- A station in the District of Columbia is logged as **MD**: the contest counts the 50 states only.
+- Use one transmitter at a time. Repeaters and 146.52 MHz are not allowed; satellites are.
+- Contacts outside the event period are **practice**: they are kept but not scored or exported.
+- **Edit** has edit, delete and **Undo** (Ctrl+Z) for this event's log.
+
+## Score
+Phone contacts count **1 point**, CW and digital contacts **2 points**. The points are multiplied by the sum of:
+- 1 for each state, Canadian province or territory and DXCC country
+- 2 for each **club** station
+- 5 for each **school** station
+
+Each counts once in the event, not again on other bands or modes.
+
+**Operating time:** at most 6 hours in any 24 hours, and 24 hours in all. Breaks of 10 minutes or more are not counted. **File > Score details** shows your time and warns when it is too much. Contacts after the 24 hours show **late 0** in the list and bring no points.
+
+The map and the checklist show the states and provinces still needed. The line below the map also counts the DX countries.
+
+## After the event
+@File > Score details | The numbers the score form asks for.
+@File > Export Cabrillo | Writes CALLSIGN.log in the SCR format, with the contest name ARRL-SCR.
+@File > Export ADIF | Writes CALLSIGN.adi.
+@File > Copy to main log | Adds the event contacts to your main log, skipping any already there.
+
+Enter the score and the log on the School Club Roundup page at contests.arrl.org **within 15 days**: by February 27 and November 6, 2027. The window shows the date.

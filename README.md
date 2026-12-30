@@ -20,7 +20,7 @@ Press **F1** for the User's Guide.
 2. `tar -xzf OpenLogBook-Linux.tar.gz`, then run `./openlogbook.sh` in the new folder. See `README.txt` there for radios and the applications menu.
 
 ## Contests
-Winter Field Day, ARRL Field Day, ARRL RTTY Roundup Contest, RAC Winter Contest, North American QSO Party and 43 state QSO parties are on their own page, [Contest modules](https://github.com/AD8MP/OpenLogBook/releases/tag/contest-modules), one zip each or all the QSO parties in one zip. Copy the .dll files to a folder named `contest` beside `openlogbook.exe`, then use the **Contest** menu.
+Winter Field Day, ARRL Field Day, ARRL RTTY Roundup Contest, RAC Winter Contest, North American QSO Party, Weekly RTTY Test, School Club Roundup and 43 state QSO parties are on their own page, [Contest modules](https://github.com/AD8MP/OpenLogBook/releases/tag/contest-modules), one zip each or all the QSO parties in one zip. Copy the .dll files to a folder named `contest` beside `openlogbook.exe`, then use the **Contest** menu.
 
 ## Updating
 Close OpenLogBook and run the new installer, or replace the program files with the new ones. Your log and settings are in the `data` folder and are not touched.

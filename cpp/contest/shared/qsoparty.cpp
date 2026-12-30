@@ -157,6 +157,7 @@ void set_place(Row& q, const Str& code) {
     if (p->kind == 'G') { if (!u::starts(u::upper(u::get(q, "gridsquare")), code)) q["gridsquare"] = code; return; }
     if (p->kind == 'S' && !K.states.empty()) return;   // sections
     Str st = p->kind == 'C' ? p->state : p->code == "NF" || p->code == "LB" ? Str("NL") : code, was = u::upper(u::get(q, "state")), cn = u::get(q, "cnty");
+    if (K.regions && was == "DC" && st == "MD" && !place("DC")) return;   // counts as Maryland
     bool same = was == st && (p->kind != 'C' || K.regions || cn.empty() || county_code(was, cn) == code);
     if (!same) for (auto k : {"qth", "gridsquare", "cnty", "lat", "lon"}) q[k] = "";
     q["state"] = st;
@@ -212,7 +213,7 @@ Event event_at(int year, int month, int week) {   // start 0: that year's date i
     std::vector<int64_t> sat;
     for (int d = 1; d <= days; d++) {
         int64_t t = epoch(year, month, d, 0, 0, 0);
-        if ((t / 86400 + 4) % 7 == 6 && (week != -2 || d < days)) sat.push_back(t);   // Saturday (1970-01-01 was a Thursday)
+        if ((t / 86400 + 4) % 7 == K.weekday && (week != -2 || d < days)) sat.push_back(t);   // Saturday or the weekday of the rules (1970-01-01 was a Thursday)
     }
     int64_t s = week > 0 ? sat[week - 1] : sat.back();
     if (K.never_first && s == epoch(year, month, 1, 0, 0, 0)) s += 7 * 86400;
@@ -226,7 +227,25 @@ Event event_at(int year, int month, int week) {   // start 0: that year's date i
     e.end = e.on.back().second;
     return e;
 }
-Event event_for(int year) { return event_at(year, K.month, K.week); }
+int64_t day_of(int date) { return epoch(date / 10000, date / 100 % 100, date % 100, 0, 0, 0); }   // 20270101
+int date_of(int64_t t) { u::DT d = u::from_epoch(t); return d.year * 10000 + d.mon * 100 + d.day; }
+Str dashed(int date) { return u::fmt("%04d-%02d-%02d", date / 10000, date / 100 % 100, date % 100); }
+int g_session = 0;   // weekly contests: another session than the current one, chosen in Event settings; not kept
+Event session_at(int date) {   // its date takes the place of the year
+    Event e;
+    e.year = date;
+    for (auto& p : K.periods) e.on.push_back({day_of(date) + (int64_t)(p.start * 3600), day_of(date) + (int64_t)((p.start + p.hours) * 3600) - 1});
+    e.start = e.on.front().first;
+    e.end = e.on.back().second;
+    return e;
+}
+int next_session(int64_t after) {   // the first that ends after this time
+    const int64_t first = day_of(K.weekly), week = 7 * 86400;
+    int64_t t = first + std::max((int64_t)0, (after - first) / week - 1) * week;
+    while (session_at(date_of(t)).end < after) t += week;
+    return date_of(t);
+}
+Event event_for(int year) { if (K.weekly) return session_at(year); return event_at(year, K.month, K.week); }
 Str due(const Event& e) {
     u::DT d = u::from_epoch(e.end + (K.due_hour ? 1 : 0) + (int64_t)K.days * 86400);
     Str t = u::fmt("%s %d", MONTHS[d.mon], d.day);
@@ -234,6 +253,7 @@ Str due(const Event& e) {
 }
 int default_year() {   // this year's event until its logs are in, then next year's
     int64_t now = u::to_epoch(u::utc_now());
+    if (K.weekly) return next_session(now - 2 * 86400);   // stays for two days, to report the score
     int y = u::utc_now().year;
     if (!K.dates.empty()) {   // only the years announced
         for (auto& [year, day] : K.dates) if (now <= event_for(year).end + (int64_t)(K.days + 7) * 86400) return year;
@@ -247,8 +267,9 @@ void use_meeting(int i) {
     const Meeting& m = K.meetings[i];
     static const Str log = K.log;
     g_meeting = i;
-    K.month = m.month; K.week = m.week; K.id = m.id; K.bands = m.bands; K.groups = {m.group};
-    K.modes = {m.group.modes[0]};
+    K.month = m.month; K.week = m.week; K.id = m.id;
+    if (!m.bands.empty()) K.bands = m.bands;
+    if (!m.group.modes.empty()) { K.groups = {m.group}; K.modes = {m.group.modes[0]}; }
     K.log = log + "-" + m.key;
 }
 Str meeting_id(int year, int i) { return std::to_string(year) + " " + K.meetings[i].key; }
@@ -276,7 +297,7 @@ void choose_meeting() {
     }
     use_meeting(g_meeting);
 }
-Str event_title(int year) { return K.title + " " + std::to_string(year) + (K.meetings.empty() ? Str() : Str(" ") + K.meetings[g_meeting].name); }
+Str event_title(int year) { if (K.weekly) return K.title + " " + dashed(year); return K.title + " " + std::to_string(year) + (K.meetings.empty() ? Str() : Str(" ") + K.meetings[g_meeting].name); }
 int64_t qso_time(const Row& q) {
     Str d = u::get(q, "qso_date"), t = u::get(q, "time_on") + "000000";
     if (d.size() != 8) return 0;
@@ -285,7 +306,7 @@ int64_t qso_time(const Row& q) {
 }
 
 Str cab_freq(const Row& q) {   // kHz; above 30 MHz the band
-    static const std::map<Str, Str> vhf = {{"6m", "50"}, {"2m", "144"}, {"1.25m", "222"}, {"70cm", "432"}};
+    static const std::map<Str, Str> vhf = {{"6m", "50"}, {"2m", "144"}, {"1.25m", "222"}, {"70cm", "432"}, {"33cm", "902"}, {"23cm", "1.2G"}};
     auto v = vhf.find(u::get(q, "band"));
     if (v != vhf.end() && !K.vhf_khz) return v->second;
     auto f = u::to_double(u::get(q, "freq"));
@@ -590,6 +611,8 @@ bool good_qth(const Str& q) {   // one place, or several counties of a county li
     for (auto& x : v) if (!workable(x) || (v.size() > 1 && !is_county(x))) return false;
     return true;
 }
+Str prefix_of(const Str& call) { Str p = u::upper(u::get(host::country(call), "prefix")); p = p.substr(0, p.find('/')); return p.empty() ? Str("DX") : p; }
+Str shown_qth(const Row& q) { const Str at = qth_of(q); return K.prefix_sent && at == "DX" ? prefix_of(u::upper(u::get(q, "call"))) : at; }
 Str country_of(const Row& q) {   // for contacts with DX
     Str c = u::get(q, "country");
     if (c.empty()) c = u::get(host::country(u::upper(u::get(q, "call"))), "country");
@@ -601,7 +624,7 @@ Str as_listed(const Str& call, const Str& typed) {
     StrVec v = parts_of(u::upper(u::trim(typed)));
     if (K.regions && v.size() == 1 && call.size() >= 3) {
         const Str at = K.from_call ? K.from_call(call) : Str();   // HI from HI8A is not Hawaii
-        if (auto a = K.also.find(v[0]); a != K.also.end() && !place(v[0])) return is_county(at) ? at : a->second;
+        if (auto a = K.also.find(v[0]); a != K.also.end() && (!place(v[0]) || (K.regions && !workable(v[0])))) return is_county(at) ? at : a->second;
         if (!at.empty() && (v[0] == as_sent(at) || v[0] == u::upper(u::get(host::country(call), "prefix")))) return at;
         if (K.nr_outside && place(v[0]) && place(v[0])->kind == 'S') return "DX";
     }
@@ -631,6 +654,7 @@ struct Score {
     std::map<char, int> kinds;            // multipliers by kind; X: anything else
     int practice = 0, mults = 0, late = 0;   // late: after the operating time
     double pts = 0, factor = 1, bonus = 0;
+    std::map<Str, int> weighted;          // "School" -> how many
     Extras more, bonuses;                 // extra multipliers and bonus points
     long long claimed = 0;
     int all() const { int n = 0; for (auto& x : qsos) n += x.second; return n; }
@@ -660,6 +684,7 @@ Str mult_name(const Str& key) {   // "MACO|CW" -> "Macomb on CW"
     size_t bar = key.find('|');
     Str code = key.substr(0, bar);
     auto* p = place(code);
+    if (K.weight && K.weight(key) != 1) return u::lower(code.substr(0, code.find(':'))) + " " + code.substr(code.find(':') + 1) + " (x" + std::to_string(K.weight(key)) + ")";
     Str n = p ? p->name : code.substr(code.find(':') == Str::npos ? 0 : code.find(':') + 1);
     return bar == Str::npos || bar + 1 == key.size() ? n : n + " on " + key.substr(bar + 1);
 }
@@ -673,6 +698,7 @@ Contact contact_of(const Row& q) {
     c.group = mode_group(c.mode);
     if (auto* p = place(c.qth)) c.kind = p->kind;
     if (c.kind == 'D') c.country = country_of(q);
+    c.cls = u::upper(u::get(q, "class"));
     c.when = qso_time(q);
     return c;
 }
@@ -721,15 +747,17 @@ Tally tally(const std::vector<Row>& rows, const Event& ev) {
             }
             t.have.insert(key);
             t.mult[id] = "new";
-            t.s.mults++;
-            here.second++;
+            const int w = K.weight ? K.weight(k) : 1;
+            t.s.mults += w;
+            here.second += w;
+            if (w != 1) { t.s.weighted[k.substr(0, k.find(':'))]++; continue; }
             if (per_what(st.inside) == 'M') t.s.per[c.group]++;
             auto* pl = place(k.substr(0, k.find('|')));
             t.s.kinds[pl ? pl->kind : u::starts(k, "country:") ? 'D' : 'X']++;
         }
         good.push_back(std::move(c));
     }
-    if (K.note) t.note = K.note(good);   // or the one of the limit
+    if (K.note) t.note += K.note(good);   // after the one of the limit
     if (K.more_mults) K.more_mults(good, st, t.s.more);
     for (auto& x : t.s.more) { t.s.mults += (int)x.points; part[Str()].second += (int)x.points; }
     if (K.bonus) K.bonus(good, st, t.s.bonuses);
@@ -778,6 +806,15 @@ public:
                 for (int m = 0; m < (int)K.meetings.size(); m++) { v.push_back(meeting_text(i, m)); events_.push_back({i, m}); }
             year_ = combo(v, false, meeting_text(g_meeting_year, g_meeting));
             row("Event", year_, S(300), "each event has its own log");
+        } else if (K.weekly) {
+            const int now = g_session ? g_session : y;
+            StrVec v;
+            for (int i = 4; i > -30; i--) {
+                const int64_t t = day_of(y) + (int64_t)i * 7 * 86400;
+                if (t >= day_of(K.weekly)) v.push_back(dashed(date_of(t)));
+            }
+            year_ = combo(v, false, dashed(now));
+            row("Session (UTC date)", year_, edit_w(11) + S(18), "each week has its own log; the next one is chosen for you");
         } else {
             StrVec v = {std::to_string(y - 1), std::to_string(y), std::to_string(y + 1)};
             if (!K.dates.empty()) { v.clear(); for (auto& d : K.dates) v.push_back(std::to_string(d.first)); }
@@ -888,6 +925,11 @@ private:
                     {"op_initials", ini}};
         if (name_) v[K.key("name")] = u::upper(u::trim(text(name_)));
         if (sect_) v[K.key("sect")] = sect;
+        if (K.weekly) {
+            v.erase(K.key("year"));
+            const int is = (int)u::to_int(u::replace_all(combo_text(year_), "-", "")).value_or(0);
+            g_session = is == default_year() ? 0 : is;
+        }
         if (!events_.empty()) {
             int i = (int)SendMessageW(year_, CB_GETCURSEL, 0, 0);
             if (i < 0) i = 0;
@@ -933,6 +975,10 @@ public:
         row("Time (UTC)", time_, edit_w(7));
         call_ = edit(u::get(q_, "call"), ES_UPPERCASE);
         row("Callsign", call_, edit_w(12));
+        if (!K.classes.empty()) {
+            cls_ = combo(K.classes, false, u::get(q_, "class"));
+            row("Class", cls_, edit_w(4) + S(18));
+        }
         qth_ = combo(workable_codes(), true, qth_of(q_));
         row("Their QTH", qth_, edit_w(6) + S(18));
         if (moving()) {
@@ -996,7 +1042,7 @@ private:
     long long id_ = 0;
     std::function<Str(long long, const Row&)> dupe_;
     std::function<void()> saved_;
-    HWND date_, time_, call_, qth_, mine_ = nullptr, tx_ = nullptr, band_, freq_, mode_, rsts_ = nullptr, rstr_ = nullptr, nrs_ = nullptr, nrr_ = nullptr, name_ = nullptr, pwr_, op_, notes_;
+    HWND date_, time_, call_, qth_, mine_ = nullptr, tx_ = nullptr, cls_ = nullptr, band_, freq_, mode_, rsts_ = nullptr, rstr_ = nullptr, nrs_ = nullptr, nrr_ = nullptr, name_ = nullptr, pwr_, op_, notes_;
     void save() {
         Str d = parse_date(text(date_)), t = parse_time(text(time_));
         Str call = u::upper(u::trim(text(call_))), qth = as_listed(call, combo_text(qth_));
@@ -1013,6 +1059,7 @@ private:
                  {"notes", u::trim(text(notes_))}};
         if (rsts_) { v["rst_sent"] = u::trim(text(rsts_)); v["rst_rcvd"] = u::trim(text(rstr_)); }
         if (tx_) v["my_rig"] = TX + combo_text(tx_);
+        if (cls_) v["class"] = combo_text(cls_);
         if (nrs_) v["stx"] = u::trim(text(nrs_));
         if (nrr_) v["srx"] = gives_number(qth) ? u::trim(text(nrr_)) : Str();
         if (name_) v["name"] = u::trim(text(name_));
@@ -1040,7 +1087,7 @@ private:
 // ---------------------------------------------------------------- the logging window
 class PartyWindow;
 PartyWindow* g_window = nullptr;   // while open
-void open_window();
+void open_window(bool again = false);   // again: the same session
 class PartyWindow : public Window {
 public:
     PartyWindow() {
@@ -1069,6 +1116,11 @@ public:
         };
         call_ = edit("", ES_UPPERCASE, f_call);
         field("Callsign", call_, edit_w(10) + S(20));
+        if (!K.classes.empty()) {
+            cls_ = combo(K.classes, false, "", [this]() { check_dupe(); });
+            SendMessageW(cls_, CB_SETCURSEL, (WPARAM)-1, 0);
+            field("Class", cls_, edit_w(3) + S(18));
+        }
         codes_ = workable_codes();
         qth_ = combo(codes_, true);
         const int code_w = edit_w(K.line_max > 1 ? 9 : 6) + S(18);
@@ -1139,6 +1191,7 @@ public:
         {
             StrVec t = {"Date", "UTC", "Call", "QTH", "Band", "Mode", "Freq"};
             std::vector<int> w = {84, 48, 96, 56, 54, 52, 74};
+            if (cls_) { t.insert(t.begin() + 3, "Class"); w.insert(w.begin() + 3, 50); }
             auto col = [&](const char* n, int px) { t.push_back(n); w.push_back(px); };
             if (K.rst) { col("Sent", 44); col("Rcvd", 44); }
             if (sends_number()) col("Nr sent", 56);
@@ -1311,6 +1364,7 @@ private:
     HMENU ops_menu_ = nullptr;
     bool small_ = false;
     StrVec ops_list_;
+    Str cls_for_;                        // the class was filled in for this callsign
     Str auto_call_, auto_qth_;           // the exchange filled in from this log, and for whom
     bool call_red_ = false;              // the Callsign box is red: a dupe, or possibly one
     HWND found_lbl_ = nullptr, map_band_ = nullptr, map_op_ = nullptr, map_mode_ = nullptr, here_ = nullptr, detail_ = nullptr, worked_lbl_ = nullptr;
@@ -1323,7 +1377,7 @@ private:
     Str found_call_;
     int lk_seq_ = 0;
     HWND head_, call_, qth_, band_, freq_, mode_, pwr_, op_, notes_, info_, log_btn_, score_;
-    HWND rsts_ = nullptr, rstr_ = nullptr, nrs_ = nullptr, nrr_ = nullptr, name_ = nullptr, tx_ = nullptr;   // those the exchange has
+    HWND rsts_ = nullptr, rstr_ = nullptr, nrs_ = nullptr, nrr_ = nullptr, name_ = nullptr, tx_ = nullptr, cls_ = nullptr;   // those the exchange has
     std::set<Str> have_;                 // the multipliers so far
     Tally tally_;
     Str main_freq_, main_mode_;
@@ -1332,7 +1386,7 @@ private:
     void reopen() {   // the layout is made when the window opens
         really_close_ = true;
         close();
-        ui::post([]() { open_window(); });
+        ui::post([]() { open_window(true); });
     }
     void settings_saved() {
         const bool other = g_next >= 0 && g_next != g_meeting;
@@ -1345,6 +1399,7 @@ private:
         const Settings& s = host::settings;
         int y = (int)u::to_int(u::get(s, K.key("year"), std::to_string(default_year()))).value_or(default_year());
         if (!K.meetings.empty()) y = g_meeting_year;
+        if (K.weekly) y = g_session ? g_session : default_year();
         if (!K.dates.empty() && !K.dates.count(y)) y = default_year();
         ev_ = event_for(y);
         if (!u::env("HAMLOG_WFD_TEST").empty()) {   // testing only: pretend the event is on now
@@ -1367,6 +1422,7 @@ private:
     }
     void tick() {
         int64_t now = u::to_epoch(u::utc_now());
+        if (K.weekly && !g_session && default_year() != ev_.year) { open_log(); return; }   // left open until the next week
         Str when;
         auto span = [](int64_t s) {
             int64_t m = s / 60;
@@ -1380,7 +1436,7 @@ private:
                 break;
             }
         }
-        else when = "over - logs are due by " + due(ev_);
+        else when = K.days ? "over - logs are due by " + due(ev_) : Str("over - ") + (char)tolower(K.send[0]) + K.send.substr(1);
         set_text(head_, my_call() + "   sends  " + exchange(combo_text(mode_), nrs_ ? u::trim(text(nrs_)) : Str(), my_loc(), " ") + "      " + ev_.when() + "      " + when);
         follow_main(false);
     }
@@ -1388,9 +1444,10 @@ private:
     Str exchange(const Str& mode, const Str& nr, const Str& loc, const Str& gap) {
         StrVec v;
         if (K.rst) v.push_back(default_rst(mode));
+        if (!K.classes.empty()) v.push_back(Str(category().key).substr(0, 1));
         if (sends_number()) v.push_back(nr.empty() ? "nr" : nr);
         if (K.name) v.push_back(my_name());
-        if (K.regions) { if (inside_state()) v.push_back(as_sent(loc)); }   // outside: the number or the name alone
+        if (K.regions) { if (inside_state()) v.push_back(as_sent(loc)); else if (K.prefix_sent) v.push_back(prefix_of(my_call())); }   // outside: the number or the name alone
         else v.push_back(has(K.grid_modes, u::upper(mode)) ? u::upper(u::get(host::settings, "my_gridsquare")).substr(0, 4) : loc);
         return u::join(v, gap);
     }
@@ -1464,13 +1521,16 @@ private:
         SetFocus(to);
     }
     void call_changed() {
-        hop(call_, qth_);
+        hop(call_, cls_ ? cls_ : qth_);
         Str call = u::upper(u::trim(text(call_)));
         // an exchange filled in for another callsign goes away with it, unless it was changed by hand
         if (!auto_call_.empty() && call != auto_call_) {
             if (combo_text(qth_) == auto_qth_) set_text(qth_, "");
             auto_call_.clear();
         }
+        if (cls_ && call.size() >= 3)   // the class goes with the station
+            for (auto& q : rows_) if (u::upper(u::get(q, "call")) == call) { set_combo(cls_, u::get(q, "class")); cls_for_ = call; break; }
+        if (cls_ && !cls_for_.empty() && call != cls_for_) { SendMessageW(cls_, CB_SETCURSEL, (WPARAM)-1, 0); cls_for_.clear(); }
         // worked before (another band or mode): the same county all day, unless the station is on the move
         if (call.size() >= 3 && u::trim(combo_text(qth_)).empty()) {
             Str at = usual_qth(call);
@@ -1612,6 +1672,7 @@ private:
                 c.mine = parts_of(my_loc()).empty() ? Str() : parts_of(my_loc())[0];
                 c.kind = place(x)->kind;
                 if (c.kind == 'D') c.country = country_of({{"call", call}});
+                if (cls_) c.cls = combo_text(cls_);
                 c.when = u::to_epoch(u::utc_now());
                 const Str label = part_of(c, st);
                 for (auto& k : mult_keys(c, st)) {
@@ -1635,6 +1696,7 @@ private:
         found_call_.clear();
         set_text(found_lbl_, "");
         set_text(qth_, "");
+        if (cls_) SendMessageW(cls_, CB_SETCURSEL, (WPARAM)-1, 0);
         mode_picked();
         SetFocus(call_);
     }
@@ -1651,6 +1713,7 @@ private:
             return fail(prob, h);
         }
         if (my_loc().empty()) return fail("Choose where you are first: File > Event settings.", call_);
+        if (cls_ && combo_text(cls_).empty()) return fail("Choose the class they send: " + u::join(K.classes, ", ") + ".", cls_);
         if (nrr_ && gives_number(qth) && u::trim(text(nrr_)).empty()) return fail("Enter the number they send.", nrr_);
         if (name_ && u::trim(text(name_)).empty()) return fail("Enter the name they send.", name_);
         refresh();   // another computer may have just logged it
@@ -1667,6 +1730,7 @@ private:
         q["submode"] = mp.submode;
         if (rsts_) { q["rst_sent"] = u::trim(text(rsts_)); q["rst_rcvd"] = u::trim(text(rstr_)); }
         if (tx_) q["my_rig"] = TX + combo_text(tx_);
+        if (cls_) q["class"] = combo_text(cls_);
         if (nrs_) q["stx"] = u::trim(text(nrs_));
         if (nrr_ && gives_number(qth)) q["srx"] = u::trim(text(nrr_));
         q["tx_pwr"] = u::trim(text(pwr_));
@@ -1726,7 +1790,8 @@ private:
         for (auto& q : rows_) {
             long long id = u::to_int(u::get(q, "id")).value_or(0);
             ids.push_back(id);
-            StrVec r = {fmt_date(u::get(q, "qso_date")), fmt_time(u::get(q, "time_on")), u::get(q, "call"), qth_of(q), u::get(q, "band"), mode_of(q), u::get(q, "freq")};
+            StrVec r = {fmt_date(u::get(q, "qso_date")), fmt_time(u::get(q, "time_on")), u::get(q, "call"), shown_qth(q), u::get(q, "band"), mode_of(q), u::get(q, "freq")};
+            if (cls_) r.insert(r.begin() + 3, u::get(q, "class"));
             if (K.rst) for (auto k : {"rst_sent", "rst_rcvd"}) r.push_back(u::get(q, k));
             if (sends_number()) r.push_back(u::get(q, "stx"));
             if (K.serial) r.push_back(u::get(q, "srx"));
@@ -1783,7 +1848,8 @@ private:
         for (auto& g : K.groups) if (sc.qsos.count(g.name)) o += "    " + g.name + ": " + std::to_string(sc.qsos.at(g.name)) + "\n";
         o += "QSO points: " + u::fmt("%g", sc.pts) + "\n\nMultipliers: " + std::to_string(sc.mults) + "\n";
         for (auto& [k, n] : sc.kinds)
-            o += "    " + (k == 'C' ? Units : k == 'S' ? (K.states.empty() ? Str("States") : Str("Sections")) : k == 'P' ? Str("Provinces and territories") : k == 'D' ? Str(K.regions && K.dx == 2 ? "DX countries" : "DX") : k == 'R' && K.regions && K.dx == 2 ? Str("Alaska and Hawaii") : Str("Others")) + ": " + std::to_string(n) + "\n";
+            o += "    " + (k == 'C' ? Units : k == 'S' ? (K.states.empty() ? Str("States") : Str("Sections")) : k == 'P' ? Str("Provinces and territories") : k == 'D' ? Str(K.regions && K.dx == 2 ? "DX countries" : "DX") : k == 'R' && K.regions && K.dx == 2 ? Str("Alaska and Hawaii") : k == 'X' && !K.special.empty() ? K.special : Str("Others")) + ": " + std::to_string(n) + "\n";
+        for (auto& [k, n] : sc.weighted) o += "    " + k + "s: " + std::to_string(n) + ", x " + std::to_string(K.weight(k + ":")) + "\n";
         for (auto& x : sc.more) o += "    " + x.text + ": " + u::fmt("%g", x.points) + "\n";
         const char how = per_what(inside_state());
         o += how == 'M' ? "    (counted again on each mode)\n" : how == 'B' ? "    (counted again on each band)\n" : how == 'X' ? "    (counted again on each band and mode)\n" : "    (each counted once)\n";
@@ -1987,6 +2053,11 @@ private:
                         sent += u::fmt("%-3s ", (a.empty() ? rst : a).c_str());
                         got += u::fmt("%-3s ", (b.empty() ? rst : b).c_str());
                     }
+                    if (!K.classes.empty()) {
+                        const Str c = u::get(q, "class");
+                        sent += Str(category().key).substr(0, 1) + " ";
+                        got += (c.empty() ? Str("I") : c) + " ";
+                    }
                     if (K.nr_outside) {   // a place or a number
                         auto one = [](const Str& at, const Str& nr) { return is_county(at) ? at : nr.empty() ? Str("0") : nr; };
                         sent += u::fmt("%-4s", (sends_number() ? one("", u::get(q, "stx")) : at).c_str());
@@ -2003,17 +2074,17 @@ private:
                         got += u::fmt("%-10s ", one(u::get(q, "name")).c_str());
                     }
                     const Str grid = u::upper(u::get(s, "my_gridsquare")).substr(0, 4);
-                    if (!K.nr_outside) sent += u::fmt("%-4s", (p && p->kind == 'G' && !grid.empty() ? grid : as_sent(u::get(q, "stx_string"))).c_str());
+                    if (!K.nr_outside) sent += u::fmt("%-4s", (p && p->kind == 'G' && !grid.empty() ? grid : K.prefix_sent && u::get(q, "stx_string") == "DX" ? prefix_of(call) : as_sent(u::get(q, "stx_string"))).c_str());
                     o += u::fmt(cab_freq(q).size() > 5 ? "QSO:%s %s %s-%s-%s %s %-13s %s %-13s %s%s\r\n" : "QSO: %5s %s %s-%s-%s %s %-13s %s %-13s %s%s\r\n", cab_freq(q).c_str(), cab.c_str(),
                                 d.substr(0, 4).c_str(), d.substr(4, 2).c_str(), d.substr(6, 2).c_str(), t.substr(0, 4).c_str(),
-                                call.c_str(), sent.c_str(), u::upper(u::get(q, "call")).c_str(), got.c_str(), K.nr_outside ? "" : as_sent(qth_of(q)).c_str());
+                                call.c_str(), sent.c_str(), u::upper(u::get(q, "call")).c_str(), got.c_str(), K.nr_outside ? "" : as_sent(shown_qth(q)).c_str());
                 }
                 o += "END-OF-LOG:\r\n";
                 if (!u::write_file(path, o)) throw std::runtime_error("Cannot write " + path);
             }
         } catch (std::exception& e) { error(this, e.what()); return; }
         info(this, "Saved " + std::to_string(rows.size()) + " contact(s) to\n" + path +
-                       "\n\n" + (cabrillo ? K.send + " by " + due(ev_) + ". If it asks:\nCategory: " + category().text + (power() ? "\nPower: " + Str(power()->text) : Str()) +
+                       "\n\n" + (cabrillo ? K.send + (K.days ? " by " + due(ev_) : Str()) + ". If it asks:\nCategory: " + category().text + (power() ? "\nPower: " + Str(power()->text) : Str()) +
                                       "\nLocation: " + (moving() ? Str("on the move") : my_loc().empty() ? Str() : place(parts_of(my_loc())[0])->name) + "\nand your club, if any." : Str("The practice contacts are left out.")));
     }
     void copy_main() {
@@ -2030,8 +2101,9 @@ private:
         });
     }
 };
-void open_window() {
+void open_window(bool again) {
     if (g_window && g_window->hwnd) { ShowWindow(g_window->hwnd, SW_RESTORE); SetForegroundWindow(g_window->hwnd); return; }
+    if (!again) g_session = 0;
     choose_meeting();
     g_window = new PartyWindow();
 }
@@ -2080,13 +2152,22 @@ ContestModule qsoparty_module(QsoPartyRules rules) {
     ContestModule m;
     if (K.modes.empty()) for (auto& g : K.groups) K.modes.push_back(g.modes[0]);
     m.prefix = K.prefix;
-    m.open = open_window;
+    m.open = []() { open_window(); };
     m.dates = [](int year) {
         std::vector<ContestModule::When> v;
         auto add = [&](const Str& name, const Event& e) {
             for (size_t i = 0; i < e.on.size(); i++)
                 v.push_back({name + (e.on.size() > 1 ? u::fmt(" (part %d of %d)", (int)i + 1, (int)e.on.size()) : Str()), e.on[i].first, e.on[i].second, due(e)});
         };
+        if (K.weekly) {   // the next four, so that they do not fill the calendar
+            int64_t t = u::to_epoch(u::utc_now());
+            for (int i = 0; i < 4; i++) {
+                Event e = session_at(next_session(t));
+                if (e.year / 10000 == year) v.push_back({K.title, e.start, e.end, K.days ? due(e) : Str("no log needed")});
+                t = e.end + 1;
+            }
+            return v;
+        }
         if (K.meetings.empty()) add(K.title, event_for(year));
         for (auto& x : K.meetings) add(K.title + ", " + x.name, event_at(year, x.month, x.week));
         return v;
