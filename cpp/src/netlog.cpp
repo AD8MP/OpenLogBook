@@ -30,7 +30,7 @@ void upgrade(Db& d) {   // also after an older backup was restored
     const auto in = columns("net_checkin"), of = columns("net_session");
     for (auto& k : FOUND) if (!in.count(k)) d.exec("ALTER TABLE net_checkin ADD COLUMN " + sql_quote_ident(k) + " TEXT");
     if (!in.count("traffic")) d.exec("ALTER TABLE net_checkin ADD COLUMN traffic TEXT");
-    for (const Str k : {"weather", "solar", "locked"}) if (!of.count(k)) d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT");
+    for (const Str k : {"weather", "solar", "locked", "tx_offset", "pl_tone"}) if (!of.count(k)) d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT");
     for (const Str k : {"freq", "mode"}) if (!of.count(k))   // 1.95.0 had them only with each check-in
         d.exec("ALTER TABLE net_session ADD COLUMN " + k + " TEXT; UPDATE net_session SET " + k + "=(SELECT c." + k +
                " FROM net_checkin c WHERE c.session_id=net_session.id AND c." + k + "<>'' ORDER BY c.id LIMIT 1);");
@@ -84,6 +84,8 @@ Str place_of(const Row& r) {   // Muncie, IN - or Leeds, England
     else if (!c.empty() && c != qth) v.push_back(c);
     return u::join(v, ", ");
 }
+
+bool is_fm(const Str& mode) { return u::upper(u::trim(mode)) == "FM"; }   // only then a net has an offset and a tone
 
 // ---------- the net as text and as a PDF ----------
 Str plain(const Str& s) {   // letters without accents; every radio mail program can read it
@@ -139,6 +141,10 @@ Report report_of(long long id, const Settings& settings, bool local) {
     p.time = span(local) + " (" + span(!local) + (day(local) == day(!local) ? Str() : ", " + day(!local)) + ")" + (b ? "" : ", not closed");
     if (auto f = u::to_double(s["freq"])) p.rig = freq_text(*f) + " " + freq_unit();
     p.rig = u::trim(p.rig + " " + s["mode"]);
+    if (is_fm(s["mode"])) {
+        if (!s["tx_offset"].empty()) p.rig += ", Offset " + s["tx_offset"];
+        if (!s["pl_tone"].empty()) p.rig += ", PL Tone " + s["pl_tone"];
+    }
     p.weather = s["weather"];
     p.solar = s["solar"];
     p.notes = s["notes"];
@@ -178,9 +184,10 @@ Str winlink_text(const Report& p) {
         o.insert(o.end(), {"", "NOTES"});
         for (auto& l : u::split(u::trim(u::replace_all(p.notes, "\r", "")), '\n')) { if (u::trim(l).empty()) o.push_back(""); else lines(l, ""); }
     }
-    o.insert(o.end(), {"", "CHECK-INS (TIMES " + u::upper(p.zone) + ")", "#   Call       Name           Location          Trfc In    Out", Str(TEXT_W, '-')});
+    const size_t no = std::max<size_t>(4, std::to_string(p.rows.size()).size() + 1);
+    o.insert(o.end(), {"", "CHECK-INS (TIMES " + u::upper(p.zone) + ")", cut("#", no) + "Call       Name           Location          Trfc In    Out", Str(TEXT_W, '-')});
     for (auto& r : p.rows) {
-        o.push_back(u::trim(cut(r[0], 4) + cut(plain(r[1]), 10) + " " + cut(plain(r[2]), 14) + " " + cut(plain(r[3]), 17) + " " + cut(r[4], 4) + " " + cut(r[5], 5) + " " + r[6]));
+        o.push_back(u::trim(cut(r[0], no) + cut(plain(r[1]), 10) + " " + cut(plain(r[2]), 14) + " " + cut(plain(r[3]), 17) + " " + cut(r[4], 4) + " " + cut(r[5], 5) + " " + r[6]));
         if (!u::trim(r[7]).empty()) lines("Note: " + r[7], "    ");
     }
     o.push_back("");
@@ -232,7 +239,8 @@ Str net_pdf(const Report& in) {
         for (auto& l : u::split(u::trim(u::replace_all(r.notes, "\r", "")), '\n')) { if (u::trim(l).empty()) p.y += 6; else block(l, L, 10, HV); }
     }
     title("Check-ins (times " + r.zone + ")");
-    const double COL[] = {22, 68, 88, 96, 42, 36, 36, 116}, SZ = 9, LH = 11.5;
+    const double SZ = 9, LH = 11.5, NO = std::max(22.0, p.width(std::to_string(r.rows.size()), SZ, HV) + 8);   // a net of a thousand stations needs more
+    const double COL[] = {NO, 68, 88, 96, 42, 36, 36, 138 - NO};
     bool heading = false;
     std::function<void(const StrVec&)> draw = [&](const StrVec& row) {
         std::vector<StrVec> cells;
@@ -460,13 +468,27 @@ public:
         freq_box_ = edit();
         s->add(freq_box_, 1, 1, edit_w(13), edit_h());
         on_command(freq_box_, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_freq(); });
-        mode_ = combo(MODES(), true, "", [this]() { if (!filling_) { own_rig_ = true; later(); } });
+        mode_ = combo(MODES(), true, "", [this]() { if (!filling_) { own_rig_ = true; show_fm(); later(); } });
         s->add(mode_, 1, 2, S(96), edit_h());
+        // for FM only, beside the conditions and below Mode
+        off_lbl_ = label("Offset", 0, SS_RIGHT);
+        s->add(off_lbl_, 2, 1, text_w("PL Tone"), line_h(), EW, 1, 1, {0, S(3), 0, 0});
+        offset_ = edit();
+        s->add(offset_, 2, 2, S(96), edit_h(), W_, 1, 1, {0, S(3), 0, 0});
+        pl_lbl_ = label("PL Tone", 0, SS_RIGHT);
+        s->add(pl_lbl_, 3, 1, text_w("PL Tone"), line_h(), EW);
+        pl_ = edit();
+        s->add(pl_, 3, 2, S(96), edit_h(), W_);
+        for (HWND h : {offset_, pl_}) {
+            SendMessageW(h, EM_SETLIMITTEXT, 30, 0);
+            on_command(h, [this](int code) { if (code == EN_CHANGE) later(); });
+        }
         date_ = edit();
         s->add(date_, 1, 3, edit_w(12), edit_h());
         time_ = edit();
         s->add(time_, 1, 4, edit_w(9), edit_h());
-        Grid* w = s->add_grid(2, 0, EW, 5, 1, {0, S(3), 0, 0});   // the conditions: only shown, never typed
+        session_ = s;
+        Grid* w = conditions_ = s->add_grid(2, 0, EW, 5, 2, {0, S(3), 0, 0});   // the conditions: only shown, never typed
         w->hgap = S(8);
         w->vgap = S(2);
         w->col_weight(1, 1);
@@ -477,12 +499,12 @@ public:
         solar_ = label("", nullptr, SS_ENDELLIPSIS | SS_NOPREFIX);
         w->add(solar_, 1, 1, S(300), line_h(), EW);
         state_ = label("", f_bold, SS_ENDELLIPSIS);
-        s->add(state_, 3, 1, S(330), line_h(f_bold), EW, 4, 1, {0, S(3), 0, 0});
+        s->add(state_, 4, 1, S(330), line_h(f_bold), EW, 4, 1, {0, S(3), 0, 0});
         for (HWND h : {date_, time_}) on_command(h, [this](int code) { if (code == EN_KILLFOCUS && !filling_) take_start(); });
-        s->add(label("Notes"), 3, 0, S(60), line_h(), W_, 1, 1, {0, S(3), 0, 0});
+        s->add(label("Notes"), 4, 0, S(60), line_h(), W_, 1, 1, {0, S(3), 0, 0});
         notes_ = memo();
         SendMessageW(notes_, EM_SETLIMITTEXT, 0, 0);
-        s->add(notes_, 4, 0, S(500), 8 * line_h() + S(6), EW, 5);
+        s->add(notes_, 5, 0, S(500), 8 * line_h() + S(6), EW, 5);
         on_command(notes_, [this](int code) { if (code == EN_CHANGE && !filling_) later(); });
 
         Grid* c = root.add_grid(1, 0, EW, 2);
@@ -520,7 +542,7 @@ public:
         menus();
         on_close = [this]() { flush(); return true; };
         on_destroy = [this]() { flush(); g_net = nullptr; };
-        set_timer(300, [this]() { show_details(); if (GetFocus() != freq_box_) show_freq(); conditions(); calm_combos(); });
+        set_timer(300, [this]() { show_details(); if (GetFocus() != freq_box_) show_freq(); show_fm(); conditions(); calm_combos(); });
         destroy_later();
         // the net still open, if there is one from the last day; else an empty form
         auto last = db().one("SELECT id, started FROM net_session WHERE COALESCE(ended,'')='' ORDER BY started DESC, id DESC LIMIT 1");
@@ -574,6 +596,7 @@ public:
         }
         if (m.message != WM_KEYDOWN) return false;
         const bool ctrl = GetKeyState(VK_CONTROL) < 0;
+        if (m.wParam == VK_TAB && (m.hwnd == mode_ || GetParent(m.hwnd) == mode_)) show_fm();   // FM and Tab typed quickly: on to Offset
         if (m.wParam == VK_TAB && !ctrl && m.hwnd == notes_) {   // out of the notes, not a tab in them
             if (HWND to = GetNextDlgTabItem(hwnd, notes_, GetKeyState(VK_SHIFT) < 0)) SetFocus(to);
             return true;
@@ -621,6 +644,9 @@ private:
     HWND weather_, solar_, focus_was_ = nullptr;
     bool own_rig_ = false;        // Freq and Mode follow New Contact until they are typed or the first station checks in
     Str freq_;                    // MHz
+    HWND off_lbl_, offset_, pl_lbl_, pl_;   // shown while the mode is FM
+    Grid *session_ = nullptr, *conditions_ = nullptr;
+    int fm_ = -1;                 // -1: not laid out yet
     int save_timer_ = 0, edit_col_ = 0;
     long long edit_id_ = 0;
     Str edit_was_, details_for_;
@@ -805,6 +831,19 @@ private:
         if (text(freq_box_) != t) set_text(freq_box_, t);
         filling_ = false;
     }
+    void show_fm() {   // Offset and PL Tone come and go with the mode; what was typed in them is kept
+        const int fm = is_fm(combo_text(mode_));
+        if (fm == fm_ || !session_) return;
+        fm_ = fm;
+        const HWND f = GetFocus();
+        if (!fm && (f == offset_ || f == pl_)) SetFocus(mode_);
+        for (auto& it : session_->items) {
+            if (it.sub == conditions_) it.cs = fm ? 1 : 5;
+            for (HWND h : {off_lbl_, offset_, pl_lbl_, pl_}) if (it.hwnd == h) { it.ph = !fm ? 0 : h == offset_ || h == pl_ ? edit_h() : line_h(); ShowWindow(h, fm ? SW_SHOW : SW_HIDE); }
+        }
+        relayout();
+        fit();
+    }
     void take_freq(bool quiet = false) {   // the Freq box was left
         if (text(freq_box_) == fmt_freq(freq_)) return;
         const Str f = freq_typed(text(freq_box_), freq_);
@@ -826,12 +865,12 @@ private:
     Str notes() { return u::replace_all(text(notes_), "\r\n", "\n"); }
     void save(bool must = false) {
         if (locked_) return;
-        const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_)));
+        const Str name = u::trim(combo_text(name_)), n = notes(), mode = u::upper(u::trim(combo_text(mode_))), off = u::trim(text(offset_)), pl = u::trim(text(pl_));
         if (!id_) {
             if (!must && name.empty() && u::trim(n).empty()) return;   // nothing to keep yet
-            db().run("INSERT INTO net_session (name, started, ended, notes, freq, mode, weather, solar) VALUES (?,?,'',?,?,?,?,?)", {name, stamp(start_), n, freq_, mode, wx_, sun_});
+            db().run("INSERT INTO net_session (name, started, ended, notes, freq, mode, weather, solar, tx_offset, pl_tone) VALUES (?,?,'',?,?,?,?,?,?,?)", {name, stamp(start_), n, freq_, mode, wx_, sun_, off, pl});
             id_ = db().last_id();
-        } else db().run("UPDATE net_session SET name=?, started=?, notes=?, freq=?, mode=?, weather=?, solar=? WHERE id=?", {name, stamp(start_), n, freq_, mode, wx_, sun_, id_});
+        } else db().run("UPDATE net_session SET name=?, started=?, notes=?, freq=?, mode=?, weather=?, solar=?, tx_offset=?, pl_tone=? WHERE id=?", {name, stamp(start_), n, freq_, mode, wx_, sun_, off, pl, id_});
         set_title("Net Logs" + (name.empty() ? Str() : " - " + name));
     }
     void load(long long id) {
@@ -842,6 +881,8 @@ private:
         own_time_ = own_rig_ = (bool)r;
         freq_ = r ? (*r)["freq"] : "";
         set_combo(mode_, r ? (*r)["mode"] : "");
+        set_text(offset_, r ? (*r)["tx_offset"] : "");
+        set_text(pl_, r ? (*r)["pl_tone"] : "");
         ended_ = r ? (*r)["ended"] : "";
         StrVec names;
         for (auto& x : db().query("SELECT name FROM net_session WHERE COALESCE(name,'')<>'' GROUP BY name ORDER BY MAX(started) DESC LIMIT 40")) names.push_back(x["name"]);
@@ -860,6 +901,7 @@ private:
         set_title("Net Logs" + (r && !(*r)["name"].empty() ? " - " + (*r)["name"] : Str()));
         show_start();
         show_freq();
+        show_fm();
         conditions();
         fill();
     }
@@ -884,7 +926,7 @@ private:
         SetFocus(on ? list_.hwnd : call_);
     }
     void show_lock() {
-        for (HWND h : {notes_, date_, time_, freq_box_}) SendMessageW(h, EM_SETREADONLY, locked_, 0);
+        for (HWND h : {notes_, date_, time_, freq_box_, offset_, pl_}) SendMessageW(h, EM_SETREADONLY, locked_, 0);
         for (HWND h : {name_, mode_, call_, traffic_, note_}) EnableWindow(h, !locked_);
     }
     void scrap() {   // the session shown
@@ -912,7 +954,7 @@ private:
         std::set<Str> in, all;
         auto sel = list_.selected_ids();
         int n = 0;
-        if (id_) for (auto& r : db().query("SELECT * FROM net_checkin WHERE session_id=? ORDER BY id", {id_})) {
+        if (id_) for (auto& r : db().query("SELECT id, call, name, location, traffic, time_in, time_out, note FROM net_checkin WHERE session_id=? ORDER BY id", {id_})) {
             rows.push_back({std::to_string(++n), r["call"], r["name"], r["location"], r["traffic"], hhmm(r["time_in"], local_), hhmm(r["time_out"], local_), r["note"]});
             ids.push_back(u::to_int(r["id"]).value_or(0));
             all.insert(r["call"]);
@@ -936,6 +978,8 @@ private:
         RECT r;
         GetClientRect(list_.hwnd, &r);
         int used = 0;
+        const int no = S(list_.count() < 1000 ? 36 : list_.count() < 10000 ? 44 : 52);   // room for the number of the last station
+        if (no > ListView_GetColumnWidth(list_.hwnd, 0)) ListView_SetColumnWidth(list_.hwnd, 0, no);
         for (int i = 0; i < NOTE; i++) used += ListView_GetColumnWidth(list_.hwnd, i);
         const int bar = GetWindowLongW(list_.hwnd, GWL_STYLE) & WS_VSCROLL ? 0 : GetSystemMetrics(SM_CXVSCROLL);
         const int w = std::max<int>(S(120), r.right - used - bar);

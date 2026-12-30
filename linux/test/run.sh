@@ -111,6 +111,10 @@ if [ -n "$n" ]; then
   xdotool windowactivate --sync "$n"; xdotool key F10; sleep .5; xdotool key --delay 150 Down Down Down Down Down Down; shot 24-net-menu; xdotool key Return; sleep 2   # File > Lock session
   click $((X+930)) $((Y+277)) 2; shot 24-net-lock; xdotool key Return; sleep 1; xdotool key ctrl+o; sleep 3; shot 24-net-locked; xdotool key Escape; sleep 1
   echo "session locked: $(sql NetLogs.db "select locked from net_session")"
+  # a new session in FM: Offset and PL Tone, and Enter in Note
+  xdotool windowactivate --sync "$n" key ctrl+n; sleep 1; xdotool type --delay 60 "FM Net"; xdotool key Tab Tab; sleep .5; xdotool key ctrl+a; xdotool type --delay 60 FM; xdotool key Tab; xdotool type --delay 60 -- "-0.6"; xdotool key Tab; xdotool type --delay 60 "D023N"
+  xdotool key Tab Tab Tab Tab; sleep .5; xdotool type --delay 60 K1ABC; xdotool key Tab Tab; xdotool type --delay 60 mobile; xdotool key Return; sleep 4; shot 24-net-fm
+  echo "fm net: $(sql NetLogs.db "select s.name,s.mode,s.tx_offset,s.pl_tone,c.call,c.note from net_session s join net_checkin c on c.session_id=s.id order by c.id desc limit 1")"
   xdotool windowactivate --sync "$n" key alt+F4; sleep 2; xdotool windowactivate --sync "$main"
 else echo "net logs window: NONE"; fi
 xdotool key alt+F4; sleep 6; pgrep -a openlogbook

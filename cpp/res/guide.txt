@@ -1341,7 +1341,7 @@ The dates come from each module: where a sponsor has not published them yet, the
 
 ## Start a net
 1. Type or choose the **Name of Net**. The names you used before are in the list.
-2. **Freq** and **Mode** follow New Contact, and so your radio, until the first station checks in or you type them yourself.
+2. **Freq** and **Mode** follow New Contact, and so your radio, until the first station checks in or you type them yourself. When the mode is FM, **Offset** and **PL Tone** are below it: type them as you like, for example "-0.6" and "100.0" or "D023". They are saved with the session, and hidden for other modes.
 3. The date and time are the present ones. Change them for a net you write up later.
 4. Type anything about the session in **Notes**.
 
@@ -1350,7 +1350,7 @@ Everything is saved as you type.
 **Weather** and **Solar** below the name are the present ones of the main program, read once when you open the window: the weather at your grid square, and the solar flux (SFI), sunspot number (SN), A and K index, X-ray level and geomagnetic field. They are saved with each session you begin in that window, and an earlier session shows its own. **Stations > Reread weather and solar** puts the present ones in the session shown. A net you date to another day gets none unless you do that.
 
 ## Check stations in
-Type a callsign, a note if you like, and press **Enter**. The station gets a row with the present time as **Time In**. OpenLogBook looks the callsign up in the same places as in New Contact, and fills in the name and location. Several callsigns can be typed at once, with commas between them.
+Type a callsign, press **Tab** to go on to **Traffic** and **Note** if you need them, and press **Enter** in any of the three. The station gets a row with the present time as **Time In**. OpenLogBook looks the callsign up in the same places as in New Contact, and fills in the name and location. Several callsigns can be typed at once, with commas between them. A net can have any number of stations.
 
 Highlight one station to see everything found about it at the right: address, county, country, zones, grid and more. It is all saved with the session.
 
@@ -1382,7 +1382,7 @@ The **Time** menu shows all times as local time or UTC.
 Check-ins do not go into your main log by themselves. Highlight the stations you worked and choose **Stations > Add to main log**. OpenLogBook uses the check-in time, and the **Freq** and **Mode** of the session, and lists the contacts before it adds them. The name of the net goes in Comment, and the note in Notes.
 
 ## Send a net by Winlink, or make a PDF
-@File > Text for Winlink | Shows the session as plain text: your callsign as net control, the net, times, frequency, weather, solar conditions, notes and check-ins. Change it if you like, then press **Copy** and paste it into a Winlink message, or **Save** it as a file. OpenLogBook does not send it.
+@File > Text for Winlink | Shows the session as plain text: your callsign as net control, the net, times, frequency, mode (with Offset and PL Tone for FM), weather, solar conditions, notes and check-ins. Change it if you like, then press **Copy** and paste it into a Winlink message, or **Save** it as a file. OpenLogBook does not send it.
 @File > Save as PDF | Saves the same as a PDF document.
 
 The times follow the **Time** menu. Addresses, email and the other details of the stations are left out. Long names and locations are cut in the text, not in the PDF.

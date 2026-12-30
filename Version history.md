@@ -153,3 +153,5 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 2.1.6 | 2026-12-29 | Change | Spot this station: F3 spots the last contact, and the note is filled in with the reports, thanks and references |
 | 2.1.7 | 2026-12-29 | Change | Spot this station: a single reference is added to the note as well |
 | 2.1.8 | 2026-12-29 | Change | Spot this station: a shorter note, S 59 / R 57, TNX 73 |
+| 2.1.9 | 2026-12-29 | Change | Net Logs: Offset and PL Tone for FM; room for nets of a thousand stations and more |
+| 2.1.10 | 2026-12-30 | Change | Net Logs: Offset and PL Tone appear as soon as FM is typed or chosen |
