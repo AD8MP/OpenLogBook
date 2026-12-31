@@ -319,7 +319,7 @@ void App::build_menu() {
     add(t, M_RF_EXPOSURE, "RF Exposure...");
     sep(t);
     add(t, M_NET_LOGS, "Net Logs...");
-    add(t, M_WSJTX, "WSJT-X / JTDX link (log their contacts)");
+    add(t, M_WSJTX, "External Logging");
     sep(t);
     HMENU sp = CreatePopupMenu();
     add(sp, M_SPOTS_OFF, "Off");
@@ -387,7 +387,7 @@ void App::build_menu() {
     add(se, M_SETTINGS, "All settings...");
     sep(se);
     {
-        const char* tabs[] = {"Station", "Online Data", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "WSJT-X",
+        const char* tabs[] = {"Station", "Online Data", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "External Logging",
                               "Download addresses", "Dups"};
         for (int i = 0; i < 10; i++) add(se, M_SET_TAB + i, Str(tabs[i]) + "...");
     }
@@ -2844,12 +2844,12 @@ void App::wsjtx_apply() {
     static Str running;   // what it listens on now
     if (key == running) return;
     running = key;
-    if (!on) { wsjtx::stop(); status("WSJT-X / JTDX link is off."); return; }
+    if (!on) { wsjtx::stop(); status("External Logging is off."); return; }
     wsjtx::Hooks h;
     h.state = [this](const Str& e) {
-        status(e.empty() ? "Listening for WSJT-X / JTDX on UDP " + u::get(settings, "wsjtx_addr", "127.0.0.1") + " port " +
+        status(e.empty() ? "External Logging: listening on UDP " + u::get(settings, "wsjtx_addr", "127.0.0.1") + " port " +
                                u::get(settings, "wsjtx_port", "2237") + "."
-                         : "WSJT-X / JTDX link: " + e);
+                         : "External Logging: " + e);
     };
     h.status = [this](const wsjtx::Status& st) {
         if (!st.dx_call.empty()) wsjtx_look(st.dx_call);
@@ -3617,9 +3617,9 @@ void App::start_rig() {
     if (kind == "none" || kind.empty()) return;
     if (rig_left_alone()) {   // the other program controls the radio: don't open its port, and don't report it as lost
         clear_meters();
-        ui::set_text(lamp_, "WSJT-X");
+        ui::set_text(lamp_, "External");
         color(lamp_, RGB(255, 255, 255), RGB(0x45, 0x5a, 0x64));
-        ui::set_text(rig_lbl_, "Rig: left to WSJT-X / JTDX");
+        ui::set_text(rig_lbl_, "Rig: left to the external program");
         return;
     }
     int gen = ++rig_gen_;
@@ -3736,7 +3736,7 @@ void App::reconnect_rig() {
         return;
     }
     if (rig_left_alone()) {
-        status("WSJT-X / JTDX has the radio. To connect it here, turn off Tools > WSJT-X / JTDX link.");
+        status("An external program has the radio. To connect it here, turn off Tools > External Logging.");
         return;
     }
     status("Reconnecting to rig...");
@@ -3752,7 +3752,7 @@ void App::tune_rig(bool set_mode) {
         if (rig_state_ == "lost") {
             reconnect_rig();
             status("Rig was lost - reconnecting; press Tune rig again once it is connected");
-        } else status(rig_left_alone() ? "WSJT-X / JTDX has the radio. To connect it here, turn off Tools > WSJT-X / JTDX link."
+        } else status(rig_left_alone() ? "An external program has the radio. To connect it here, turn off Tools > External Logging."
                                        : "Rig not connected (Settings > Rig control)");
         return;
     }

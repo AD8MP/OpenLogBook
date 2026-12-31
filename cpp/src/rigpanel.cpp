@@ -1616,7 +1616,7 @@ bool chosen(App* app, Str& kind, Str& model, int& power) {
 
 void open_rig_panel(App* app) {
     if (g_win) { ShowWindow(g_win->hwnd, SW_RESTORE); SetForegroundWindow(g_win->hwnd); return; }
-    if (app->rig_left_alone()) { info(app, "WSJT-X has the radio. Turn off Tools > WSJT-X / JTDX link to use Rig Control."); return; }
+    if (app->rig_left_alone()) { info(app, "An external program has the radio. Turn off Tools > External Logging to use Rig Control."); return; }
     Str kind, model;
     int power = 0;
     if (!chosen(app, kind, model, power)) { info(app, "No radio is set up yet. Choose it in Settings, on the Rig tab."); return; }

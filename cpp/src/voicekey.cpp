@@ -1050,7 +1050,7 @@ private:
     bool to_radio(Send& s) {
         auto d = device(radio_);
         if (!d) { say("Choose the sound output that goes to the radio first.", true); return false; }
-        if (app_->rig_left_alone()) { say("WSJT-X has the radio. Turn off Tools > WSJT-X / JTDX link first.", true); return false; }
+        if (app_->rig_left_alone()) { say("An external program has the radio. Turn off Tools > External Logging first.", true); return false; }
         if (rig_panel_busy()) { say("Rig Control is transmitting, or saving or loading settings. Wait until it is done.", true); return false; }
         s.out = *d;
         s.get = [a = app_]() { return a->rig_now(); };
@@ -1506,7 +1506,7 @@ static bool keyer_keys(App* app, MSG& m) {
 }
 void open_voice_key(App* app) {
     if (g_win) { ShowWindow(g_win->hwnd, SW_RESTORE); SetForegroundWindow(g_win->hwnd); return; }
-    if (app->rig_left_alone()) { info(app, "WSJT-X has the radio. Turn off Tools > WSJT-X / JTDX link to use Voice Key."); return; }
+    if (app->rig_left_alone()) { info(app, "An external program has the radio. Turn off Tools > External Logging to use Voice Key."); return; }
     if (keyer) keyer->leave();
     keyer_opens(app, new VoiceKey(app));
 }

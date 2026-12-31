@@ -154,7 +154,7 @@ void start(const Str& addr, int port, Hooks h) {
         if (s != INVALID_SOCKET) closesocket(s);
         if (h.state)
             h.state(e == WSAEADDRINUSE ? u::fmt("UDP port %d is in use by another program (JTAlert or GridTracker?). "
-                                                "Use a multicast address in WSJT-X and here, or another port.", port)
+                                                "Use a multicast address in that program and here, or another port.", port)
                                        : u::fmt("cannot listen on UDP port %d (error %d)", port, e));
         return;
     }

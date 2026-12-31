@@ -43,7 +43,7 @@ OpenLogBook has 24 major functions.
 10. **Voice Key**: recorded messages over the radio, or your voice from the computer's microphone
 11. **CW Keyer**: messages and typed text
 12. **CW Decoder**: listens to the radio and shows the text
-13. **WSJT-X and JTDX**: logs their contacts
+13. **External Logging**: logs the contacts you make in WSJT-X or JTDX
 14. **DX spots**: stations on the air now, and spotting a station yourself
 15. **Parks and summits**: POTA, SOTA, WWFF, IOTA and Tiles on the Air
 16. **Who hears me**: where your signal is received

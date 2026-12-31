@@ -558,7 +558,7 @@ private:
             w.out = *o;
             return true;
         }
-        if (app_->rig_left_alone()) { say("WSJT-X has the radio. Turn off Tools > WSJT-X / JTDX link first.", true); return false; }
+        if (app_->rig_left_alone()) { say("An external program has the radio. Turn off Tools > External Logging first.", true); return false; }
         if (rig_panel_busy()) { say("Rig Control is transmitting, or saving or loading settings. Wait until it is done.", true); return false; }
         Str kind, model;
         int power = 0;

@@ -156,3 +156,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 2.1.9 | 2026-12-29 | Change | Net Logs: Offset and PL Tone for FM; room for nets of a thousand stations and more |
 | 2.1.10 | 2026-12-30 | Change | Net Logs: Offset and PL Tone appear as soon as FM is typed or chosen |
 | 2.1.11 | 2026-12-30 | Change | DX spots: a check box takes the mode from the US band plan when the spotter named none |
+| 2.1.12 | 2026-12-30 | Change | The WSJT-X / JTDX link is now called External Logging; the lamp says External |

@@ -371,7 +371,7 @@ public:
         root.margin = S(8);
         root.col_weight(0, 1);
         root.row_weight(1, 1);
-        pages_ = make_pages(this, &root, 0, {"Station", "Online Data", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "WSJT-X",
+        pages_ = make_pages(this, &root, 0, {"Station", "Online Data", "Rig control", "Backup", "Tab order", "Carry forward", "Spotting", "External Logging",
                                                  "Downloads", "Dups"});
         build_station(pages_.pages[0]);
         build_qrz(pages_.pages[1]);
@@ -1022,23 +1022,23 @@ private:
     }
     void build_wsjtx(Grid* p) {
         p->col_weight(1, 1);
-        HWND t = label("WSJT-X / JTDX link", f_bold);
-        p->add(t, 0, 0, text_w("WSJT-X / JTDX link", f_bold), line_h(f_bold) + S(4), W_, 3);
-        wsjtx_on_ = check("Log the contacts WSJT-X or JTDX logs (they are looked up and saved here automatically)",
+        HWND t = label("External Logging", f_bold);
+        p->add(t, 0, 0, text_w("External Logging", f_bold), line_h(f_bold) + S(4), W_, 3);
+        wsjtx_on_ = check("Log the contacts made in an external program, such as WSJT-X or JTDX (looked up and saved here)",
                           u::get(s_, "wsjtx_enabled") == "1");
-        p->add(wsjtx_on_, 1, 0, text_w("Log the contacts WSJT-X or JTDX logs (they are looked up and saved here automatically)") + S(26),
+        p->add(wsjtx_on_, 1, 0, text_w("Log the contacts made in an external program, such as WSJT-X or JTDX (looked up and saved here)") + S(26),
                edit_h(), W_, 3);
-        wsjtx_fill_ = check("Put the station you pick in WSJT-X in the Callsign box", u::get(s_, "wsjtx_fill", "1") == "1");
-        p->add(wsjtx_fill_, 2, 0, text_w("Put the station you pick in WSJT-X in the Callsign box") + S(26), edit_h(), W_, 3);
+        wsjtx_fill_ = check("Put the station you pick in the external program in the Callsign box", u::get(s_, "wsjtx_fill", "1") == "1");
+        p->add(wsjtx_fill_, 2, 0, text_w("Put the station you pick in the external program in the Callsign box") + S(26), edit_h(), W_, 3);
         Str st = "Check POTA, SOTA, WWFF and Tiles spots for the station: fill in its references and add the spot to Notes";
         wsjtx_spots_ = check(st, u::get(s_, "wsjtx_spots") == "1");
         p->add(wsjtx_spots_, 3, 0, text_w(st) + S(26), edit_h(), W_, 3);
         row(p, 4, "UDP address", "wsjtx_addr", false, 16, "127.0.0.1, or a multicast group such as 224.0.0.1");
         row(p, 5, "UDP port", "wsjtx_port", false, 8, "2237 unless you changed it");
-        HWND n = label("In WSJT-X: File > Settings > Reporting > UDP Server, the same address and port, with \"Accept UDP requests\" "
+        HWND n = label("In WSJT-X or JTDX: File > Settings > Reporting > UDP Server, the same address and port, with \"Accept UDP requests\" "
                        "not needed. To share WSJT-X with JTAlert or GridTracker as well, use a multicast address (224.0.0.1) in all "
-                       "of them. While contacts are logged from WSJT-X, OpenLogBook leaves the radio to it: it does not connect to the "
-                       "radio or report it as lost. Your Rig control settings are kept and used again when this is turned off.", f_small);
+                       "of them. While External Logging is on, OpenLogBook leaves the radio to the other program: it does not connect to "
+                       "the radio or report it as lost. Your Rig control settings are kept and used again when this is turned off.", f_small);
         color(n, GREY);
         p->add(n, 6, 0, S(560), line_h(f_small) * 5, EW, 3, 1, {0, S(10), 0, 0});
         p->row_weight(7, 1);

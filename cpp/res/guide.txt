@@ -57,7 +57,7 @@ OpenLogBook has 24 major functions. Each has its own topic or part of a topic in
 10. **Voice Key**: recorded messages over the radio, or your voice from the computer's microphone
 11. **CW Keyer**: messages and typed text
 12. **CW Decoder**: listens to the radio and shows the text
-13. **WSJT-X and JTDX**: logs their contacts
+13. **External Logging**: logs the contacts you make in WSJT-X or JTDX
 14. **DX spots**: stations on the air now, and spotting a station yourself
 15. **Parks and summits**: POTA, SOTA, WWFF, IOTA and Tiles on the Air
 16. **Who hears me**: where your signal is received
@@ -187,7 +187,7 @@ Open the **Settings** menu and choose **All settings**, or go straight to a page
 
 @Station | Your callsign, name, address, grid, radio, antenna, usual power, miles or kilometers, automatic lookup, and this computer's operator initials. **Fill from QRZ** gets your name and address. **From GPS** gets your position and grid.
 @Online Data | Your QRZ, HamQTH and eQSL accounts and the QRZ Logbook API key. See **QRZ.com and HamQTH**.
-@WSJT-X | The link that logs the contacts WSJT-X or JTDX makes. See **WSJT-X and JTDX**.
+@External Logging | Logs the contacts you make in another program, such as WSJT-X or JTDX. See **External Logging**.
 @Rig control | The connection to your radio and how often it is read. See **Connecting your radio**.
 @Backup | The backup folder, when to back up and how many to keep. See **Backups**.
 @Tab order | The order in which **Tab** moves through the New Contact boxes. Move a box up or down, or mark it **Skip** so that Tab passes over it. Every box is listed, also the ones that only a layout of your own shows.
@@ -382,8 +382,8 @@ Type the frequency, for example 14.250, and the band is set for you. **View > Fr
 @Map (F6) | Shows the station on the map.
 @QRZ.com page | Opens the station's page in your web browser.
 @Tune rig | Sends the frequency and mode in the form to the radio.
-@Rig Control | Opens the window with everything your radio lets the computer read and set. Grey while the WSJT-X link is on.
-@Voice Key | Records messages with a microphone of the computer and plays them over the radio. Grey while the WSJT-X link is on.
+@Rig Control | Opens the window with everything your radio lets the computer read and set. Grey while External Logging is on.
+@Voice Key | Records messages with a microphone of the computer and plays them over the radio. Grey while External Logging is on.
 @Also send to QRZ | Above the log, beside **QSL card**. When ticked, each new contact is also sent to your QRZ Logbook.
 
 # The New Contact boxes
@@ -919,19 +919,19 @@ Press **Spot**. OpenLogBook asks once more before sending, as a last check. If t
 ## SOTA and WWFF
 These cannot be spotted directly from OpenLogBook. The SOTA site's rules require approval for programs that post to it, and WWFF spotting needs a key from its administrator. Spot these contacts on the DX cluster instead. The reference is at the end of the note. If there are several, some clusters do not show the last ones: shorten the note, or move the important one to the beginning.
 
-# WSJT-X and JTDX
+# External Logging
 OpenLogBook can log the contacts you make in WSJT-X or JTDX, with the lookup details added.
 
 1. In WSJT-X, open **File > Settings > Reporting** and tick **Accept UDP requests**. The UDP server is normally 127.0.0.1, port 2237.
-2. In OpenLogBook, open **Settings > WSJT-X**, tick **Log the contacts WSJT-X or JTDX logs**, and use the same address and port. **Tools > WSJT-X / JTDX link** turns it on and off.
+2. In OpenLogBook, open **Settings > External Logging**, tick **Log the contacts made in an external program**, and use the same address and port. **Tools > External Logging** turns it on and off.
 3. When you press **OK** in WSJT-X's Log QSO window, the contact is added to your log, looked up (name, town, grid, country, zones and distance), and sent to QRZ if that is on.
 
-- Double-clicking a station in WSJT-X puts its callsign (and grid) in the New Contact box, so you can see Station Information and earlier contacts. This can be turned off on the WSJT-X tab.
-- **Settings > WSJT-X > Check POTA, SOTA, WWFF and Tiles spots for the station** (off at first) looks for spots of the station you pick from the last hour, whether or not DX spots are open. Its references go in **Their POTA**, **Their SOTA** and **Their WWFF**, and a tile goes in **Comment**, where you can change or remove them before you log. When WSJT-X logs the contact they are saved with it, and a line for each spot is added to **Notes**, such as "Spot: POTA US-1234, 18:42Z by W1ABC".
+- Double-clicking a station in WSJT-X puts its callsign (and grid) in the New Contact box, so you can see Station Information and earlier contacts. This can be turned off on the External Logging tab.
+- **Settings > External Logging > Check POTA, SOTA, WWFF and Tiles spots for the station** (off at first) looks for spots of the station you pick from the last hour, whether or not DX spots are open. Its references go in **Their POTA**, **Their SOTA** and **Their WWFF**, and a tile goes in **Comment**, where you can change or remove them before you log. When WSJT-X logs the contact they are saved with it, and a line for each spot is added to **Notes**, such as "Spot: POTA US-1234, 18:42Z by W1ABC".
 - A contact already in the log (same call, band and mode within two minutes) is not added twice.
 - To use the address with JTDX and other programs at the same time, choose a multicast address such as 239.255.0.1 in all of them.
-- While the link is on, OpenLogBook leaves the radio to WSJT-X or JTDX. It does not connect to the radio, and never shows **RIG LOST**. The lamp says **WSJT-X**, the meters rest, and the frequency and mode come from WSJT-X when you pick a station there. Clicking a spot does not tune the radio.
-- To control the radio from OpenLogBook again, turn off **Tools > WSJT-X / JTDX link**. It reconnects by itself with your Rig control settings. Close WSJT-X first if it uses the same COM port.
+- While External Logging is on, OpenLogBook leaves the radio to WSJT-X or JTDX. It does not connect to the radio, and never shows **RIG LOST**. The lamp says **External**, the meters rest, and the frequency and mode come from WSJT-X when you pick a station there. Clicking a spot does not tune the radio.
+- To control the radio from OpenLogBook again, turn off **Tools > External Logging**. It reconnects by itself with your Rig control settings. Close WSJT-X first if it uses the same COM port.
 
 # Rig Control
 The **Rig Control** button, next to **Tune rig**, opens a window that shows what the connected radio tells and lets you change what it accepts. It works with every radio in the list, and with flrig and rigctld. It has the bands, modes and choices of the radio you chose in **Settings > Rig control**. When it opens it also asks the radio about each command its make uses, and shows only what the radio answers: an older radio shows less than a new one. When you choose another radio while it is open, it opens again for that one.
@@ -992,8 +992,8 @@ Many Icom radios can send recorded messages, such as a CQ call. The recording is
 - **It transmits but there is no sound:** in the radio's **SET > Connectors > MOD Input**, **DATA OFF MOD** must include the microphone. With only USB, ACC or LAN the recording is not sent.
 ## Commands
 **Commands** sends any command in the radio's own language and shows the answer. The radio's CAT or CI-V manual lists them. Be careful: the radio does what the command says.
-## With WSJT-X
-WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window stops transmitting and closes, and the button is grey until you turn the link off.
+## With WSJT-X or another program
+WSJT-X needs the radio for itself. When you turn on **External Logging**, the window stops transmitting and closes, and the button is grey until you turn it off.
 
 # Voice Key
 The **Voice Key** button, next to **Rig Control**, opens a window with ten messages, such as a CQ call. You record them with a microphone connected to the computer, and the computer plays them over the radio. Each message can last two minutes.
@@ -1096,8 +1096,8 @@ In any case it ends 10 minutes after you pressed **Play**.
 - **It transmits, but nobody hears you:** look at **To Radio** and at **Volume to Radio**, then at the radio's menu. For Icom, **DATA MOD** in **SET > Connectors > MOD Input** must be **USB**, and **USB MOD Level** sets how strong it is.
 - **The recording is silent:** choose another microphone, and look in Windows at **Settings > Privacy & security > Microphone** whether desktop apps may use it.
 - **The connection to the radio breaks while sending:** OpenLogBook keeps trying to put the radio back to receive. If it says that the radio does not answer, stop it at the radio.
-## With WSJT-X
-WSJT-X needs the radio for itself. When you turn on the WSJT-X / JTDX link, the window closes, and the button is grey until you turn the link off.
+## With WSJT-X or another program
+WSJT-X needs the radio for itself. When you turn on **External Logging**, the window closes, and the button is grey until you turn it off.
 
 # Sounding good on the air
 How to set **Voice Key** so that other stations understand you easily: what to set, in which order, and why. The topic **Voice Key** explains the window itself.
@@ -1478,7 +1478,7 @@ OpenLogBook works offline. When you use these features, it contacts:
 @hamqsl.com | The solar data, while that window is open
 @PSKReporter | Your callsign, to get the reports of who heard you, while that window is open
 @Reverse Beacon Network | Logged in with your callsign while the Who hears me window is open
-@WSJT-X / JTDX | Messages between the programs on your own computer or network only
+@External Logging (WSJT-X, JTDX) | Messages between the programs on your own computer or network only
 @Open-Meteo | Your approximate position, for the weather
 @pota.app | Park numbers, to find their grid and name, and spots you send
 @wwff.co | The directory of WWFF areas, when you fill in My WWFF from your parks
@@ -1499,7 +1499,7 @@ Your log itself is only sent when you upload it to QRZ or eQSL.cc.
 @"port not found" | The cable is out or the radio is off. Press **Refresh** in **Settings > Rig control** and choose the port again.
 @RETRY on the lamp | The connection dropped. OpenLogBook tries three times by itself.
 @RIG LOST on the lamp | It gave up. Check the cable and the radio, then click the lamp.
-@"WSJT-X / JTDX has the radio." | Turn off **Tools > WSJT-X / JTDX link** to use the radio here.
+@"An external program has the radio." | Turn off **Tools > External Logging** to use the radio here.
 @"Enter your QRZ Logbook API key" | Add the key in **Settings > Online Data**.
 @"No location known for this station." | Type a grid square, or update the offline data.
 @"The shutdown backup failed" | The backup drive may be unplugged or full. Press **No**, fix it, and close OpenLogBook again.
@@ -1510,7 +1510,7 @@ Your log itself is only sent when you upload it to QRZ or eQSL.cc.
 When the radio's USB goes away, OpenLogBook says so and connects again by itself after a few seconds. If it happens often, plug the radio straight into the computer instead of a hub, use a short cable with a ferrite, and see whether it happens when you transmit: then radio energy gets into the cable. In **Rig Control**, unticking **Scope** takes away most of the traffic.
 ## The radio is not found
 - Is it switched on, and is the cable connected?
-- Does the lamp say **WSJT-X**? Then the radio is left to that program. Turn off **Tools > WSJT-X / JTDX link** to use it here.
+- Does the lamp say **External**? Then the radio is left to another program, such as WSJT-X. Turn off **Tools > External Logging** to use it here.
 - Is another program using the same COM port? Close it, or use flrig to share the radio.
 - Do the baud rate and, for Icom, the CI-V address match the radio's menu?
 - Press **Test connection** in **Settings > Rig control** to see the reason.
