@@ -559,7 +559,7 @@ Typing a date as 20261231 works with all three.
 You can type 14.074.500 or 14.0745. Kilohertz has at most 3 places, as the third is already 1 Hz.
 
 - Both apply at once to the New Contact boxes, the log, the DX spots, the maps, the band plan, the edit windows, QSL cards, reports and the CSV export. A window that is already open may need to be opened again.
-- What is in the log does not change. A frequency that is only shown rounded keeps its full value. New contacts are kept to 1 kHz, or as fine as you show: 4 places or more in megahertz, or kilohertz, to log 14060.5 kHz.
+- What is in the log does not change. A frequency that is only shown rounded keeps its full value. New contacts are kept to 1 kHz, or as fine as you show: 4 places or more in megahertz, or kilohertz, to log 14060.5 kHz. Contacts from **External Logging** always keep the frequency as the other program sent it, down to 1 Hz.
 - The CSV export writes megahertz as a plain number, 14.074500, so that a spreadsheet can sort and calculate with it.
 - If you type a frequency in the other unit, it is understood when it is in an amateur band: 14250 or 14.250.
 - ADIF files, POTA, SOTA, WWFF and Tiles logs, QRZ and eQSL uploads, and spots you send keep the form those programs and sites ask for. File names keep 20261231, and **Rig Control** always shows every digit.
