@@ -157,3 +157,4 @@ Rules (set Dec 18, 2026): a new feature adds 1 to the middle number and resets t
 | 2.1.10 | 2026-12-30 | Change | Net Logs: Offset and PL Tone appear as soon as FM is typed or chosen |
 | 2.1.11 | 2026-12-30 | Change | DX spots: a check box takes the mode from the US band plan when the spotter named none |
 | 2.1.12 | 2026-12-30 | Change | The WSJT-X / JTDX link is now called External Logging; the lamp says External |
+| 2.1.13 | 2026-12-31 | Fix | Contacts from External Logging keep the full frequency the other program sent, down to 1 Hz. Before, it was rounded to the decimal places that View > Frequency shows, 3 at first. A contact that is sent again and is in the log with a rounded frequency gets its missing digits |

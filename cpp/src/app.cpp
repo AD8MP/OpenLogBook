@@ -3014,7 +3014,7 @@ void App::wsjtx_logged(Row q, const Str& app) {
     if (wsjtx_seen_.count(key)) return;
     wsjtx_seen_[key] = now;
     if (q["band"].empty()) q["band"] = freq_to_band(u::get(q, "freq"));
-    if (auto f = u::to_double(u::get(q, "freq"))) q["freq"] = freq_kept(mhz_text(*f));
+    if (auto f = u::to_double(u::get(q, "freq"))) q["freq"] = mhz_text(*f);   // as the program sent it, to the hertz, however it is shown
     // already in the log (logged by hand, or by another program into this log)? within two minutes, same band and mode
     {
         auto t = parse_time(q["time_on"]);
@@ -3025,14 +3025,27 @@ void App::wsjtx_logged(Row q, const Str& app) {
             d.hour = std::stoi(t.substr(0, 2)); d.min = std::stoi(t.substr(2, 2));
             at = u::to_epoch(d);
         }
-        for (auto& r : log->conn.query("SELECT qso_date, time_on FROM qso WHERE call=? AND band=? AND mode=? AND qso_date=?",
+        for (auto& r : log->conn.query("SELECT id, qso_date, time_on, freq FROM qso WHERE call=? AND band=? AND mode=? AND qso_date=?",
                                        {call, q["band"], q["mode"], q["qso_date"]})) {
             Str rt = parse_time(r["time_on"]);
             if (rt.empty() || !at) continue;
             u::DT d;
             d.year = std::stoi(r["qso_date"].substr(0, 4)); d.mon = std::stoi(r["qso_date"].substr(4, 2)); d.day = std::stoi(r["qso_date"].substr(6, 2));
             d.hour = std::stoi(rt.substr(0, 2)); d.min = std::stoi(rt.substr(2, 2));
-            if (std::llabs(u::to_epoch(d) - at) <= 120) { status(from + ": " + call + " is already in the log."); return; }
+            if (std::llabs(u::to_epoch(d) - at) <= 120) {
+                // up to 2.1.13 its frequency was rounded: sent again, the contact gets the digits it lost
+                const auto had = u::to_double(r["freq"]), full = u::to_double(u::get(q, "freq"));
+                const size_t dot = r["freq"].find('.'), places = dot == Str::npos ? 0 : r["freq"].size() - dot - 1;
+                if (had && full && places < 6 && mhz_text(*had) != mhz_text(*full) && mhz_text(*had) == mhz_text(u::to_double(u::fmt("%.*f", (int)std::max<size_t>(places, 3), *full)).value_or(0))) {
+                    try { log->update_qso(u::to_int(r["id"]).value_or(0), {{"freq", q["freq"]}}); }
+                    catch (std::exception& e) { status(from + ": the frequency of " + call + " could not be corrected: " + e.what()); return; }
+                    status(from + ": " + call + " was in the log already. Its frequency is now " + mhz_text(*full) + " MHz.");
+                    refresh_log();
+                    return;
+                }
+                status(from + ": " + call + " is already in the log.");
+                return;
+            }
         }
     }
     // this station's details: my settings, my park (from the form), the operator
